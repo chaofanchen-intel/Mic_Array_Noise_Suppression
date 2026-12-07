@@ -1,0 +1,2785 @@
+<!doctype html>
+<html lang="zh-CN">
+
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <title>PTL 358H Mic Array PoC — 调研报告</title>
+    <style>
+        :root {
+            --ink: #182230;
+            --muted: #596579;
+            --line: #d9e0e8;
+            --bg: #f4f6f9;
+            --card: #fff;
+            --blue: #2457a7;
+            --pale: #eaf1fc;
+            --green: #24734b;
+            --amber: #96620b;
+            --red: #a33a3a
+        }
+
+        * {
+            box-sizing: border-box
+        }
+
+        body {
+            margin: 0;
+            background: var(--bg);
+            color: var(--ink);
+            font: 15px/1.72 -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", Arial, sans-serif
+        }
+
+        main {
+            max-width: 1180px;
+            margin: 28px auto;
+            padding: 0 22px 60px
+        }
+
+        .hero {
+            background: #172b49;
+            color: white;
+            padding: 38px 42px;
+            border-radius: 16px
+        }
+
+        .hero h1 {
+            font-size: 30px;
+            line-height: 1.3;
+            margin: 0 0 12px
+        }
+
+        .hero p {
+            color: #dbe5f5;
+            margin: 6px 0
+        }
+
+        .meta {
+            font-size: 13px;
+            color: #c6d5eb
+        }
+
+        h2 {
+            font-size: 23px;
+            margin: 40px 0 14px;
+            border-bottom: 1px solid var(--line);
+            padding-bottom: 9px
+        }
+
+        h3 {
+            font-size: 18px;
+            margin: 24px 0 8px
+        }
+
+        h4 {
+            font-size: 15px;
+            margin: 16px 0 6px
+        }
+
+        p {
+            margin: 8px 0
+        }
+
+        ul,
+        ol {
+            padding-left: 24px
+        }
+
+        li {
+            margin: 4px 0
+        }
+
+        .card {
+            background: var(--card);
+            border: 1px solid var(--line);
+            border-radius: 12px;
+            padding: 20px 22px;
+            margin: 14px 0
+        }
+
+        .callout {
+            background: var(--pale);
+            border-left: 4px solid var(--blue);
+            padding: 13px 16px;
+            border-radius: 7px;
+            margin: 14px 0
+        }
+
+        .warn {
+            background: #fff7e7;
+            border-left: 4px solid #c58a22;
+            padding: 13px 16px;
+            border-radius: 7px;
+            margin: 14px 0
+        }
+
+        .good {
+            background: #edf7f1;
+            border-left: 4px solid var(--green);
+            padding: 13px 16px;
+            border-radius: 7px;
+            margin: 14px 0
+        }
+
+        .bad {
+            background: #fbeeee;
+            border-left: 4px solid var(--red);
+            padding: 13px 16px;
+            border-radius: 7px;
+            margin: 14px 0
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin: 12px 0;
+            font-size: 13.5px;
+            background: white
+        }
+
+        th,
+        td {
+            border: 1px solid var(--line);
+            padding: 8px 10px;
+            vertical-align: top;
+            text-align: left
+        }
+
+        th {
+            background: #edf1f6;
+            font-weight: 650
+        }
+
+        code {
+            background: #eef1f5;
+            padding: 2px 5px;
+            border-radius: 4px;
+            font-family: Consolas, monospace;
+            font-size: .92em
+        }
+
+        pre {
+            white-space: pre-wrap;
+            background: #101b2a;
+            color: #e8eef7;
+            padding: 16px;
+            border-radius: 9px;
+            overflow: auto;
+            font: 13px/1.55 Consolas, monospace
+        }
+
+        .small {
+            font-size: 12.5px;
+            color: var(--muted)
+        }
+
+        .tag {
+            display: inline-block;
+            border-radius: 20px;
+            padding: 1px 9px;
+            font-size: 12px;
+            background: #e9eef6;
+            color: #31445e;
+            margin-right: 4px;
+            white-space: nowrap
+        }
+
+        .t-hi {
+            background: #fbe1e1;
+            color: #8a2a2a
+        }
+
+        .t-md {
+            background: #fff0d4;
+            color: #7a5208
+        }
+
+        .t-lo {
+            background: #e3f2e9;
+            color: #1f5e3d
+        }
+
+        .t-main {
+            background: #dbe8fb;
+            color: #1d4789
+        }
+
+        .t-sup {
+            background: #eef0f3;
+            color: #4b5668
+        }
+
+        .t-def {
+            background: #f1e6f8;
+            color: #5e2f7a
+        }
+
+        .grid {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 14px
+        }
+
+        .grid3 {
+            display: grid;
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            gap: 12px
+        }
+
+        svg {
+            max-width: 100%;
+            height: auto
+        }
+
+        .diagram {
+            background: #fff;
+            border: 1px solid var(--line);
+            border-radius: 12px;
+            padding: 16px;
+            margin: 16px 0
+        }
+
+        a {
+            color: #2457a7;
+            overflow-wrap: anywhere
+        }
+
+        .toc a {
+            text-decoration: none
+        }
+
+        .toc li {
+            margin: 4px 0
+        }
+
+        .c {
+            text-align: center
+        }
+
+        footer {
+            border-top: 1px solid var(--line);
+            margin-top: 42px;
+            padding-top: 15px;
+            color: var(--muted);
+            font-size: 12px
+        }
+
+        @media(max-width:760px) {
+            .hero {
+                padding: 26px 22px
+            }
+
+            .hero h1 {
+                font-size: 24px
+            }
+
+            .grid,
+            .grid3 {
+                grid-template-columns: 1fr
+            }
+
+            table {
+                display: block;
+                overflow-x: auto
+            }
+        }
+
+        @media print {
+            body {
+                background: white
+            }
+
+            main {
+                max-width: none;
+                margin: 0;
+                padding: 0
+            }
+
+            .hero {
+                border-radius: 0;
+                print-color-adjust: exact
+            }
+
+            .card,
+            .diagram,
+            table {
+                break-inside: avoid
+            }
+
+            a {
+                color: inherit
+            }
+        }
+
+        /* 悬浮目录：不占用版面，宽屏时位于正文左侧空白处，窄屏时收成按钮 */
+        html {
+            scroll-behavior: smooth
+        }
+
+        #ftoc {
+            position: fixed;
+            top: 72px;
+            left: max(8px, calc((100vw - 1180px)/2 - 244px));
+            width: 230px;
+            max-height: calc(100vh - 96px);
+            overflow: auto;
+            background: #fff;
+            border: 1px solid var(--line);
+            border-radius: 10px;
+            padding: 8px 6px;
+            font-size: 12.5px;
+            line-height: 1.45;
+            box-shadow: 0 2px 10px rgba(20, 35, 60, .08);
+            z-index: 50
+        }
+
+        #ftoc a {
+            display: block;
+            color: #31445e;
+            text-decoration: none;
+            padding: 3px 8px;
+            border-radius: 5px;
+            overflow-wrap: anywhere
+        }
+
+        #ftoc a:hover {
+            background: #eef2f8
+        }
+
+        #ftoc a.on {
+            background: #dbe8fb;
+            color: #1d4789;
+            font-weight: 650
+        }
+
+        #ftoc a.s {
+            padding-left: 20px;
+            color: #596579;
+            font-size: 12px;
+            display: none
+        }
+
+        #ftoc a.s.open {
+            display: block
+        }
+
+        #ftoc a.s.on {
+            font-weight: 650;
+            color: #1d4789;
+            background: #eef4fd
+        }
+
+        #ftoc .t {
+            font-weight: 650;
+            padding: 2px 8px 6px;
+            color: #182230;
+            display: flex;
+            justify-content: space-between;
+            align-items: center
+        }
+
+        #ftoc .x {
+            display: none;
+            cursor: pointer;
+            color: #596579;
+            border: 0;
+            background: none;
+            font-size: 15px
+        }
+
+        #ftoc-btn {
+            display: none;
+            position: fixed;
+            right: 16px;
+            bottom: 18px;
+            z-index: 60;
+            border: 0;
+            border-radius: 22px;
+            background: #172b49;
+            color: #fff;
+            padding: 9px 16px;
+            font-size: 13px;
+            cursor: pointer;
+            box-shadow: 0 2px 10px rgba(0, 0, 0, .25)
+        }
+
+        @media(max-width:1639px) {
+            #ftoc {
+                display: none;
+                left: auto;
+                right: 16px;
+                top: auto;
+                bottom: 62px;
+                width: min(320px, calc(100vw - 32px));
+                max-height: 70vh;
+                box-shadow: 0 6px 24px rgba(20, 35, 60, .28)
+            }
+
+            #ftoc.show {
+                display: block
+            }
+
+            #ftoc .x {
+                display: inline
+            }
+
+            #ftoc-btn {
+                display: block
+            }
+        }
+
+        @media print {
+
+            #ftoc,
+            #ftoc-btn {
+                display: none !important
+            }
+        }
+    </style>
+</head>
+
+<body>
+    <main>
+
+        <section class="hero">
+            <div class="meta">MIC ARRAY NOISE SUPPRESSION PoC · PTL 358H · RESEARCH REPORT</div>
+            <h1>PTL 358H 麦克风阵列音频处理 PoC<br>调研报告：数据集 · 算法 · 指标 · 平台 · 计划</h1>
+            <p>Noise Suppression · DoA · Beamforming · Multi-channel AEC · Traditional DSP / AI / Hybrid · 358H CPU /
+                NPU</p>
+            <p class="meta">日期：2026-12-06（数据状态快照） ｜ 负责人：Chaofan（算法/数据/评测），Martin（接口/硬件，并行）</p>
+        </section>
+
+        <!-- ============================ SUMMARY ============================ -->
+        <div class="card">
+            <h2 style="margin-top:0">执行摘要</h2>
+            <p><b>范围：</b>当前阶段做用户态算法（NS / DoA / BF / Multi-channel AEC）的精度评测与 358H CPU / NPU
+                性能评估，数据只用公开数据集或基于公开数据合成的数据集；硬件端到端集成与 Audio DSP firmware 暂缓，但接口、manifest 与评测格式已为其预留。</p>
+            <ol>
+                <li><b>Multi-channel AEC 的评测闭环由三层数据构成：</b>AEC Challenge（单麦标准对标）、SMARD（多麦实录回声）、SYN 合成轨（多麦双讲、R =
+                    2、扬声器非线性）。公开真实数据中没有带 loopback 的多麦双讲，该条件只由合成数据覆盖，结论中必须注明（<a href="#aec-data">§4.5</a>、<a
+                        href="#syn">§4.8</a>）。</li>
+                <li><b>MC-AEC 与波束形成的结构选择</b>（AEC→BF、BF→AEC、混合）决定 6 麦 @48 kHz 的计算量和效果，是 MC-AEC 调研的核心问题（<a
+                        href="#alg-aec">§5.4</a>）。</li>
+                <li><b>数据按任务组合、按原生阵列 × 采样率 × 真实/合成分榜，不汇总成跨数据集的单一分数。</b>48 kHz 多通道真实数据以 RealMAN 为主、LOCATA 为 DoA 主榜；16 kHz
+                    以 DiPCo、AMI 与 SYN 轨为主。原生 6 麦的 CHiME-3/4 需要 LDC 授权，目前未获得，不阻塞主线（<a href="#datasets">§4</a>）。</li>
+                <li><b>许可分级：</b>每个数据集标注 <span class="tag t-lo">可商用候选</span>、<span class="tag t-hi">不可商用</span>、<span
+                        class="tag t-md">许可未声明</span>、<span class="tag t-md">许可冲突 /
+                        混合</span>。后三类只用于内部研究对照，结果、图表和报告中必须显式标注，不进入验收与产品化结论（<a href="#conv">§1.2</a>、<a
+                        href="#lic">§4.6</a>）。</li>
+                <li><b>端到端精度有前置设计：</b>Phase 2 采用“公开语料回放-重录”协议（<a href="#e2e">§10</a>），当前的接口、manifest 与 evaluator
+                    已预留相应字段。</li>
+            </ol>
+            <div class="callout"><b>数据现状（2026-12-06）：</b>约 0.3 TB 评测数据已落盘并通过校验，涵盖 RealMAN test、DiPCo、AMI
+                ES2008a、LOCATA、STARSS23、AEC Challenge test / blind-test、SMARD、DNS dev-test，以及 SYN 轨所需的语音、噪声和 RIR
+                素材；当前没有活动下载。<b>未获得：</b>CHiME-3/4、CHiME-6、REVERB / WSJ0（需 LDC 或官方协议）、SPEAR Eval 与 ConferencingSpeech
+                Eval（需申请）、LibriCSS 与 MIRD（TLS 证书链错误，不绕过校验）。总表见 <a href="#datasets">§4.1</a>，逐项明细见 <a
+                    href="#inv">§4.9</a>。</div>
+            <div class="callout"><b>待办：</b>358H 实物麦克风数量与几何、播放参考通道数 R 暂无法获得。期间使用标准 UCA / ULA（4 / 6 / 8 / 12 麦）与 R = 1（R =
+                2 预留），获得后新增阵列配置即可，不改代码（<a href="#risks">§13</a>）。</div>
+            <div class="grid">
+                <div class="good"><b>数据主线：</b>RealMAN（48 kHz 多通道，NS/BF/DoA）· DiPCo + AMI（16 kHz 真实会议）· LOCATA +
+                    STARSS23（DoA）· AEC Challenge + SMARD（AEC）· DNS（单通道 NS）· <b>SYN 轨</b>（4–12 麦、16/48 kHz、MC-AEC 双讲）。
+                </div>
+                <div class="good"><b>算法主线：</b>NS / BF / AEC 均为“传统 + AI + Hybrid”三组对比；DoA 以传统为主、AI / Hybrid 为辅。每组至少 1
+                    个可运行 baseline。</div>
+            </div>
+        </div>
+
+        <div class="card toc">
+            <h2 style="margin-top:0">目录</h2>
+            <ol>
+                <li><a href="#conv">文档范围与标签约定</a></li>
+                <li><a href="#scope">全任务范围、阶段与需求基线</a></li>
+                <li><a href="#arch">系统架构与处理链路</a></li>
+                <li><a href="#datasets">公开数据集：任务适用性、下载状态与许可</a></li>
+                <li><a href="#algorithms">算法评测清单：Traditional / AI / Hybrid</a></li>
+                <li><a href="#metrics">Accuracy 指标与评测协议</a></li>
+                <li><a href="#platform">358H CPU / NPU 性能评估</a></li>
+                <li><a href="#poc">用户态 PoC 设计</a></li>
+                <li><a href="#calib">阵列校准：当前准备与后续实施</a></li>
+                <li><a href="#e2e">后续端到端精度路线（Phase 2）</a></li>
+                <li><a href="#plan">执行计划与里程碑</a></li>
+                <li><a href="#deliv">交付物与验收标准</a></li>
+                <li><a href="#risks">风险、依赖与待决策事项</a></li>
+                <li><a href="#refs">资料来源</a></li>
+            </ol>
+        </div>
+
+        <!-- ============================ 1 CONVENTIONS ============================ -->
+        <h2 id="conv">1. 文档范围与标签约定</h2>
+        <h3>1.1 范围</h3>
+        <ul>
+            <li><b>当前阶段：</b>公开 WAV / PCM → 预处理 → 算法 → 输出 → 评测。不宣称物理麦克风到输出的硬件端到端精度。</li>
+            <li><b>通道与采样率：</b>不复制通道凑 6 麦；子阵列保留真实坐标；native 与 resampled 分开报告。</li>
+            <li><b>AEC 拓扑：</b>以 <code>M</code> 路 capture × <code>R</code> 路 render reference 定义；6 麦不等于 6 路 reference。
+            </li>
+            <li><b>指标原则：</b>ERLE 只在 far-end single-talk 解释；DNSMOS / AECMOS 用作筛选而非唯一结论；报告分布与置信区间。</li>
+            <li><b>NPU 判断：</b>峰值 TOPS 不等于流式实时性，需测完整 chunk 链路和 fallback。</li>
+        </ul>
+
+        <h3 id="conv-lab">1.2 数据状态与许可标签</h3>
+        <table>
+            <tr>
+                <th>标签</th>
+                <th>含义</th>
+                <th>使用规则</th>
+            </tr>
+            <tr>
+                <td><span class="tag t-lo">已下载</span></td>
+                <td>目标范围内的文件已完整下载并通过官方 MD5 / SHA-256 或大小校验</td>
+                <td>解包后还须核验文件头、采样率、通道映射，才能进入 manifest</td>
+            </tr>
+            <tr>
+                <td><span class="tag t-lo">已下载·子集</span></td>
+                <td>只下载评测所需子集（test / eval split、选定会议、仅音频）</td>
+                <td>不取训练集、视频等；表中写明子集范围</td>
+            </tr>
+            <tr>
+                <td><span class="tag t-hi">未下载</span></td>
+                <td>需要授权、申请或协议，尚未获得</td>
+                <td>写明原因与替代方案</td>
+            </tr>
+            <tr>
+                <td><span class="tag t-hi">未获得</span></td>
+                <td>技术原因受阻（如 TLS 证书链错误、来源失效）</td>
+                <td>不绕过证书校验；来源恢复后再取</td>
+            </tr>
+            <tr>
+                <td><span class="tag t-lo">可商用候选</span></td>
+                <td>公开许可文本初步看似允许商业再利用</td>
+                <td>仍须署名 / 遵守分享条件，并由法务确认，才能用于产品化结论</td>
+            </tr>
+            <tr>
+                <td><span class="tag t-hi">不可商用</span></td>
+                <td>许可明确禁止商业使用（CC BY-NC 等）</td>
+                <td>仅内部研究对照；数据表、manifest、结果目录、图表和报告中必须标注“不可商用”；不进验收与产品化结论</td>
+            </tr>
+            <tr>
+                <td><span class="tag t-md">许可未声明</span></td>
+                <td>官方页面没有数据许可声明</td>
+                <td>按不可商用同等处理，直至取得确认；标注“许可未确认”</td>
+            </tr>
+            <tr>
+                <td><span class="tag t-md">许可冲突</span> <span class="tag t-md">许可混合</span></td>
+                <td>不同来源的许可声明相互冲突，或同一数据集内逐文件 / 逐上游许可不一</td>
+                <td>确认前按内部研究处理，标注“许可未确认”</td>
+            </tr>
+        </table>
+
+        <h3>1.3 使用边界</h3>
+        <ul>
+            <li>非商用、许可未声明和许可冲突的公开数据，经项目授权仅用于<b>获取本地副本并做内部研究 / 评测对照</b>；这不改变上游许可，也不代表可商用、可再分发或可用于产品化。</li>
+            <li>本报告的许可判断是工程审查，不是法务意见。</li>
+            <li>所有数据只用于评测；AI 模型若需训练或微调，只使用官方 train 集，并做训练数据与评测数据的泄漏检查。</li>
+            <li>评测不使用 <code>.partial</code> 残片；只有校验通过的完整文件才能进入 manifest。</li>
+        </ul>
+
+        <!-- ============================ 2 SCOPE ============================ -->
+        <h2 id="scope">2. 全任务范围、阶段与需求基线</h2>
+        <h3>2.1 需求基线</h3>
+        <table>
+            <tr>
+                <th>维度</th>
+                <th>要求</th>
+                <th>落实方式</th>
+            </tr>
+            <tr>
+                <td>麦克风数</td>
+                <td>主研究 6 mic；4–12 mic 都可能评估</td>
+                <td>主榜 M=6；4/8/12 是首轮<b>抽样点</b>，仅在数据集有真实阵列或几何保真子阵列时进行，不等于 4–12 每个通道数都做过精度验证；同时记录孔径。</td>
+            </tr>
+            <tr>
+                <td>采样率</td>
+                <td>未定；16 kHz + 48 kHz 都考虑</td>
+                <td>两套独立结果；native 与 resampled 分开；16→48 不算宽带覆盖。</td>
+            </tr>
+            <tr>
+                <td>AEC</td>
+                <td>Multi-channel AEC</td>
+                <td>M 路 capture × R 路 reference。本期必须跑通 <b>M=6, R=1, M→M 逐麦 AEC</b>；联合 AEC 与 BF→AEC 分开报告（§5.4）。R 按 Martin
+                    确认<b>可取得的播放参考通道</b>决定，不按扬声器数推断；R=2 接口先留。</td>
+            </tr>
+            <tr>
+                <td>NS / BF</td>
+                <td>传统 + AI 都调研</td>
+                <td>传统 / AI / Hybrid 三组，同输入、同延迟档位比较。</td>
+            </tr>
+            <tr>
+                <td>DoA</td>
+                <td>调研 + 评测</td>
+                <td>传统为主；AI/Hybrid 为辅。</td>
+            </tr>
+            <tr>
+                <td>Accuracy 范围</td>
+                <td>当前算法精度；后续 E2E 精度</td>
+                <td>当前公开数据算法精度；Phase 2 回放-重录 E2E（§10）。</td>
+            </tr>
+            <tr>
+                <td>阵列几何 / R</td>
+                <td>358H 实物几何与播放参考通道数暂无法获得</td>
+                <td><span class="tag t-md">待办</span> 暂用标准 UCA/ULA（4/6/8/12 麦）与 R=1（R=2 预留）；获得后新增 <code>ptl358h_*</code>
+                    阵列配置与 R 设置，不改代码。</td>
+            </tr>
+            <tr>
+                <td>数据</td>
+                <td>公开评测数据集，或基于公开数据集合成的数据集</td>
+                <td>真实数据用官方 split；SYN 轨（公开语音/噪声/RIR 合成）进入主线、单独分榜；非商用数据仅作内部研究对照并标注不可商用。</td>
+            </tr>
+        </table>
+
+        <h3>2.2 任务表 × 阶段</h3>
+        <table>
+            <tr>
+                <th>任务</th>
+                <th>Owner</th>
+                <th>阶段</th>
+                <th>当前阶段交付定义</th>
+            </tr>
+            <tr>
+                <td>Investigate PTL 358H mic interface: PDM, SoundWire, I2S</td>
+                <td>Martin</td>
+                <td><span class="tag t-main">并行</span></td>
+                <td>接口/拓扑/ALSA raw 通道可见性/loopback reference 来源结论；为 Phase 2 提供输入。不阻塞算法工作。</td>
+            </tr>
+            <tr>
+                <td>Prepare test dataset for accuracy benchmark (NS, DoA, BF, AEC)</td>
+                <td>Chaofan</td>
+                <td><span class="tag t-main">当前</span></td>
+                <td>数据集兼容矩阵、manifest、下载/校验/准备脚本、官方 split、授权记录；MC-AEC 派生脚本。</td>
+            </tr>
+            <tr>
+                <td>Evaluate user-space approaches to NS, DoA, BF</td>
+                <td>Chaofan</td>
+                <td><span class="tag t-main">当前</span></td>
+                <td>候选清单 + 传统 baseline + AI/Hybrid 代表模型的精度结果。</td>
+            </tr>
+            <tr>
+                <td>Evaluate AEC, including multi-channel operation</td>
+                <td>Chaofan</td>
+                <td><span class="tag t-main">当前</span></td>
+                <td>MC-AEC 拓扑、架构对比、三轨评测结果。</td>
+            </tr>
+            <tr>
+                <td>Compare traditional and AI approaches (NS, AEC, DoA, BF)</td>
+                <td>Chaofan</td>
+                <td><span class="tag t-main">当前</span></td>
+                <td>同数据/同延迟档位/同平台的质量-复杂度对比表。</td>
+            </tr>
+            <tr>
+                <td>Benchmark four features on 358H CPU; assess NPU feasibility</td>
+                <td>Martin / Chaofan</td>
+                <td><span class="tag t-main">当前</span></td>
+                <td>文件驱动 streaming benchmark：RTF、P95/P99、CPU、RSS；NPU 编译/运行/fallback/精度变化矩阵。</td>
+            </tr>
+            <tr>
+                <td>Deliver runnable PoC pipeline, reproducible demo, benchmark results</td>
+                <td>Martin / Chaofan</td>
+                <td><span class="tag t-main">当前</span></td>
+                <td>配置驱动的用户态 PoC、一键 demo、机器可读结果、复现文档。</td>
+            </tr>
+            <tr>
+                <td>Calibrate mic array and prepare benchmark dataset</td>
+                <td>Martin / Chaofan</td>
+                <td><span class="tag t-sup">分阶段</span></td>
+                <td>当前：几何/通道元数据、校准参数接口、误差敏感度实验。后续：实物校准。</td>
+            </tr>
+            <tr>
+                <td>Integrate and validate E2E pipeline; assess audio DSP firmware feasibility</td>
+                <td>Chaofan</td>
+                <td><span class="tag t-def">暂缓</span></td>
+                <td>当前只做接口预留和 Phase 2 方案（§10）；不作为当前验收项。</td>
+            </tr>
+        </table>
+
+        <!-- ============================ 3 ARCH ============================ -->
+        <h2 id="arch">3. 系统架构与处理链路</h2>
+        <p><b>主线是四个算法各自单独评测</b>（输入、真值、指标都按功能独立定义，精度可归因）。产品最终需要把它们组装成一条 E2E
+            链路，因此架构保证同一份算法代码之后可以直接组装；组装后的链路评测是补充，不替代单独评测。下图为后期组装时的参考链路。</p>
+        <div class="diagram">
+            <svg viewBox="0 0 1000 300" role="img" aria-label="参考处理链路">
+                <defs>
+                    <marker id="ar" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto">
+                        <path d="M0,0 L6,3 L0,6" fill="#52657e" />
+                    </marker>
+                </defs>
+                <rect x="10" y="40" width="150" height="70" rx="9" fill="#eaf1fc" stroke="#2457a7" /><text x="85" y="70"
+                    text-anchor="middle" font-size="14">M-ch capture</text><text x="85" y="92" text-anchor="middle"
+                    font-size="12" fill="#596579">M = 4/6/8/12</text>
+                <rect x="10" y="170" width="150" height="70" rx="9" fill="#eaf1fc" stroke="#2457a7" /><text x="85"
+                    y="200" text-anchor="middle" font-size="14">R-ch render ref</text><text x="85" y="222"
+                    text-anchor="middle" font-size="12" fill="#596579">R = 1 (2)</text>
+                <rect x="200" y="40" width="140" height="70" rx="9" fill="#f0f3f7" stroke="#8997a8" /><text x="270"
+                    y="70" text-anchor="middle" font-size="14">Front-end</text><text x="270" y="92" text-anchor="middle"
+                    font-size="12" fill="#596579">map·SRC·STFT</text>
+                <rect x="380" y="40" width="140" height="70" rx="9" fill="#edf7f1" stroke="#39815b" /><text x="450"
+                    y="70" text-anchor="middle" font-size="14">MC-AEC</text><text x="450" y="92" text-anchor="middle"
+                    font-size="12" fill="#596579">linear, M×R</text>
+                <rect x="560" y="40" width="140" height="70" rx="9" fill="#edf7f1" stroke="#39815b" /><text x="630"
+                    y="70" text-anchor="middle" font-size="14">Beamforming</text><text x="630" y="92"
+                    text-anchor="middle" font-size="12" fill="#596579">M → 1</text>
+                <rect x="740" y="40" width="140" height="70" rx="9" fill="#edf7f1" stroke="#39815b" /><text x="810"
+                    y="70" text-anchor="middle" font-size="14">NS / RES</text><text x="810" y="92" text-anchor="middle"
+                    font-size="12" fill="#596579">post-filter</text>
+                <rect x="560" y="170" width="140" height="70" rx="9" fill="#edf7f1" stroke="#39815b" /><text x="630"
+                    y="200" text-anchor="middle" font-size="14">DoA</text><text x="630" y="222" text-anchor="middle"
+                    font-size="12" fill="#596579">steering / tracking</text>
+                <rect x="910" y="40" width="80" height="70" rx="9" fill="#fff7e7" stroke="#c58a22" /><text x="950"
+                    y="80" text-anchor="middle" font-size="14">Out</text>
+                <path d="M160 75 L200 75 M340 75 L380 75 M520 75 L560 75 M700 75 L740 75 M880 75 L910 75"
+                    stroke="#52657e" stroke-width="2" marker-end="url(#ar)" />
+                <path d="M160 205 L450 205 L450 110" stroke="#2457a7" stroke-width="1.8" stroke-dasharray="5 4"
+                    fill="none" marker-end="url(#ar)" />
+                <path d="M530 75 L530 205 L560 205" stroke="#52657e" stroke-width="1.6" fill="none"
+                    marker-end="url(#ar)" />
+                <path d="M630 170 L630 110" stroke="#52657e" stroke-width="1.8" marker-end="url(#ar)" />
+                <path d="M450 205 L450 260 L810 260 L810 110" stroke="#2457a7" stroke-width="1.4" stroke-dasharray="3 4"
+                    fill="none" marker-end="url(#ar)" />
+                <text x="610" y="285" text-anchor="middle" font-size="12" fill="#596579">参考链路（结构 A）。结构 B/C 见 §5.4；ref
+                    同时可供残余回声抑制（RES）使用。</text>
+            </svg>
+        </div>
+
+        <!-- ============================ 4 DATASETS ============================ -->
+        <h2 id="datasets">4. 公开数据集方案</h2>
+        <p><b>不存在一份公开数据集同时满足 6 麦、16/48 kHz、四任务真值和真实设备条件。</b>方案是按任务组合，按“原生阵列 × 原生采样率 × real/sim”分榜，不汇总成跨数据集的单一分数。
+        </p>
+
+        <h3>4.1 数据集选型总表与任务覆盖矩阵</h3>
+        <p>用于选型沟通的总表：<b>“强”</b>表示能建立该任务的公开量化基准；<b>“部分”</b>表示可诊断或做端点评测，但缺关键标签、场景或通道配置；<b>“不适用”</b>表示该数据集不能用于该任务。状态、许可标签含义见
+            <a href="#conv-lab">§1.2</a>；逐项下载细节见 <a href="#inv">§4.9</a>。快照日期 2026-12-06。
+        </p>
+        <table>
+            <tr>
+                <th>数据集</th>
+                <th>本期角色</th>
+                <th>阵列 · 采样率</th>
+                <th>Real/Sim</th>
+                <th>可用真值</th>
+                <th>用途</th>
+                <th>NS</th>
+                <th>BF</th>
+                <th>DoA</th>
+                <th>AEC</th>
+                <th>本地状态</th>
+                <th>许可</th>
+            </tr>
+            <tr>
+                <td><b>RealMAN</b></td>
+                <td>主</td>
+                <td>32 通道，48 kHz</td>
+                <td>Real</td>
+                <td>直达声 clean、方位/距离</td>
+                <td>48 kHz 多通道 NS/BF/DoA 主榜</td>
+                <td class="c" style="background:#74b9ab;color:#fff;font-weight:600">强</td>
+                <td class="c" style="background:#74b9ab;color:#fff;font-weight:600">强</td>
+                <td class="c" style="background:#74b9ab;color:#fff;font-weight:600">强</td>
+                <td class="c" style="background:#eef0f3;color:#8a93a1;font-weight:600">不适用</td>
+                <td><span class="tag t-lo">已下载·子集</span><br>test + test_raw</td>
+                <td><span class="tag t-lo">可商用候选</span></td>
+            </tr>
+            <tr>
+                <td><b>DiPCo</b></td>
+                <td>主</td>
+                <td>7 麦/台，16 kHz</td>
+                <td>Real</td>
+                <td>close-talk、转写</td>
+                <td>真实远场 6 麦（环上）端点评测</td>
+                <td class="c" style="background:#f2dfa7;color:#6b5410;font-weight:600">部分</td>
+                <td class="c" style="background:#f2dfa7;color:#6b5410;font-weight:600">部分</td>
+                <td class="c" style="background:#eef0f3;color:#8a93a1;font-weight:600">不适用</td>
+                <td class="c" style="background:#eef0f3;color:#8a93a1;font-weight:600">不适用</td>
+                <td><span class="tag t-lo">已下载</span></td>
+                <td><span class="tag t-lo">可商用候选</span></td>
+            </tr>
+            <tr>
+                <td>AMI（ES2008a）</td>
+                <td>辅</td>
+                <td>8 麦圆阵，16 kHz</td>
+                <td>Real</td>
+                <td>耳麦、转写</td>
+                <td>8 / 4 麦子阵小样本</td>
+                <td class="c" style="background:#f2dfa7;color:#6b5410;font-weight:600">部分</td>
+                <td class="c" style="background:#f2dfa7;color:#6b5410;font-weight:600">部分</td>
+                <td class="c" style="background:#eef0f3;color:#8a93a1;font-weight:600">不适用</td>
+                <td class="c" style="background:#eef0f3;color:#8a93a1;font-weight:600">不适用</td>
+                <td><span class="tag t-lo">已下载·子集</span></td>
+                <td><span class="tag t-lo">可商用候选</span></td>
+            </tr>
+            <tr>
+                <td>CHiME-3 / 4</td>
+                <td>主（待授权）</td>
+                <td>6 麦，16 kHz</td>
+                <td>Real + Sim</td>
+                <td>Sim: clean/噪声；Real: close-talk</td>
+                <td>原生 6 麦 NS/BF</td>
+                <td class="c" style="background:#74b9ab;color:#fff;font-weight:600">强</td>
+                <td class="c" style="background:#74b9ab;color:#fff;font-weight:600">强</td>
+                <td class="c" style="background:#eef0f3;color:#8a93a1;font-weight:600">不适用</td>
+                <td class="c" style="background:#eef0f3;color:#8a93a1;font-weight:600">不适用</td>
+                <td><span class="tag t-hi">未下载</span><br>需 LDC</td>
+                <td><span class="tag t-md">LDC/协议</span></td>
+            </tr>
+            <tr>
+                <td>CHiME-6</td>
+                <td>辅</td>
+                <td>4 麦×6 台，16 kHz</td>
+                <td>Real</td>
+                <td>耳麦、转写</td>
+                <td>强重叠鲁棒性</td>
+                <td class="c" style="background:#f2dfa7;color:#6b5410;font-weight:600">部分</td>
+                <td class="c" style="background:#f2dfa7;color:#6b5410;font-weight:600">部分</td>
+                <td class="c" style="background:#eef0f3;color:#8a93a1;font-weight:600">不适用</td>
+                <td class="c" style="background:#eef0f3;color:#8a93a1;font-weight:600">不适用</td>
+                <td><span class="tag t-hi">未下载</span><br>官方协议</td>
+                <td><span class="tag t-md">LDC/协议</span></td>
+            </tr>
+            <tr>
+                <td>REVERB / WSJ0</td>
+                <td>辅</td>
+                <td>8 麦，16 kHz</td>
+                <td>Real + Sim</td>
+                <td>Sim clean</td>
+                <td>8 麦混响 BF</td>
+                <td class="c" style="background:#f2dfa7;color:#6b5410;font-weight:600">部分</td>
+                <td class="c" style="background:#74b9ab;color:#fff;font-weight:600">强</td>
+                <td class="c" style="background:#eef0f3;color:#8a93a1;font-weight:600">不适用</td>
+                <td class="c" style="background:#eef0f3;color:#8a93a1;font-weight:600">不适用</td>
+                <td><span class="tag t-hi">未下载</span><br>需 LDC</td>
+                <td><span class="tag t-md">LDC/协议</span></td>
+            </tr>
+            <tr>
+                <td>LibriCSS</td>
+                <td>辅</td>
+                <td>7 麦，16 kHz</td>
+                <td>Real 回放</td>
+                <td>源语音、转写</td>
+                <td>BF / 分离</td>
+                <td class="c" style="background:#eef0f3;color:#8a93a1;font-weight:600">不适用</td>
+                <td class="c" style="background:#f2dfa7;color:#6b5410;font-weight:600">部分</td>
+                <td class="c" style="background:#eef0f3;color:#8a93a1;font-weight:600">不适用</td>
+                <td class="c" style="background:#eef0f3;color:#8a93a1;font-weight:600">不适用</td>
+                <td><span class="tag t-hi">未获得</span><br>TLS 受阻</td>
+                <td><span class="tag t-md">许可未声明</span></td>
+            </tr>
+            <tr>
+                <td><b>LOCATA</b></td>
+                <td>主</td>
+                <td>12/15/32 通道，48 kHz</td>
+                <td>Real</td>
+                <td>声源与阵列位姿</td>
+                <td>DoA / 跟踪主榜；DoA-guided BF</td>
+                <td class="c" style="background:#f2dfa7;color:#6b5410;font-weight:600">部分</td>
+                <td class="c" style="background:#f2dfa7;color:#6b5410;font-weight:600">部分</td>
+                <td class="c" style="background:#74b9ab;color:#fff;font-weight:600">强</td>
+                <td class="c" style="background:#eef0f3;color:#8a93a1;font-weight:600">不适用</td>
+                <td><span class="tag t-lo">已下载</span></td>
+                <td><span class="tag t-lo">可商用候选</span></td>
+            </tr>
+            <tr>
+                <td><b>STARSS23</b></td>
+                <td>主</td>
+                <td>4 麦 MIC，24 kHz</td>
+                <td>Real</td>
+                <td>方位/俯仰/距离</td>
+                <td>DoA/SELD 外部验证（24 kHz 单列）</td>
+                <td class="c" style="background:#eef0f3;color:#8a93a1;font-weight:600">不适用</td>
+                <td class="c" style="background:#eef0f3;color:#8a93a1;font-weight:600">不适用</td>
+                <td class="c" style="background:#74b9ab;color:#fff;font-weight:600">强</td>
+                <td class="c" style="background:#eef0f3;color:#8a93a1;font-weight:600">不适用</td>
+                <td><span class="tag t-lo">已下载·子集</span></td>
+                <td><span class="tag t-lo">可商用候选</span></td>
+            </tr>
+            <tr>
+                <td>TAU-NIGENS 2020</td>
+                <td>对照</td>
+                <td>4 麦 MIC，24 kHz</td>
+                <td>Sim</td>
+                <td>方位</td>
+                <td>DoA 辅助</td>
+                <td class="c" style="background:#eef0f3;color:#8a93a1;font-weight:600">不适用</td>
+                <td class="c" style="background:#eef0f3;color:#8a93a1;font-weight:600">不适用</td>
+                <td class="c" style="background:#f2dfa7;color:#6b5410;font-weight:600">部分</td>
+                <td class="c" style="background:#eef0f3;color:#8a93a1;font-weight:600">不适用</td>
+                <td><span class="tag t-lo">已下载·子集</span></td>
+                <td><span class="tag t-hi">不可商用</span></td>
+            </tr>
+            <tr>
+                <td>EasyCom</td>
+                <td>对照</td>
+                <td>6 通道，48 kHz</td>
+                <td>Real</td>
+                <td>头部姿态、VAD、转写</td>
+                <td>6 通道 48 kHz 研究对照</td>
+                <td class="c" style="background:#f2dfa7;color:#6b5410;font-weight:600">部分</td>
+                <td class="c" style="background:#f2dfa7;color:#6b5410;font-weight:600">部分</td>
+                <td class="c" style="background:#f2dfa7;color:#6b5410;font-weight:600">部分</td>
+                <td class="c" style="background:#eef0f3;color:#8a93a1;font-weight:600">不适用</td>
+                <td><span class="tag t-lo">已下载·子集</span></td>
+                <td><span class="tag t-hi">不可商用</span></td>
+            </tr>
+            <tr>
+                <td>SPEAR</td>
+                <td>对照</td>
+                <td>6 通道，48 kHz</td>
+                <td>Real + Sim</td>
+                <td>ATF、转写</td>
+                <td>研究对照</td>
+                <td class="c" style="background:#f2dfa7;color:#6b5410;font-weight:600">部分</td>
+                <td class="c" style="background:#f2dfa7;color:#6b5410;font-weight:600">部分</td>
+                <td class="c" style="background:#f2dfa7;color:#6b5410;font-weight:600">部分</td>
+                <td class="c" style="background:#eef0f3;color:#8a93a1;font-weight:600">不适用</td>
+                <td><span class="tag t-hi">未下载</span><br>Eval 需申请</td>
+                <td><span class="tag t-md">许可未声明</span></td>
+            </tr>
+            <tr>
+                <td><b>DNS Challenge 5</b></td>
+                <td>主</td>
+                <td>单通道</td>
+                <td>Real + Sim</td>
+                <td>部分 clean</td>
+                <td>单通道 NS 对标（含 48 kHz）</td>
+                <td class="c" style="background:#74b9ab;color:#fff;font-weight:600">强</td>
+                <td class="c" style="background:#eef0f3;color:#8a93a1;font-weight:600">不适用</td>
+                <td class="c" style="background:#eef0f3;color:#8a93a1;font-weight:600">不适用</td>
+                <td class="c" style="background:#eef0f3;color:#8a93a1;font-weight:600">不适用</td>
+                <td><span class="tag t-lo">已下载·子集</span><br>dev-test</td>
+                <td><span class="tag t-md">许可混合</span></td>
+            </tr>
+            <tr>
+                <td>EARS blind testset</td>
+                <td>对照</td>
+                <td>单通道，48 kHz</td>
+                <td>Real</td>
+                <td>—</td>
+                <td>单通道 NS 对照</td>
+                <td class="c" style="background:#f2dfa7;color:#6b5410;font-weight:600">部分</td>
+                <td class="c" style="background:#eef0f3;color:#8a93a1;font-weight:600">不适用</td>
+                <td class="c" style="background:#eef0f3;color:#8a93a1;font-weight:600">不适用</td>
+                <td class="c" style="background:#eef0f3;color:#8a93a1;font-weight:600">不适用</td>
+                <td><span class="tag t-lo">已下载·子集</span></td>
+                <td><span class="tag t-hi">不可商用</span></td>
+            </tr>
+            <tr>
+                <td><b>AEC Challenge</b></td>
+                <td>主</td>
+                <td>单麦 + loopback，16/48 kHz</td>
+                <td>Synthetic + Real</td>
+                <td>近端/回声分量（synthetic）</td>
+                <td>单麦 AEC 标准对标</td>
+                <td class="c" style="background:#f2dfa7;color:#6b5410;font-weight:600">部分</td>
+                <td class="c" style="background:#eef0f3;color:#8a93a1;font-weight:600">不适用</td>
+                <td class="c" style="background:#eef0f3;color:#8a93a1;font-weight:600">不适用</td>
+                <td class="c" style="background:#74b9ab;color:#fff;font-weight:600">强</td>
+                <td><span class="tag t-lo">已下载·子集</span><br>test/blind</td>
+                <td><span class="tag t-md">许可混合</span></td>
+            </tr>
+            <tr>
+                <td><b>SMARD</b></td>
+                <td>主</td>
+                <td>6 麦 UCA 等 + loopback，48 kHz</td>
+                <td>Real 实验室</td>
+                <td>位置、估计 IR</td>
+                <td>多麦回声（仅远端）、M 扩展</td>
+                <td class="c" style="background:#f2dfa7;color:#6b5410;font-weight:600">部分</td>
+                <td class="c" style="background:#f2dfa7;color:#6b5410;font-weight:600">部分</td>
+                <td class="c" style="background:#f2dfa7;color:#6b5410;font-weight:600">部分</td>
+                <td class="c" style="background:#f2dfa7;color:#6b5410;font-weight:600">部分</td>
+                <td><span class="tag t-lo">已下载·子集</span></td>
+                <td><span class="tag t-md">许可未声明</span></td>
+            </tr>
+            <tr>
+                <td>MIRD</td>
+                <td>辅</td>
+                <td>8 麦 ULA，48 kHz</td>
+                <td>实测 IR</td>
+                <td>源角度</td>
+                <td>BF 几何诊断</td>
+                <td class="c" style="background:#eef0f3;color:#8a93a1;font-weight:600">不适用</td>
+                <td class="c" style="background:#f2dfa7;color:#6b5410;font-weight:600">部分</td>
+                <td class="c" style="background:#eef0f3;color:#8a93a1;font-weight:600">不适用</td>
+                <td class="c" style="background:#eef0f3;color:#8a93a1;font-weight:600">不适用</td>
+                <td><span class="tag t-hi">未获得</span><br>TLS 受阻</td>
+                <td><span class="tag t-md">许可未声明</span></td>
+            </tr>
+            <tr>
+                <td><b>SYN 轨</b>（合成）</td>
+                <td>主（分榜）</td>
+                <td>任意几何 4–12 麦，16/48 kHz</td>
+                <td>Synthetic</td>
+                <td>全部分量真值</td>
+                <td>多麦双讲、R=2、M 扫描、48 kHz 带波形真值</td>
+                <td class="c" style="background:#74b9ab;color:#fff;font-weight:600">强</td>
+                <td class="c" style="background:#74b9ab;color:#fff;font-weight:600">强</td>
+                <td class="c" style="background:#74b9ab;color:#fff;font-weight:600">强</td>
+                <td class="c" style="background:#74b9ab;color:#fff;font-weight:600">强</td>
+                <td><span class="tag t-lo">已下载</span><br>素材已备齐；冒烟集已生成</td>
+                <td>继承素材<br>（取最严格）</td>
+            </tr>
+        </table>
+        <p class="small">AEC 列按本项目的多通道目标解释：AEC Challenge 可测标准单麦双讲 AEC，不能证明联合 6 麦 capture；SMARD 有多麦 echo
+            path，但没有完整双讲；多麦双讲只由 SYN 轨覆盖（合成）。</p>
+        <div class="callout"><b>可直接拿来评测的数据（已下载）：</b>RealMAN test · DiPCo · AMI ES2008a · LOCATA · STARSS23 · AEC
+            Challenge test/blind-test · SMARD · DNS dev-test，另有 SYN 轨素材。<b>标注“不可商用 / 许可未声明 /
+                混合”的只做内部研究对照。</b><b>需要授权或申请：</b>CHiME-3/4、CHiME-6、REVERB/WSJ0、SPEAR Eval。<b>受阻：</b>LibriCSS、MIRD（TLS
+            证书链）。</div>
+
+        <h4>SYN 轨素材（语音 / 噪声 / RIR）</h4>
+        <table>
+            <tr>
+                <th>素材</th>
+                <th>类型</th>
+                <th>采样率 · 通道</th>
+                <th>本地状态</th>
+                <th>许可</th>
+            </tr>
+            <tr>
+                <td>LibriSpeech test-clean</td>
+                <td>语音</td>
+                <td>16 kHz，单通道</td>
+                <td><span class="tag t-lo">已下载</span></td>
+                <td><span class="tag t-lo">可商用候选</span></td>
+            </tr>
+            <tr>
+                <td>VCTK 0.92</td>
+                <td>语音</td>
+                <td>48 kHz，单通道</td>
+                <td><span class="tag t-lo">已下载</span></td>
+                <td><span class="tag t-md">许可冲突</span></td>
+            </tr>
+            <tr>
+                <td>MUSAN</td>
+                <td>语音 / 音乐 / 噪声</td>
+                <td>16 kHz，单通道</td>
+                <td><span class="tag t-lo">已下载</span></td>
+                <td><span class="tag t-lo">可商用候选</span></td>
+            </tr>
+            <tr>
+                <td>CHiME-3 背景噪声</td>
+                <td>多通道噪声</td>
+                <td>16 kHz，6 麦</td>
+                <td><span class="tag t-lo">已下载</span></td>
+                <td><span class="tag t-lo">可商用候选</span></td>
+            </tr>
+            <tr>
+                <td>DEMAND</td>
+                <td>多通道噪声</td>
+                <td>16/48 kHz，16 麦</td>
+                <td><span class="tag t-lo">已下载</span></td>
+                <td><span class="tag t-md">许可冲突</span></td>
+            </tr>
+            <tr>
+                <td>dEchorate</td>
+                <td>实测 RIR</td>
+                <td>48 kHz，30 麦</td>
+                <td><span class="tag t-lo">已下载</span></td>
+                <td><span class="tag t-lo">可商用候选</span></td>
+            </tr>
+            <tr>
+                <td>ACE Corpus</td>
+                <td>RIR / 噪声 / 语音</td>
+                <td>多种麦克风配置</td>
+                <td><span class="tag t-lo">已下载</span></td>
+                <td><span class="tag t-lo">可商用候选</span></td>
+            </tr>
+            <tr>
+                <td>WHAM! 48 kHz test noise</td>
+                <td>双耳噪声</td>
+                <td>48 kHz，2 通道</td>
+                <td><span class="tag t-lo">已下载</span></td>
+                <td><span class="tag t-hi">不可商用</span></td>
+            </tr>
+            <tr>
+                <td>TAU-SNoise / TAU-SRIR</td>
+                <td>空间噪声 / RIR</td>
+                <td>24 kHz，多通道</td>
+                <td><span class="tag t-lo">已下载</span></td>
+                <td><span class="tag t-hi">不可商用</span></td>
+            </tr>
+            <tr>
+                <td>MYRiAD economy</td>
+                <td>源信号 / RIR</td>
+                <td>多通道</td>
+                <td><span class="tag t-lo">已下载</span></td>
+                <td><span class="tag t-hi">不可商用</span></td>
+            </tr>
+            <tr>
+                <td>FSD50K eval</td>
+                <td>环境声噪声</td>
+                <td>单通道</td>
+                <td><span class="tag t-lo">已下载·子集</span></td>
+                <td><span class="tag t-md">许可混合</span></td>
+            </tr>
+        </table>
+
+        <h3>4.2 按任务汇总：用什么数据、缺什么</h3>
+        <table>
+            <tr>
+                <th>任务</th>
+                <th>16 kHz</th>
+                <th>48 kHz</th>
+                <th>补充 / 研究对照</th>
+                <th>缺口与处理</th>
+            </tr>
+            <tr>
+                <td><b>NS 单通道</b></td>
+                <td>DNS dev-test、AEC Challenge 近端、LibriSpeech + 噪声合成</td>
+                <td>DNS dev-test（若文件头为 48 kHz）、SYN（VCTK 48k + DEMAND 48k）</td>
+                <td>EARS blind testset <span class="tag t-hi">不可商用</span></td>
+                <td>无缺口</td>
+            </tr>
+            <tr>
+                <td><b>NS / BF 多通道</b></td>
+                <td>DiPCo（真实，端点评测）、AMI（8 麦小样本）、SYN（CHiME-3 噪声 6 麦）</td>
+                <td><b>RealMAN</b>（真实，带直达声真值）、SYN、LOCATA</td>
+                <td>EasyCom <span class="tag t-hi">不可商用</span></td>
+                <td>原生 6 麦的 CHiME-3 / 4 需 LDC，未获得；16 kHz 带波形真值的多麦评测由 SYN 与 CHiME-3 噪声承担</td>
+            </tr>
+            <tr>
+                <td><b>DoA</b></td>
+                <td>—</td>
+                <td><b>LOCATA</b>、<b>RealMAN</b>、SMARD（辅）</td>
+                <td>STARSS23（24 kHz，单独报告）；TAU-NIGENS <span class="tag t-hi">不可商用</span></td>
+                <td>CHiME / DiPCo 无声源位置真值，不用于 DoA</td>
+            </tr>
+            <tr>
+                <td><b>AEC 单麦</b></td>
+                <td>AEC Challenge test / blind-test</td>
+                <td>AEC Challenge 2023 fullband</td>
+                <td>—</td>
+                <td>音频权利逐上游确认</td>
+            </tr>
+            <tr>
+                <td><b>AEC 多麦</b></td>
+                <td>SYN（降采样）</td>
+                <td>SMARD（仅远端回声，实录）、SYN（多麦双讲、R = 2、扬声器非线性）</td>
+                <td>—</td>
+                <td>公开真实数据中多麦双讲<b>未覆盖</b>；多麦双讲证据来自 SYN，结论中注明为合成</td>
+            </tr>
+            <tr>
+                <td><b>BF 几何诊断</b></td>
+                <td>—</td>
+                <td>dEchorate、ACE（实测 RIR）、SMARD IR</td>
+                <td>MIRD（未获得）</td>
+                <td>诊断用途，不进主榜</td>
+            </tr>
+        </table>
+
+        <h3>4.3 6 麦主线与 4–12 麦扩展方案</h3>
+        <table>
+            <tr>
+                <th>数据集</th>
+                <th>M=4</th>
+                <th>M=6（主）</th>
+                <th>M=8</th>
+                <th>M=12</th>
+            </tr>
+            <tr>
+                <td>CHiME-3/4（未获得，需 LDC）</td>
+                <td>前向 4 麦子集</td>
+                <td><b>原生 6 麦</b>；另报 5 前向麦（去掉背向 ch2）作消融</td>
+                <td>—</td>
+                <td>—</td>
+            </tr>
+            <tr>
+                <td>DiPCo</td>
+                <td>环上 4 麦（通道 ID 在 <code>configs/arrays</code> 中写死）</td>
+                <td>环上 6 麦（几何为 6 环上 + 1 中心）；仅做真实远场端点评测（WER/DNSMOS），无对齐波形真值</td>
+                <td>—</td>
+                <td>—</td>
+            </tr>
+            <tr>
+                <td>AMI</td>
+                <td>8 麦中等间距的 4 麦（通道 ID 在配置中写死）</td>
+                <td>非等间距子集（仅作补充）</td>
+                <td><b>原生 8 麦</b></td>
+                <td>—</td>
+            </tr>
+            <tr>
+                <td><b>RealMAN</b></td>
+                <td>子阵列（几何随数据提供，通道 ID 在配置中写死）</td>
+                <td><b>6 麦圆形子阵</b>（主）</td>
+                <td>8 麦子阵</td>
+                <td>12 麦子阵</td>
+            </tr>
+            <tr>
+                <td>CHiME-6（未获得）</td>
+                <td><b>原生 4 麦</b></td>
+                <td>—</td>
+                <td>—</td>
+                <td>—</td>
+            </tr>
+            <tr>
+                <td>LOCATA</td>
+                <td>DICIT / Eigenmike 子集</td>
+                <td>DICIT 线阵子集、Eigenmike 子集</td>
+                <td>DICIT 子集</td>
+                <td><b>机器人头原生 12 麦</b> / Eigenmike 子集</td>
+            </tr>
+            <tr>
+                <td>SMARD</td>
+                <td colspan="4">按其 ULA/UCA 配置文件选取 4/6/8/12 麦子集（以配置实际麦数为准），用于 MC-AEC 计算量与 ERLE 随 M 的扩展曲线</td>
+            </tr>
+        </table>
+        <ul>
+            <li>子阵列选择规则在配置中固定（channel IDs、坐标、孔径），每个 M 只选 1–2 种布局，避免组合爆炸。</li>
+            <li>结果表同时给出 <code>M</code>、孔径、最小间距；跨 M 的趋势只在同一数据集同一阵列内比较。</li>
+            <li>禁止复制通道、跨设备拼接通道。</li>
+            <li><b>按“能证明什么”选数据：</b>DoA 主线用 LOCATA / RealMAN 固定 6 麦子集，并做 48→16 kHz 同样本配对对比；单路 NS 用 DNS；16 kHz 六麦 NS/BF 以
+                DiPCo 环上 6 麦、AMI 子阵与 SYN 轨为主，CHiME-3/4 获得授权后再加入；48 kHz 多通道 NS/BF 以 RealMAN 为主。</li>
+        </ul>
+
+        <h3>4.4 16 / 48 kHz 覆盖表</h3>
+        <table>
+            <tr>
+                <th>任务</th>
+                <th>原生 16 kHz</th>
+                <th>原生 48 kHz</th>
+                <th>缺口与处理</th>
+            </tr>
+            <tr>
+                <td>NS 单通道</td>
+                <td>DNS、AEC Challenge nearend</td>
+                <td>DNS fullband</td>
+                <td>无缺口</td>
+            </tr>
+            <tr>
+                <td>NS/BF 多通道</td>
+                <td>DiPCo、AMI、SYN（CHiME-3 噪声）；CHiME-3/4、CHiME-6、REVERB 未获得</td>
+                <td>RealMAN、LOCATA、SMARD、SYN（EasyCom 为不可商用对照）</td>
+                <td>48 kHz 多通道真实噪声数据由 RealMAN 提供；CHiME-3 48 kHz 原始录音未申请，不作为依赖</td>
+            </tr>
+            <tr>
+                <td>DoA</td>
+                <td>—</td>
+                <td>LOCATA、RealMAN、SMARD</td>
+                <td>STARSS23 为 24 kHz，单独报告</td>
+            </tr>
+            <tr>
+                <td>AEC</td>
+                <td>AEC Challenge</td>
+                <td>AEC Challenge 2023 fullband、SMARD</td>
+                <td>公开真实数据中多麦双讲<b>未覆盖</b>，由 SYN 轨提供（合成）</td>
+            </tr>
+        </table>
+        <p class="small">实验规则：两种采样率使用相同毫秒帧长/帧移（如 10 ms 帧移），记录样点数、FFT 长度、look-ahead 和重采样器（如 soxr VHQ）。48→16 为降采样，可用于把 48
+            kHz 数据补进 16 kHz 榜；16→48 只用于功能/性能测试，不进 48 kHz 精度榜。每次运行分别记录<b>数据发布采样率、runner
+                输入采样率、算法内部采样率</b>，模型与输入采样率不一致时必须显式配置 SRC 并计入延迟，否则运行前报错。</p>
+
+        <h3 id="aec-data">4.5 Multi-channel AEC 数据方案（三轨）</h3>
+        <p class="small">事实：截至 2026-12-06 没有公开的真实多麦 AEC 数据集带多麦双讲，SMARD 是唯一同时有阵列和 loopback 的真实录音。多麦双讲的主线榜单是
+            AEC-SYN（§4.8）；下面的轨 C 是用 SMARD 派生的可选补充，SMARD 许可未声明，结果标注“许可未确认”，仅内部研究。三条轨分榜，不合并。</p>
+        <table>
+            <tr>
+                <th>轨</th>
+                <th>数据</th>
+                <th>拓扑</th>
+                <th>能证明什么</th>
+                <th>不能证明什么</th>
+            </tr>
+            <tr>
+                <td><b>A 标准对标</b></td>
+                <td>AEC Challenge synthetic（有 clean 近端与 echo 分量）+ real + blind test</td>
+                <td>M=1, R=1；16 / 48 kHz</td>
+                <td>线性/非线性回声、双讲、路径变化、设备多样性；与公开文献可比</td>
+                <td>多麦联合处理</td>
+            </tr>
+            <tr>
+                <td><b>B 多麦实录回声</b></td>
+                <td>SMARD：各麦实录 + loopback</td>
+                <td>M=4/6/8/12, R=1；48 kHz 原生</td>
+                <td>多麦 ERLE、收敛速度、计算量随 M 扩展、per-mic vs 联合/BF 结构差异</td>
+                <td>双讲、近端保持</td>
+            </tr>
+            <tr>
+                <td><b>C 多麦双讲（SMARD 派生，可选补充）</b></td>
+                <td>SMARD 实录回声 + 公开 clean speech（如 AEC Challenge nearend / LibriSpeech）⊛ SMARD 同阵列实测 IR（另一扬声器位置）+ SMARD
+                    静默段实录背景噪声</td>
+                <td>M=6（及 4/8）, R=1；48 kHz，另降采样 16 kHz</td>
+                <td>多麦双讲下近端保持、double-talk 稳健性、AEC+BF 级联效果；近端真值精确可得</td>
+                <td>非实时录制的真实双讲；房间单一（RT60≈0.15 s）</td>
+            </tr>
+        </table>
+        <h4>轨 C 生成规范（确定性、可复现；可选）</h4>
+        <pre>for each item in split (seeded):
+  echo_m[n]   = SMARD recording (array cfg k, loudspeaker pos p_far, segment s)  # 回声占主导的实录分量（含背景噪声），非纯回声真值
+  ref[n]      = SMARD loopback of the same recording                             # real render reference
+  near_m[n]   = clean_speech ⊛ IR(array cfg k, loudspeaker pos p_near ≠ p_far, mic m)
+  noise_m[n]  = SMARD silence segment, same array cfg                              # real background
+  mic_m[n]    = echo_m + g_SER · near_m + g_SNR · noise_m
+  store: mic (M ch), ref, near_scaled_m = g_SER·near_m (truth，实际混入分量), recorded_echo_component_m (非纯回声真值),
+         SER, SNR, DT mask, seed, source IDs, checksums
+SER grid: {-10, -5, 0, +5} dB；scenarios: far-end single talk / near-end single talk / double talk / echo-path change (switch p_far)</pre>
+        <div class="warn">限制写入结论：近端是“实测 IR 卷积”而非真实说话；SMARD 只有一个房间；<code>echo_m</code> 是含背景噪声的实录分量，不是纯回声真值。轨 C 结果单独分榜，不与轨
+            A 混合排名。<br><b>使用前先验证派生数据本身</b>：用 SMARD 静音段估计背景噪声底、报告回声对背景的比值；校验录音与 loopback 的对齐。不阻塞轨 A/B。</div>
+        <h4>轨 C 的 R=2 变体（播放通道数待定，先行准备）</h4>
+        <ul>
+            <li><b>C-R2-实录分量叠加：</b>两个不同扬声器位置的 SMARD 实录分量线性叠加，两路 loopback
+                作为参考。两段独立录制<b>不保证参考不相关</b>（可能回放同一内容），先校验对齐并实测两路参考的相干性，再解释结果。</li>
+            <li><b>C-R2-corr：</b>用公开立体声/声像化内容（同一源经不同增益与延迟生成左右声道）分别卷积 SMARD 两个扬声器位置到各麦的实测 IR。参考高度相关，用于检验 non-uniqueness
+                与路径变化下的鲁棒性；回声为卷积而非实录，忽略扬声器非线性。</li>
+            <li>两种变体都记录左右参考的相干度，结果标注 <code>R=2</code> 与变体名。</li>
+        </ul>
+
+        <h3 id="lic">4.6 授权、合规与待申请事项</h3>
+        <h4>许可分类汇总</h4>
+        <table>
+            <tr>
+                <th>类别</th>
+                <th>数据集</th>
+                <th>使用规则</th>
+            </tr>
+            <tr>
+                <td><span class="tag t-lo">可商用候选</span></td>
+                <td>RealMAN（CC BY 4.0）、DiPCo（CDLA-Permissive 1.0）、AMI（CC BY 4.0）、LOCATA（ODC-By
+                    1.0）、STARSS23（MIT）、CHiME-3 背景噪声 / dEchorate / ACE / LibriSpeech / MUSAN（CC BY 4.0）</td>
+                <td>须署名；LOCATA、STARSS23 的上游素材权利未逐项核实；产品化结论前由法务确认</td>
+            </tr>
+            <tr>
+                <td><span class="tag t-hi">不可商用</span></td>
+                <td>EasyCom、EARS blind testset、TAU-NIGENS MIC eval（CC BY-NC 4.0）；TAU-SNoise /
+                    TAU-SRIR（other-nc）；MYRiAD（CC BY-NC-SA 4.0）；WHAM!（按官方发布视为非商用）；FSD50K 中的 BY-NC 文件</td>
+                <td>仅内部研究对照，全程标注“不可商用”，榜单 RESEARCH-NC 单列，不进验收结论</td>
+            </tr>
+            <tr>
+                <td><span class="tag t-md">许可未声明</span></td>
+                <td>SMARD、MIRD（未获得）、LibriCSS（未获得）、ConferencingSpeech 2021（未获得）、SPEAR（未核实）</td>
+                <td>按不可商用同等处理，标注“许可未确认”</td>
+            </tr>
+            <tr>
+                <td><span class="tag t-md">许可冲突</span> <span class="tag t-md">许可混合</span></td>
+                <td>VCTK 0.92（DataShare 写 CC BY 4.0，DNS 清单写 ODC-By 1.0）；DEMAND（Zenodo 元数据 CC BY 4.0，说明文字 CC BY-SA
+                    3.0）；DNS Challenge（多个上游）；AEC Challenge（仓库 MIT 仅覆盖代码）；FSD50K（逐文件）</td>
+                <td>确认前按内部研究处理，标注“许可未确认”；SYN 轨使用这些素材时，衍生数据继承最严格的许可类别</td>
+            </tr>
+        </table>
+        <h4>待申请 / 待确认</h4>
+        <table>
+            <tr>
+                <th>优先级</th>
+                <th>事项</th>
+                <th>需要提供 / 确认</th>
+                <th>不通过或未完成时的替代</th>
+            </tr>
+            <tr>
+                <td>P0</td>
+                <td>LDC：CHiME-3/4（LDC2017S24）、REVERB、WSJ0</td>
+                <td>公司 LDC 会员或内部数据仓是否已有、协议允许的用途</td>
+                <td>16 kHz 六麦用 DiPCo 环上 6 麦 + AMI + SYN；REVERB 去掉</td>
+            </tr>
+            <tr>
+                <td>P0</td>
+                <td>DEMAND、VCTK 许可冲突</td>
+                <td>发布方或法务确认适用许可及其对 SYN 衍生音频的影响</td>
+                <td>确认前按内部研究处理</td>
+            </tr>
+            <tr>
+                <td>P0</td>
+                <td>SMARD 许可</td>
+                <td>向维护者确认许可与是否允许企业内部使用</td>
+                <td>确认前仅内部研究；SMARD 派生轨 C 暂缓</td>
+            </tr>
+            <tr>
+                <td>P1</td>
+                <td>MIRD、LibriCSS 的获取</td>
+                <td>可信代理 CA 或其他可验证的下载来源</td>
+                <td>诊断数据，用 dEchorate / ACE / SMARD IR 替代</td>
+            </tr>
+            <tr>
+                <td>P1</td>
+                <td>SPEAR Eval、ConferencingSpeech 2021 Eval</td>
+                <td>向组织方申请，并核实许可</td>
+                <td>EasyCom 已作为 6 通道 48 kHz 研究对照</td>
+            </tr>
+            <tr>
+                <td>P1</td>
+                <td>AEC Challenge、DNS 的上游音频许可</td>
+                <td>按上游来源逐项确认</td>
+                <td>当前仅评测，不做商用结论</td>
+            </tr>
+            <tr>
+                <td>P1</td>
+                <td>CHiME-3 48 kHz 原始录音、CHiME-6</td>
+                <td>向组织方申请 / 签署协议</td>
+                <td>RealMAN 已填补 48 kHz 多通道真实数据</td>
+            </tr>
+            <tr>
+                <td>P2</td>
+                <td>PESQ（ITU-T P.862）</td>
+                <td>确认许可；默认仅内部参考</td>
+                <td>以 SI-SDR / STOI / DNSMOS 为主</td>
+            </tr>
+            <tr>
+                <td>P1</td>
+                <td>358H 实物阵列与 R</td>
+                <td>与 Martin 确认麦克风数量、坐标、通道映射、播放参考通道数</td>
+                <td>标准 UCA / ULA；不得把公开数据的几何当作 358H 几何</td>
+            </tr>
+        </table>
+        <h4>数据准备核验清单</h4>
+        <ul>
+            <li>解包后逐数据集核验：文件头采样率与位深、通道数与顺序、几何文件、参考信号语义（clean target 的定义、是否含混响）、split 划分，再写入 manifest。</li>
+            <li>每个文件保存 SHA-256；下载队列清单与逐文件状态保存在 <code>data/downloads/</code>，数据审查记录见
+                <code>docs/W1_Data_Audit_and_Authorization.md</code>。
+            </li>
+            <li>评测用的完整语料（VCTK、MUSAN）不是官方 test split，只作评测素材，不用于训练。</li>
+        </ul>
+
+        <h3>4.7 Manifest 字段（含 E2E 预留）</h3>
+        <pre>dataset, release, split, item_id, license, download_date, sha256
+real_or_sim: real | official_sim | derived_semi_synthetic | synthetic      # synthetic = SYN 轨
+license_class: commercial_ok | non_commercial | unknown                    # 非 commercial_ok 的结果必须标注
+target_def, ref_mic                                                       # clean_target 定义（如 direct+early50ms@mic0）
+ambiguity: none | front_back | cone                                       # 阵列可分辨范围（线阵 = cone）
+native_fs, runner_fs, algo_internal_fs, resampler
+array_id, num_mics, channel_ids, mic_xyz_m, coord_frame, aperture_m
+sync: sample_synchronous | approximate(±ms) | unknown
+references: {clean_target?, close_talk?, echo_truth?, near_truth?, noise_truth?, render_ref?, doa_truth?, transcript?, activity?}
+conditions: {noise_type, snr_db?, ser_db?, rt60_s?, moving_source?, num_sources?, double_talk_mask?}
+# Phase 2 reserved:
+capture_chain: offline_file | alsa_raw(device, period, format) | replay_rerecord
+render_ref_source: dataset_loopback | sof_loopback | none
+clock_drift_ppm?, playback_capture_offset_samples?, calibration_profile_id?</pre>
+
+        <h3 id="syn">4.8 SYN 轨（主线，合成数据）</h3>
+        <table>
+            <tr>
+                <th>项</th>
+                <th>规范</th>
+            </tr>
+            <tr>
+                <td>定位</td>
+                <td>由公开素材确定性合成的正式榜单，<code>real_or_sim: synthetic</code>，与真实数据分榜，不混合排名。用于真实数据无法覆盖的条件：48 kHz
+                    多通道带波形真值、M=4–12 同族几何扫描、多麦双讲、R=2、扬声器非线性。</td>
+            </tr>
+            <tr>
+                <td>素材</td>
+                <td>语音：LibriSpeech（16k）、VCTK 0.92（48k）；远端：AEC Challenge far-end 或 LibriSpeech（与近端说话人不重叠）；噪声：CHiME-3
+                    背景噪声（6 麦 16k）、DEMAND（16 麦 48k）、MUSAN、ACE 噪声；RIR：镜像法（pyroomacoustics）+ 实测（dEchorate、ACE、SMARD 估计
+                    IR）。素材许可类别决定 SYN 数据的 <code>license_class</code>（取最严格者）。</td>
+            </tr>
+            <tr>
+                <td>存储分量</td>
+                <td><code>mic</code>、<code>near_truth</code>、<code>clean_target</code>（参考麦直达声 + 50 ms
+                    早期反射）、<code>echo_truth</code>、<code>noise_truth</code>、<code>render_ref</code>、<code>doa_truth</code>、<code>activity</code>（远端单讲/近端单讲/双讲区间）。
+                </td>
+            </tr>
+            <tr>
+                <td>电平</td>
+                <td>在有效语音段上定义：SNR = 近端/噪声；无近端时用 ENR = 回声/噪声；SER = 近端/回声。SER 网格 {−20, −15, −10, −5, 0} dB；目标值与实际值写入
+                    manifest。</td>
+            </tr>
+            <tr>
+                <td>场景</td>
+                <td><code>near_only</code>、<code>far_st</code>、<code>double_talk</code>、<code>far_st_then_dt</code>、<code>path_change</code>；AEC
+                    片段 ≥ 15 s。</td>
+            </tr>
+            <tr>
+                <td>几何</td>
+                <td>标准 UCA/ULA 4/6/8/12 麦。<span class="tag t-md">待办</span> 358H 实物几何获得后新增
+                    <code>ptl358h_*</code>；公开数据集几何不能替代实物几何。
+                </td>
+            </tr>
+            <tr>
+                <td>可复现</td>
+                <td>固定随机种子；manifest 记录 sha256 与素材 ID。冒烟集 <code>syn_smoke_*</code>（只验证链路，分数不作结论）与评测集
+                    <code>syn_bench_*</code> 分开命名。
+                </td>
+            </tr>
+            <tr>
+                <td>限制</td>
+                <td>16 kHz 素材合成的 48 kHz 数据不进 48 kHz 精度榜；AI 模型评测时避开其训练集素材（泄漏检查）；结论中注明为合成数据。</td>
+            </tr>
+        </table>
+
+        <h3 id="inv">4.9 数据集明细：下载状态、许可与限制</h3>
+        <p>状态与许可标签的含义见 <a href="#conv-lab">§1.2</a>。数据快照日期 2026-12-06；磁盘上已落盘约 0.3
+            TB，<b>当前没有活动的下载进程</b>。已下载的压缩归档（RealMAN、LOCATA、DiPCo、STARSS23、SMARD 等）尚未解包；散文件类数据（AMI、EasyCom、AEC
+            Challenge、WHAM!）也只做过抽查。文件头、采样率、通道映射和参考信号语义还要逐项核验（见 §4.6）。</p>
+        <table>
+            <tr>
+                <th>数据集</th>
+                <th>适用任务</th>
+                <th>阵列 · 采样率</th>
+                <th>本地状态</th>
+                <th>许可 · 可否商用</th>
+                <th>说明与限制</th>
+            </tr>
+            <tr>
+                <td colspan="6" style="background:#f0f4fa"><b>A. 真实多通道语音（NS / BF / DoA）</b></td>
+            </tr>
+            <tr>
+                <td><b>RealMAN</b></td>
+                <td><span class="tag t-main">NS</span><span class="tag t-main">BF</span><span
+                        class="tag t-main">DoA</span> 48 kHz 多通道主榜</td>
+                <td>32 通道（线阵 / 圆阵 / 3D 子阵），48 kHz；几何随数据提供，含直达声 clean target 与方位/俯仰/距离真值</td>
+                <td><span class="tag t-lo">已下载</span><br>仅 test / test_raw：68 个文件、约 140.6 GB；64 个音频归档与上游 LFS SHA-256
+                    一致；经 HF 镜像获取，目录 <code>data/raw/realman-test-*</code></td>
+                <td><span class="tag t-lo">可商用候选</span><br>CC BY 4.0，须署名</td>
+                <td>不含 train / val（评测不需要）；旧 MyAirBridge 链接失效，1.09 GB 残片保留但无效。尚未解包，通道映射与几何文件待核验</td>
+            </tr>
+            <tr>
+                <td><b>DiPCo</b></td>
+                <td><span class="tag t-main">NS</span><span class="tag t-main">BF</span> 16 kHz 真实远场</td>
+                <td>多台设备，每台 7 麦圆阵，16 kHz</td>
+                <td><span class="tag t-lo">已下载</span><br>完整归档 <code>DipCo.tgz</code>（约 13.4 GB，Zenodo MD5 通过）</td>
+                <td><span class="tag t-lo">可商用候选</span><br>CDLA-Permissive 1.0</td>
+                <td>无对齐的波形真值，只做端点评测（WER / DNSMOS）；旧的 <code>.overlap-unsafe.partial</code> 已隔离，不可使用</td>
+            </tr>
+            <tr>
+                <td><b>AMI</b></td>
+                <td><span class="tag t-sup">NS</span><span class="tag t-sup">BF</span> 8 麦扩展</td>
+                <td>8 麦圆阵（半径约 10 cm），16 kHz</td>
+                <td><span class="tag t-lo">已下载·子集</span><br>仅会议 ES2008a：Array1 / Array2 各 8 麦 + 4 路耳麦共 20 个 WAV，另有公开标注包与
+                    manifest；无视频</td>
+                <td><span class="tag t-lo">可商用候选</span><br>CC BY 4.0</td>
+                <td>小样本用于 8 麦 / 4 麦子阵列验证；需要全量时按会议列表扩展</td>
+            </tr>
+            <tr>
+                <td><b>EasyCom</b></td>
+                <td><span class="tag t-sup">NS</span><span class="tag t-sup">BF</span><span class="tag t-sup">DoA</span>
+                    研究对照</td>
+                <td>6 通道（眼镜 4 麦 + 2 入耳），48 kHz</td>
+                <td><span class="tag t-lo">已下载·子集</span><br>test sessions 10 / 11，仅音频：214 个 LFS 对象，约 4.6 GB；阵列 WAV 抽查为
+                    48 kHz / 6 通道 / 32-bit</td>
+                <td><span class="tag t-hi">不可商用</span><br>CC BY-NC 4.0</td>
+                <td>仅内部研究对照，不进验收结论；不含视频</td>
+            </tr>
+            <tr>
+                <td><b>CHiME-3 / CHiME-4</b>（LDC2017S24）</td>
+                <td><span class="tag t-main">NS</span><span class="tag t-main">BF</span> 原生 6 麦 16 kHz</td>
+                <td>平板 6 麦（5 前向 + 1 背向），16 kHz</td>
+                <td><span class="tag t-hi">未下载</span><br>需 LDC 授权；本环境没有凭据或授权证明</td>
+                <td><span class="tag t-md">LDC 协议</span><br>企业内部使用范围以协议为准</td>
+                <td>待确认公司 LDC 会员或内部数据仓是否已有；确认前由 DiPCo / AMI（16 kHz）与 RealMAN（48 kHz）承担主线，不阻塞</td>
+            </tr>
+            <tr>
+                <td>CHiME-3 48 kHz 原始录音</td>
+                <td>NS / BF 48 kHz</td>
+                <td>同上，48 kHz / 24-bit</td>
+                <td><span class="tag t-hi">未下载</span><br>需向组织方申请，未提交</td>
+                <td><span class="tag t-md">需申请</span></td>
+                <td>RealMAN 已填补 48 kHz 多通道真实数据，不再作为依赖</td>
+            </tr>
+            <tr>
+                <td>CHiME-6</td>
+                <td><span class="tag t-sup">NS</span><span class="tag t-sup">BF</span> 4 麦强重叠</td>
+                <td>6 台 Kinect × 4 麦线阵，16 kHz</td>
+                <td><span class="tag t-hi">未下载</span><br>需签署官方数据协议</td>
+                <td><span class="tag t-md">官方协议</span></td>
+                <td>补充数据，优先级低，未申请</td>
+            </tr>
+            <tr>
+                <td>REVERB / WSJ0</td>
+                <td>BF / 去混响 8 麦</td>
+                <td>8 麦圆阵，16 kHz</td>
+                <td><span class="tag t-hi">未下载</span><br>经 LDC 发布，需机构授权</td>
+                <td><span class="tag t-md">LDC 协议</span></td>
+                <td>补充数据，可暂缓</td>
+            </tr>
+            <tr>
+                <td>LibriCSS</td>
+                <td>BF / 分离 7 麦</td>
+                <td>7 麦圆阵，16 kHz</td>
+                <td><span class="tag t-hi">未获得</span><br>官方端点 TLS 证书错误；不绕过校验</td>
+                <td><span class="tag t-md">许可未声明</span></td>
+                <td>Zenodo 上的分离输出不等同于原始 7 麦录音，不能替代</td>
+            </tr>
+            <tr>
+                <td>SPEAR Challenge</td>
+                <td>NS / BF 研究对照</td>
+                <td>6 通道设备音频与 ATF，48 kHz</td>
+                <td><span class="tag t-hi">未下载</span><br>Evaluation split 需邮件申请（官方联系邮箱见其下载页）；公开 Train / Dev 超出仅评测范围</td>
+                <td><span class="tag t-md">许可未声明</span><br>未独立核实，按不可商用处理</td>
+                <td>申请前不得假定与 EasyCom 许可相同</td>
+            </tr>
+            <tr>
+                <td colspan="6" style="background:#f0f4fa"><b>B. DoA 专用</b></td>
+            </tr>
+            <tr>
+                <td><b>LOCATA</b></td>
+                <td><span class="tag t-main">DoA</span> / 跟踪主榜，<span class="tag t-sup">BF</span> 辅</td>
+                <td>DICIT 15 麦线阵、Eigenmike 32 麦球阵、机器人头 12 麦、助听器；48 kHz；含声源与阵列位姿真值</td>
+                <td><span class="tag t-lo">已下载</span><br>dev 6.2 GB、eval 13.0 GB 正常归档（Zenodo 大小 / MD5）；旧
+                    <code>.overlap-unsafe.partial</code> 已隔离
+                </td>
+                <td><span class="tag t-lo">可商用候选</span><br>ODC-By 1.0</td>
+                <td>尚未解包，任务子集与通道映射待核验；12 / 15 / 32 通道可抽取 4 / 6 / 8 / 12 子阵</td>
+            </tr>
+            <tr>
+                <td><b>STARSS23</b> v1.2.0</td>
+                <td><span class="tag t-main">DoA</span> / SELD 外部验证</td>
+                <td>4 通道 MIC（四面体），24 kHz；含方位 / 俯仰 / 距离标签</td>
+                <td><span class="tag t-lo">已下载·子集</span><br>MIC dev 3.37 GB、MIC eval 1.62 GB，README、元数据、文件名映射与 LICENSE
+                    均通过官方 MD5；不含视频与 FOA</td>
+                <td><span class="tag t-lo">可商用候选</span><br>版本 LICENSE 为 MIT</td>
+                <td>24 kHz 单独报告；样本 Range 残片（786 KB）无效</td>
+            </tr>
+            <tr>
+                <td>TAU-NIGENS 2020 MIC eval</td>
+                <td><span class="tag t-sup">DoA</span> 辅助</td>
+                <td>4 通道 MIC，24 kHz；200 个 1 分钟评测场景</td>
+                <td><span class="tag t-lo">已下载·子集</span><br>仅 <code>mic_eval.zip</code>（约 1.70 GB，MD5 通过）</td>
+                <td><span class="tag t-hi">不可商用</span><br>CC BY-NC 4.0</td>
+                <td>合成空间场景；内部研究对照</td>
+            </tr>
+            <tr>
+                <td colspan="6" style="background:#f0f4fa"><b>C. AEC 与阵列几何诊断</b></td>
+            </tr>
+            <tr>
+                <td><b>Microsoft AEC Challenge</b>（2021–2023）</td>
+                <td><span class="tag t-main">AEC</span> 单麦标准对标</td>
+                <td>单麦 + 单路 loopback，16 kHz（2023 含 48 kHz）</td>
+                <td><span class="tag t-lo">已下载·子集</span><br>仅 test / blind-test：12,384 个对象，约 19.4 GB，按 LFS SHA-256 校验；不含
+                    40,000 条 synthetic 训练音频</td>
+                <td><span class="tag t-md">许可混合</span><br>仓库 MIT 仅覆盖代码，音频权利来自各上游</td>
+                <td>需按上游逐项确认后才能谈商用；当前仅评测用</td>
+            </tr>
+            <tr>
+                <td><b>SMARD</b>（Aalborg）</td>
+                <td><span class="tag t-main">AEC</span> 多麦实录，<span class="tag t-sup">DoA</span> 辅</td>
+                <td>两个原生 6 麦 UCA（r = 4 / 6 cm）、7 麦 ULA 等，含 loopback；48 kHz / 24-bit；IR 为估计值</td>
+                <td><span class="tag t-lo">已下载·子集</span><br>选定 12 个双 UCA 配置、24 个文件（raw + estimated IR），约 4.0 GB，逐文件
+                    SHA-256 已记录</td>
+                <td><span class="tag t-md">许可未声明</span><br>官网未声明</td>
+                <td>不能据此推断商业权利；SMARD 派生双讲在许可确认前仅内部研究</td>
+            </tr>
+            <tr>
+                <td>MIRD（RWTH IKS）</td>
+                <td>BF 几何诊断</td>
+                <td>8 麦 ULA，3 种间距，48 kHz 实测 IR</td>
+                <td><span class="tag t-hi">未获得</span><br>9 个官方 ZIP 因 curl 60（TLS 证书链）失败，无可信代理 CA；不绕过校验</td>
+                <td><span class="tag t-md">许可未声明</span></td>
+                <td>诊断用途，不影响主榜</td>
+            </tr>
+            <tr>
+                <td colspan="6" style="background:#f0f4fa"><b>D. 单通道 NS</b></td>
+            </tr>
+            <tr>
+                <td><b>DNS Challenge 5 dev-test</b></td>
+                <td><span class="tag t-main">NS</span> 单通道（含 48 kHz fullband 对标）</td>
+                <td>单通道；采样率以文件头核验为准</td>
+                <td><span class="tag t-lo">已下载·子集</span><br><code>V5_dev_testset.zip</code> 3.24 GB（SHA-256 已记录）；不含 550
+                    GB 训练集</td>
+                <td><span class="tag t-md">许可混合</span><br>代码 MIT，音频来自多个上游</td>
+                <td>组件许可需逐来源确认</td>
+            </tr>
+            <tr>
+                <td>EARS blind testset</td>
+                <td><span class="tag t-sup">NS</span> 单通道</td>
+                <td>单通道，48 kHz</td>
+                <td><span class="tag t-lo">已下载·子集</span><br>官方 <code>blind_testset.zip</code> 1.38 GB（SHA-256 已记录）；不取
+                    EARS 全集</td>
+                <td><span class="tag t-hi">不可商用</span><br>CC BY-NC 4.0</td>
+                <td>内部研究对照</td>
+            </tr>
+            <tr>
+                <td colspan="6" style="background:#f0f4fa"><b>E. SYN 轨素材：语音 / 噪声 / RIR</b></td>
+            </tr>
+            <tr>
+                <td><b>LibriSpeech</b> test-clean</td>
+                <td>语音源（16 kHz）</td>
+                <td>单通道，16 kHz</td>
+                <td><span class="tag t-lo">已下载</span><br>归档 SHA-256 一致；已解包 2,620 个 FLAC（16 kHz / 16-bit / mono）</td>
+                <td><span class="tag t-lo">可商用候选</span><br>CC BY 4.0</td>
+                <td>近端 / 远端说话人列表互不重叠</td>
+            </tr>
+            <tr>
+                <td><b>VCTK</b> 0.92</td>
+                <td>语音源（48 kHz）</td>
+                <td>单通道，48 kHz</td>
+                <td><span class="tag t-lo">已下载</span><br>完整语料 ZIP 约 11 GB</td>
+                <td><span class="tag t-md">许可冲突</span><br>DataShare 写 CC BY 4.0，DNS 清单写 ODC-By 1.0</td>
+                <td>不是官方 test split，仅作评测素材；许可确认前按内部研究处理</td>
+            </tr>
+            <tr>
+                <td>MUSAN</td>
+                <td>语音 / 音乐 / 噪声备用</td>
+                <td>单通道，16 kHz</td>
+                <td><span class="tag t-lo">已下载</span><br>完整语料约 11 GB</td>
+                <td><span class="tag t-lo">可商用候选</span><br>CC BY 4.0</td>
+                <td>仅作评测素材</td>
+            </tr>
+            <tr>
+                <td><b>CHiME-3 背景噪声</b></td>
+                <td>多通道真实噪声（16 kHz 6 麦）</td>
+                <td>平板 6 麦，16 kHz；仅噪声</td>
+                <td><span class="tag t-lo">已下载</span><br>Zenodo 6 卷，约 5.5 GB</td>
+                <td><span class="tag t-lo">可商用候选</span><br>CC BY 4.0</td>
+                <td>不需要 LDC</td>
+            </tr>
+            <tr>
+                <td><b>DEMAND</b></td>
+                <td>多通道真实噪声（16 / 48 kHz）</td>
+                <td>16 麦阵列，15 个环境</td>
+                <td><span class="tag t-lo">已下载</span><br>35 个 ZIP，约 6.9 GB</td>
+                <td><span class="tag t-md">许可冲突</span><br>Zenodo 元数据 CC BY 4.0，说明文字 CC BY-SA 3.0</td>
+                <td>两种声明都要求署名，SA 对衍生数据另有共享条件；法务确认前按内部研究处理</td>
+            </tr>
+            <tr>
+                <td><b>dEchorate</b> v2.0</td>
+                <td>实测 RIR（48 kHz）</td>
+                <td>30 麦 = 6 个 5 麦非均匀线阵</td>
+                <td><span class="tag t-lo">已下载</span><br>HDF5（RIR）+ 数据库 CSV + 回波标注，约 4.0 GB</td>
+                <td><span class="tag t-lo">可商用候选</span><br>CC BY 4.0</td>
+                <td>同时可用于 BF 几何诊断</td>
+            </tr>
+            <tr>
+                <td><b>ACE Corpus</b></td>
+                <td>RIR / 噪声（多种麦克风配置）</td>
+                <td>EM32、Lin8Ch、Chromebook、Crucif、Mobile、Single</td>
+                <td><span class="tag t-lo">已下载</span><br>各配置 RIR / 噪声包、语音包与说明，约 23 GB</td>
+                <td><span class="tag t-lo">可商用候选</span><br>CC BY 4.0</td>
+                <td>语音包含 Dev / Eval，评测只用官方 Eval 语句</td>
+            </tr>
+            <tr>
+                <td>WHAM! 48 kHz test noise</td>
+                <td>双耳噪声（48 kHz）</td>
+                <td>2 通道，48 kHz</td>
+                <td><span class="tag t-lo">已下载</span><br>160 个 WAV，约 7.1 GB</td>
+                <td><span class="tag t-hi">不可商用</span><br>按官方发布视为 CC BY-NC，本地未单独核验</td>
+                <td>按不可商用处理</td>
+            </tr>
+            <tr>
+                <td>TAU-SNoise / TAU-SRIR</td>
+                <td>空间噪声 / RIR</td>
+                <td>多通道，24 kHz</td>
+                <td><span class="tag t-lo">已下载</span><br>SNoise 约 6.2 GB、SRIR 约 16 GB（分卷）</td>
+                <td><span class="tag t-hi">不可商用</span><br>Zenodo other-nc</td>
+                <td>无官方 test split，仅作测试时素材</td>
+            </tr>
+            <tr>
+                <td>MYRiAD（economy）</td>
+                <td>源信号 / RIR</td>
+                <td>多通道</td>
+                <td><span class="tag t-lo">已下载</span><br>201.7 MB，MD5 通过</td>
+                <td><span class="tag t-hi">不可商用</span><br>CC BY-NC-SA 4.0</td>
+                <td>仅测试时素材</td>
+            </tr>
+            <tr>
+                <td>FSD50K eval</td>
+                <td>环境声噪声</td>
+                <td>单通道，44.1 kHz</td>
+                <td><span class="tag t-lo">已下载·子集</span><br>仅 eval split：10,231 条，约 5.9 GB</td>
+                <td><span class="tag t-md">许可混合</span><br>逐文件：4,914 CC0 / 3,489 CC BY / 1,425 CC BY-NC / 403 CC
+                    Sampling+</td>
+                <td>须按 <code>eval_clips_info_FSD50K.json</code> 逐文件筛选，筛掉 BY-NC 后才能谈商用</td>
+            </tr>
+            <tr>
+                <td>BUT ReverbDB</td>
+                <td>RIR</td>
+                <td>多麦</td>
+                <td><span class="tag t-hi">未获得</span><br>公开 Zenodo 小包只有 RTTM 标注，不含音频</td>
+                <td><span class="tag t-md">未核实</span></td>
+                <td>不使用</td>
+            </tr>
+            <tr>
+                <td>ConferencingSpeech 2021</td>
+                <td>会议语音</td>
+                <td>多麦</td>
+                <td><span class="tag t-hi">未下载</span><br>官方仓库只有脚本与文件列表，Eval 音频需向组织方申请</td>
+                <td><span class="tag t-md">许可未声明</span></td>
+                <td>申请前不使用</td>
+            </tr>
+        </table>
+        <div class="warn"><b>残片处理：</b>磁盘上仍有 5 个 <code>.partial</code> 文件，全部是隔离或无效物，<b>不得读取</b>：DiPCo 与 LOCATA 的
+            <code>.overlap-unsafe.partial</code>（曾有重复写入，已隔离，对应的正常归档已另行完整下载）、RealMAN 旧
+            <code>test.rar.partial</code>（来源失效）、STARSS23 样本 <code>mic_dev_sample.wav.partial</code>（服务端错误）。
+        </div>
+
+        <!-- ============================ 5 ALGORITHMS ============================ -->
+        <h2 id="algorithms">5. 算法评测清单：Traditional / AI / Hybrid</h2>
+        <p>比较按能力分组：单通道 NS、多通道增强/BF、DoA、单麦 AEC、多麦 AEC。不把单通道 AI 降噪和多通道波束形成放在同一榜。每组<b>先跑通传统 baseline，再接
+                AI/Hybrid</b>；时间紧时每组最少 “1 传统 + 1 轻量 AI + 1 Hybrid”。</p>
+
+        <h3>5.1 Noise Suppression</h3>
+        <table>
+            <tr>
+                <th>类别</th>
+                <th>候选</th>
+                <th>优先级</th>
+                <th>关注点</th>
+            </tr>
+            <tr>
+                <td>传统 单通道</td>
+                <td>MMSE-LSA + MCRA/IMCRA 噪声估计；Wiener；谱减（仅作下限）；WebRTC NS；SpeexDSP preprocess</td>
+                <td>P0：Wiener、MMSE-LSA/OM-LSA、WebRTC NS；P1：SpeexDSP preprocess</td>
+                <td>非平稳噪声、音乐噪声、语音失真</td>
+            </tr>
+            <tr>
+                <td>传统 多通道</td>
+                <td>MVDR + Wiener 后滤波（满足对应统计假设时为 MWF 分解）；可选 WPE 去混响（nara_wpe）</td>
+                <td>P1</td>
+                <td>噪声协方差估计、VAD/SPP 依赖</td>
+            </tr>
+            <tr>
+                <td>AI 单通道</td>
+                <td>16 kHz：GTCRN、DenseUNet LL、DTLN、PoCoNet-like；48 kHz：DeepFilterNet2/3、RNNoise</td>
+                <td>P0：GTCRN、DenseUNet LL、DF3；P1：DF2、RNNoise、DTLN；P2：PoCoNet-like</td>
+                <td>DenseUNet LL 的 8 ms patch 与 10 ms runner hop 需适配；PoCoNet-like 的 128 ms patch 超出 ≤40 ms
+                    档，仅作长块对照。DF3 论文配置总延迟 40 ms（20 ms 窗、10 ms 帧移、2 帧 look-ahead，论文值）；runner 实际档位以额外等待实测为准，待测；RNNoise 约 10
+                    ms 为推算值，runner 档位待测。算法对齐偏移不等于首个输出可用时间</td>
+            </tr>
+            <tr>
+                <td>AI 多通道</td>
+                <td>FaSNet-TAC（Asteroid，通道数可变）；ESPnet-SE CHiME-4 多通道 recipe；（研究型）SpatialNet / McNet 类</td>
+                <td>P2（NS 质量原型；FaSNet-TAC 在 BF 另列 P1）</td>
+                <td>训练阵列绑定、4–12 麦泛化、模型规模</td>
+            </tr>
+            <tr>
+                <td>Hybrid</td>
+                <td>DNN 估计语音/噪声 mask → 空间协方差 → MVDR；可选 GEV 与 BF 后的单路神经后滤波消融</td>
+                <td>P0 目标（与 BF 共用；mask 模型与权重许可锁定前不可执行）</td>
+                <td>单路 mask 可为各麦估计加权协方差；空间核支持按 M 配置，4–12 麦的几何、校准和效果需实测</td>
+            </tr>
+        </table>
+
+        <h3>5.2 Direction of Arrival</h3>
+        <table>
+            <tr>
+                <th>类别</th>
+                <th>候选</th>
+                <th>优先级</th>
+                <th>关注点</th>
+            </tr>
+            <tr>
+                <td>传统</td>
+                <td>GCC-PHAT（成对 TDOA + LS）；SRP-PHAT；MUSIC / NormMUSIC；TOPS / CSSM / WAVES（pyroomacoustics 均有实现）；ODAS（SRP
+                    + 跟踪，C）</td>
+                <td>P0：GCC-PHAT、SRP-PHAT；P1：ODAS、子空间方法</td>
+                <td>扫描网格（计算量）、混响、多源、空间混叠（间距 vs 48 kHz 上限频率）</td>
+            </tr>
+            <tr>
+                <td>跟踪</td>
+                <td>Kalman / 粒子滤波；ODAS tracker</td>
+                <td>P1</td>
+                <td>LOCATA 移动源任务</td>
+            </tr>
+            <tr>
+                <td>AI</td>
+                <td>DCASE SELD baseline（STARSS23，24 kHz FOA/四面体 MIC）</td>
+                <td>P1</td>
+                <td>先复现官方任务，不把四路模型结果外推为六麦原始阵列结果</td>
+            </tr>
+            <tr>
+                <td>Hybrid</td>
+                <td>RNNoise 语音概率门控 SRP；对齐的神经 mask 加权 GCC-PHAT / SRP-PHAT；Cross3D</td>
+                <td>P1：VAD/mask 门控与加权；P2：Cross3D</td>
+                <td>门控、频点加权与无门控分开测；SRP 仍依赖阵列几何，Cross3D 另审 AGPL-3.0</td>
+            </tr>
+        </table>
+
+        <h3>5.3 Beamforming</h3>
+        <table>
+            <tr>
+                <th>类别</th>
+                <th>候选</th>
+                <th>优先级</th>
+                <th>关注点</th>
+            </tr>
+            <tr>
+                <td>传统 固定</td>
+                <td>Delay-and-Sum；超指向（superdirective, 带 WNG 约束）</td>
+                <td>P0：DAS；P1：超指向</td>
+                <td>小孔径低频指向性、WNG</td>
+            </tr>
+            <tr>
+                <td>传统 自适应</td>
+                <td>MVDR（steering 来自 DoA，或 RTF 估计）；GEV + BAN；GSC；MWF</td>
+                <td>P0：MVDR；P1：GSC/GEV</td>
+                <td>协方差估计、目标泄漏、矩阵求逆数值稳定性</td>
+            </tr>
+            <tr>
+                <td>AI / Hybrid</td>
+                <td>mask-based MVDR/GEV（pb_bss、ESPnet 前端）；FaSNet-TAC（端到端神经 BF）</td>
+                <td>P0 目标：mask-MVDR/GEV（Hybrid，与 NS 混合路线共用同一空间核；空间核可运行，mask
+                    模型与权重许可未锁定，锁定前不可执行）；P1：FaSNet-TAC（无目标几何可用因果权重，需先在 SYN 训练，不排入 W4）</td>
+                <td>与 NS 共用；比较在几何误差、通道失配下的鲁棒性。SOF TDFB 为固定 FIR 波束：每组件最多 16 个 FIR、每个 ≤256 taps、系数块 ≤16 KiB，最大麦数取平台
+                    <code>CONFIG_PLATFORM_MAX_CHANNELS</code>；留到 Phase 2</td>
+            </tr>
+        </table>
+
+        <h3 id="alg-aec">5.4 Multi-channel AEC</h3>
+        <h4>(0) 三种多通道 AEC 能力，分开验收</h4>
+        <table>
+            <tr>
+                <th>能力</th>
+                <th>定义</th>
+                <th>本期要求</th>
+                <th>评分位置</th>
+            </tr>
+            <tr>
+                <td><b>M→M 逐麦 AEC</b></td>
+                <td>每麦估计 R 条路径，共 M×R 条；允许共享参考与控制统计，输出 M 路</td>
+                <td><b>必须</b>：M=6, R=1 跑通并出分</td>
+                <td>AEC 输出（<code>after_aec</code>）逐麦 ERLE 及平均</td>
+            </tr>
+            <tr>
+                <td><b>联合 AEC</b></td>
+                <td>显式用跨麦信号做联合估计或空间 RES；仅共享参考、双讲或步长控制不算空间联合</td>
+                <td>单列候选与结果；必须从固定版源码核对联合目标或跨麦运算</td>
+                <td>同上</td>
+            </tr>
+            <tr>
+                <td><b>BF→1 路 AEC</b></td>
+                <td>先 BF 成一路再 AEC</td>
+                <td>系统级对照，属组装阶段；<b>不能替代多麦 AEC</b></td>
+                <td>与结构 A 比较时，只用相同语义的最终单路输出；不拿逐麦均值对单路分数</td>
+            </tr>
+        </table>
+        <h4>(1) 架构对比（组装阶段的研究问题）</h4>
+        <table>
+            <tr>
+                <th>结构</th>
+                <th>描述</th>
+                <th>自适应滤波器数</th>
+                <th>优点</th>
+                <th>风险</th>
+            </tr>
+            <tr>
+                <td><b>A. AEC → BF</b></td>
+                <td>每个麦克风独立线性 AEC，再做 BF</td>
+                <td>M × R</td>
+                <td>前级 AEC 不受 BF 权重变化影响，保留 M 路空间观测</td>
+                <td>滤波权重数随 M 增长，实际算量需实测；逐麦非线性后抑制可能影响空间协方差</td>
+            </tr>
+            <tr>
+                <td><b>B. BF → AEC</b></td>
+                <td>先 BF 成一路，再单路 AEC</td>
+                <td>1 × R</td>
+                <td>计算量最低</td>
+                <td>自适应 BF 变化 → 等效回声路径变化 → AEC 反复重收敛</td>
+            </tr>
+            <tr>
+                <td><b>C. 混合</b></td>
+                <td>固定 BF 后 AEC；或 GSC 中对固定波束/阻塞支路各自 AEC</td>
+                <td>介于 A、B 之间</td>
+                <td>折中计算量与稳定性</td>
+                <td>结构复杂，参数多</td>
+            </tr>
+            <tr>
+                <td><b>D. 联合 / 神经</b></td>
+                <td>M 路残差 + R 路 ref 输入的多通道残余回声抑制（RES）或端到端多通道网络</td>
+                <td>线性部分同 A/B/C</td>
+                <td>利用空间信息抑制非线性残余回声</td>
+                <td>公开可用模型少；训练成本</td>
+            </tr>
+        </table>
+        <p><b>R=2（立体声播放）：</b>参考高度相关时路径解可能不唯一，路径变化后需重测收敛。若试验 Speex 去相关，同一份处理后 PCM 必须同时送实际播放和 AEC 参考；AEC3 内部下混不等于去相关。</p>
+        <p><b>播放参考通道数尚未确定时的处理：</b>R 取决于系统实际能提供的播放参考（如 SOF loopback 的通道数），而不是扬声器数量，待 Martin 确认。实现与接口按 R 参数化；R=1 先做，R=2
+            的实测优先级在确认后决定：</p>
+        <table>
+            <tr>
+                <th>配置</th>
+                <th>参考信号</th>
+                <th>目的</th>
+            </tr>
+            <tr>
+                <td>R=1</td>
+                <td>单声道播放 / 单参考</td>
+                <td>主线；多麦基线必须通过 M=6、R=1、M→M，单麦候选单列</td>
+            </tr>
+            <tr>
+                <td>R=2 → mono downmix</td>
+                <td>立体声播放，参考下混为一路后送 R=1 AEC</td>
+                <td>工程常用简化；量化下混带来的 ERLE 损失</td>
+            </tr>
+            <tr>
+                <td>R=2 true stereo</td>
+                <td>两个与实际播放同步的参考，逐麦滤波共 M×2 条路径；AEC3 须验证有效 R 确实为 2</td>
+                <td>对比下混的质量及实测开销；仅路径权重数相对 R=1 翻倍，不预设总计算量比</td>
+            </tr>
+        </table>
+        <p>代码与配置按 <code>R</code> 参数化，待 Martin 确认可取得的播放参考后，只调整优先级，不需返工。</p>
+        <h4>(2) 算法候选</h4>
+        <table>
+            <tr>
+                <th>类别</th>
+                <th>候选</th>
+                <th>优先级</th>
+                <th>关注点</th>
+            </tr>
+            <tr>
+                <td>传统 线性</td>
+                <td>带步长控制的逐麦 NLMS / PBFDAF；SpeexDSP MC-MDF；频域 Kalman（FDKF）</td>
+                <td>P0：NLMS/PBFDAF、SpeexDSP；P1：FDKF</td>
+                <td>SpeexDSP 1.2.1 单实例保存 M×R 路径但逐麦更新；使用同步 PCM16 API，验收多通道复位与新实例一致</td>
+            </tr>
+            <tr>
+                <td>传统 工程</td>
+                <td>WebRTC APM / AEC3（配置 multi-channel capture / render）</td>
+                <td>P0</td>
+                <td>开启 multi-channel capture、验有效 C=M；render 可在 APM 或 AEC3 内部降路，记录有效 R。<code>GetLinearAecOutput</code> 仅为
+                    16 kHz 线性残差，不是全带回声估计</td>
+            </tr>
+            <tr>
+                <td>AI</td>
+                <td>Microsoft ICASSP 2022 ONNX baseline；DTLN-AEC；NKF-AEC</td>
+                <td>P0：Microsoft（单麦离线候选，资产许可确认后执行）；P1：DTLN-AEC；P2：NKF-AEC（src/nkf.py 声明 BSD-3-Clause，utils.py 与 .pt
+                    权重另核）</td>
+                <td>16 kHz 单麦单参考榜；文件推理不等于流式，逐通道复制也不算联合 AEC</td>
+            </tr>
+            <tr>
+                <td>Hybrid</td>
+                <td>线性 MC-AEC → BF → DF3；另列输入和许可核实后的 Deep RES</td>
+                <td>P0：MC-AEC → BF → DF3（组装阶段对照，§5.5，W7）；P1：Deep RES</td>
+                <td>DF3 是 48 kHz 单路通用后滤波，不吃参考或回声估计，<b>不能填补 echo-aware RES 缺口</b>（该缺口仍开放）；有无 DF3 同条件比较，不计入 M→M 验收</td>
+            </tr>
+        </table>
+
+        <div class="warn"><b>基线要求：</b>W2 冒烟测试中，无步长控制的频域 NLMS/PBFDAF 在“语音参考 + 噪声 +
+            远端停顿”条件下发散，不能作正式基线。自研核须通过步长控制、双讲与重收敛测试。SpeexDSP 1.2.1 的 <code>speex_echo_state_reset()</code>
+            未覆盖全部多通道状态；接入前须在非实时路径重建或验证修复，并覆盖库内部异常复位。其自适应控制统计跨麦共享，内部异常复位与 sanity
+            失败处理作用于整个实例；需做逐麦故障注入（削波、断线、大增益差），验证哪些条件实际触发复位/置零及其对其他麦的副作用，不预设单麦异常必然触发。</div>
+
+        <h3>5.5 组装链路评测（补充，后期）</h3>
+        <p>四个算法的单独评测完成后，再按产品需求组装。建议至少跑两条链路：<code>MC-AEC(A) → MVDR → NS</code> 与 <code>BF(fixed) → AEC → NS</code>，在轨
+            B（及补充的轨 C）
+            数据上用相同语义的最终单路输出比较残余回声与近端保持；在
+            CHiME-3/4 上比较 <code>MVDR → NS</code> 与 <code>mask-MVDR → DNN 后滤波</code>。</p>
+
+        <h3>5.6 实现候选清单（固定版本后使用）</h3>
+        <table>
+            <tr>
+                <th>实现</th>
+                <th>功能</th>
+                <th>语言</th>
+                <th>许可（以仓库为准）</th>
+                <th>部署路径</th>
+            </tr>
+            <tr>
+                <td>pyroomacoustics</td>
+                <td>DoA（SRP/MUSIC/…）、BF、STFT、RIR</td>
+                <td>Python</td>
+                <td>MIT</td>
+                <td>离线精度 baseline</td>
+            </tr>
+            <tr>
+                <td>WebRTC APM（AEC3 / NS / AGC）</td>
+                <td>AEC、NS</td>
+                <td>C++</td>
+                <td>BSD-3</td>
+                <td>CPU 实时</td>
+            </tr>
+            <tr>
+                <td>SpeexDSP</td>
+                <td>MDF AEC、预处理 NS</td>
+                <td>C</td>
+                <td>BSD-3</td>
+                <td>CPU 实时</td>
+            </tr>
+            <tr>
+                <td>ODAS</td>
+                <td>SRP-PHAT 定位、跟踪、BF</td>
+                <td>C</td>
+                <td>MIT</td>
+                <td>CPU 实时</td>
+            </tr>
+            <tr>
+                <td>nara_wpe / pb_bss</td>
+                <td>WPE、mask-based BF</td>
+                <td>Python</td>
+                <td>MIT</td>
+                <td>离线 / 后续移植</td>
+            </tr>
+            <tr>
+                <td>RNNoise</td>
+                <td>NS</td>
+                <td>C</td>
+                <td>BSD-3</td>
+                <td>CPU</td>
+            </tr>
+            <tr>
+                <td>DeepFilterNet</td>
+                <td>NS（48 kHz）</td>
+                <td>Rust / PyTorch / ONNX</td>
+                <td>MIT OR Apache-2.0（仓库代码及仓内权重）</td>
+                <td>先测 Rust/C CPU；ONNX 子图再验证 OpenVINO CPU/NPU</td>
+            </tr>
+            <tr>
+                <td>DTLN / DTLN-aec</td>
+                <td>NS / AEC</td>
+                <td>TF / TFLite / ONNX</td>
+                <td>MIT 代码；权重按资产审查</td>
+                <td>先 CPU 对齐；OpenVINO 转换和 NPU 待验</td>
+            </tr>
+            <tr>
+                <td>Open Model Zoo DenseUNet LL / PoCoNet-like</td>
+                <td>NS（16 kHz，流式）</td>
+                <td>OpenVINO IR</td>
+                <td>固定版模型清单指向 Apache-2.0；按分发资产核对。OMZ 已为 maintenance mode，内部存档 IR</td>
+                <td>DenseUNet LL 首测 NPU；PoCoNet-like 独立长块对照</td>
+            </tr>
+            <tr>
+                <td>Asteroid（FaSNet-TAC）/ ESPnet-SE</td>
+                <td>多通道增强 / BF</td>
+                <td>PyTorch</td>
+                <td>MIT / Apache-2.0</td>
+                <td>ONNX → OpenVINO（需验证）</td>
+            </tr>
+            <tr>
+                <td>DCASE SELD baseline</td>
+                <td>DoA / SELD</td>
+                <td>PyTorch</td>
+                <td>MIT</td>
+                <td>ONNX → OpenVINO</td>
+            </tr>
+            <tr>
+                <td>Intel IPP / oneMKL</td>
+                <td>FFT、滤波、线性代数</td>
+                <td>C/C++</td>
+                <td>Intel 许可</td>
+                <td>传统 DSP 在 358H CPU 的优化路径</td>
+            </tr>
+        </table>
+        <p class="small">许可证、通道支持与流式行为以所选 commit 的实际代码为准；DeepFilterNet、FaSNet-TAC 等模型的 OpenVINO/NPU 可编译性均需实测。</p>
+
+        <!-- ============================ 6 METRICS ============================ -->
+        <h2 id="metrics">6. Accuracy 指标与评测协议</h2>
+        <h3>6.1 指标定义</h3>
+        <table>
+            <tr>
+                <th>任务</th>
+                <th>主指标</th>
+                <th>辅助指标</th>
+                <th>前提 / 注意</th>
+            </tr>
+            <tr>
+                <td>NS</td>
+                <td>SI-SDR、SI-SDRi；STOI/ESTOI</td>
+                <td>DNSMOS P.835（SIG/BAK/OVRL）；固定 ASR 的 WER；PESQ（仅内部参考）</td>
+                <td>SI-SDR/STOI 需 clean 参考（CHiME Sim、DNS 合成、AEC 合成、轨 C）；真实录音用 DNSMOS + WER</td>
+            </tr>
+            <tr>
+                <td>BF</td>
+                <td>SI-SDRi、SIR/SINR 增益、STOI</td>
+                <td>WER；波束图、DI、<b>WNG</b>；对几何/增益/相位扰动的性能下降</td>
+                <td>相同目标方向、相同几何、相同输入；WNG/扰动实验是后续校准精度要求的依据</td>
+            </tr>
+            <tr>
+                <td>DoA</td>
+                <td>角误差 MAE / median / P90；ACC@10°/@20°</td>
+                <td>多源：匹配后误差、Recall、Precision、虚警/漏检；跟踪连续性；DCASE SELD 指标（STARSS23）</td>
+                <td>方位角取环绕差；三维用球面角距；多源用匈牙利匹配</td>
+            </tr>
+            <tr>
+                <td>AEC</td>
+                <td>ERLE（far-end single talk）；AECMOS（echo / other degradation）</td>
+                <td>近端 SI-SDR/STOI（双讲，有近端真值时）；收敛时间；路径变化后的重收敛时间；DT 期间近端衰减</td>
+                <td>ERLE 不在双讲段计算；真实录音无近端真值时用 AECMOS + WER</td>
+            </tr>
+        </table>
+        <pre>SI-SDR = 10·log10( ||α·s||² / ||α·s − ŝ||² ),  α = &lt;ŝ, s&gt; / ||s||²
+ERLE   = 10·log10( E[d²(n)] / E[e²(n)] ),  仅 far-end single-talk 段，d=麦克风信号, e=AEC 输出（逐麦）
+ERLE_aec@out = 10·log10( E[y_off²] / E[y_on²] ),  同一组固定 BF 权重、关闭 NS，AEC 关/开的对齐单路输出
+EchoAtten_chain = 10·log10( E[y_base²] / E[y_chain²] ),  相对明确基线（如参考麦或同权重 DAS 输出）的整链路回声衰减
+自检：同一信号与自身比较应为 0 dB；不得用原始麦克风与最终输出直接比（会把 BF/NS 衰减算作 AEC 收益）
+DoA_3D = arccos( u · û ),  DoA_az = min(|φ−φ̂|, 360°−|φ−φ̂|)</pre>
+
+        <h3>6.1.1 评分口径（冻结协议前确定）</h3>
+        <table>
+            <tr>
+                <th>任务</th>
+                <th>口径</th>
+            </tr>
+            <tr>
+                <td>BF</td>
+                <td>固定目标说话人、参考通道、目标波形定义（如参考麦上的直达+早期反射分量）和延迟补偿。<b>Oracle steering</b>
+                    只用于有已核实声源位置的子集（LOCATA、SMARD、MIRD）；CHiME-3/4、DiPCo 等无位置真值的数据用估计方向或 RTF/mask steering，单列为非 oracle 结果。
+                </td>
+            </tr>
+            <tr>
+                <td>NS / BF</td>
+                <td>只有能重建并验证对齐分量的子集才报 SI-SDR(i)/SIR（CHiME Sim、DNS 合成、AEC Challenge synthetic）；真实录音用固定 ASR 的 WER，DNSMOS
+                    标注为模型估分。</td>
+            </tr>
+            <tr>
+                <td>AEC</td>
+                <td>逐麦 ERLE 在 <code>after_aec</code> 测；AEC-before-BF 与 BF-before-AEC 只在相同语义的最终单路输出上比较，分别报
+                    <code>ERLE_aec@out</code>（AEC 贡献）与 <code>EchoAtten_chain</code>（整链路），定义见 §6.1。
+                </td>
+            </tr>
+            <tr>
+                <td>DoA</td>
+                <td>同时报角误差与漏检/虚警，不只在命中帧上统计。</td>
+            </tr>
+            <tr>
+                <td>全部</td>
+                <td><b>必选指标缺真值、配置所需采样率或拓扑不受支持时，运行前报错</b>；只有在配置中声明为可选的指标才允许记为 N/A。</td>
+            </tr>
+        </table>
+
+        <h3>6.1.2 补充指标与评分口径</h3>
+        <table>
+            <tr>
+                <th>项</th>
+                <th>内容</th>
+                <th>适用</th>
+            </tr>
+            <tr>
+                <td>48 kHz 全频带</td>
+                <td>LSD（全频带）、LSD（> 8 kHz）、8–24 kHz 频段 SNR；可选 ViSQOL v3 audio 模式。STOI/PESQ/DNSMOS 只覆盖 ≤ 16 kHz。</td>
+                <td>48 kHz 榜</td>
+            </tr>
+            <tr>
+                <td>BF shadow filtering</td>
+                <td>同一组时变权重分别作用于 near_truth、noise_truth：输入/输出 SNR、SNR 增益、target SI-SDR（目标失真）。冒烟实测：MPDR SNR 增益 +4.2 dB 但
+                    SI-SDRi −1.3 dB，单看 SI-SDR 会误判。</td>
+                <td>线性 BF，有分量真值</td>
+            </tr>
+            <tr>
+                <td>AEC 稳态 ERLE</td>
+                <td>收敛后的远端单讲段；与收敛时间、重收敛时间分开报告（全文件平均会把收敛期计入）。</td>
+                <td>全部 AEC</td>
+            </tr>
+            <tr>
+                <td>AEC 线性 ERLE</td>
+                <td>E[echo²] / E[(out − near − noise)²]，分远端单讲段与双讲段；用 oracle 双讲冻结作对照，量化 DTD 作用（单列）。</td>
+                <td>线性减法型 AEC，有分量真值</td>
+            </tr>
+            <tr>
+                <td>DoA 可分辨范围</td>
+                <td>按阵列 <code>ambiguity</code>（none / front_back / cone）折叠后计分；线阵只评锥角。</td>
+                <td>全部 DoA</td>
+            </tr>
+            <tr>
+                <td>许可标注</td>
+                <td>使用 non_commercial / unknown 数据的结果，在结果文件与图表中标注“不可商用 / 许可未确认”。</td>
+                <td>全部</td>
+            </tr>
+        </table>
+
+        <h3>6.2 统计与报告</h3>
+        <ul>
+            <li>使用官方 split；按 speaker / room / session / device 分组，避免泄漏；AI 模型若需训练/微调，只用 train 集。</li>
+            <li>报告 N、均值、中位数、P90/P95，以及按 room/session 分组的 bootstrap 95% CI；方法间比较用配对检验。</li>
+            <li>按 SNR、SER、RT60、源数、移动/静态、native/resampled、M 分层。</li>
+            <li>保存失败样本与音频示例，便于听测和定位问题。</li>
+        </ul>
+
+        <h3>6.3 评测榜单划分</h3>
+        <table>
+            <tr>
+                <th>榜单</th>
+                <th>数据</th>
+                <th>参赛方法</th>
+            </tr>
+            <tr>
+                <td>NS-1ch-16k / NS-1ch-48k</td>
+                <td>DNS</td>
+                <td>传统单通道 vs AI 单通道</td>
+            </tr>
+            <tr>
+                <td>MC-ENH-6ch-16k</td>
+                <td>DiPCo（真实）、AMI；CHiME-3/4 获得授权后加入</td>
+                <td>DS / MVDR / MVDR+后滤波 / mask-MVDR / FaSNet-TAC</td>
+            </tr>
+            <tr>
+                <td>MC-ENH-Mscan</td>
+                <td>AMI、LOCATA、RealMAN 子阵（CHiME-6、REVERB 未获得）</td>
+                <td>同上，M = 4/6/8/12</td>
+            </tr>
+            <tr>
+                <td>DoA-48k / DoA-24k</td>
+                <td>LOCATA、RealMAN / STARSS23（+ SMARD）</td>
+                <td>GCC/SRP/MUSIC/跟踪/SELD/mask-SRP</td>
+            </tr>
+            <tr>
+                <td>AEC-A / AEC-B / AEC-C</td>
+                <td>AEC Challenge（单麦双讲）/ SMARD（多麦仅远端）/ SYN（多麦双讲）</td>
+                <td>MDF / FDKF / AEC3 / DTLN-aec / Hybrid；M→M 与联合 AEC 分列；三榜不合并</td>
+            </tr>
+            <tr>
+                <td>MC-ENH-48k-real</td>
+                <td>RealMAN（6 麦子阵；M 扫描用 4/8/12 子阵）</td>
+                <td>同 MC-ENH；加报全频带指标</td>
+            </tr>
+            <tr>
+                <td>SYN-NS / SYN-BF / SYN-DoA / SYN-AEC</td>
+                <td>SYN 轨（16k、48k 分开；M=4/6/8/12；R=1/2）</td>
+                <td>与对应真实榜同一批方法；单独分榜，不与真实数据合并</td>
+            </tr>
+            <tr>
+                <td>RESEARCH-NC<span class="tag t-hi">不可商用</span></td>
+                <td>EasyCom、EARS、TAU-NIGENS 等非商用数据，以及许可未确认数据</td>
+                <td>内部研究对照，不进验收结论</td>
+            </tr>
+        </table>
+
+        <h3>6.4 公平比较规则</h3>
+        <ul>
+            <li><b>算法延迟档位：</b>分列记录每个方法的帧长/窗长、帧移、look-ahead、runner 额外缓冲（FIFO/SRC 等实际等待）及其来源（论文/推算/实测），不简单相加以免重复计算（窗长与
+                look-ahead 可能已部分重叠）；档位以 runner 实测首个输出可用时间为准，按 ≤10 ms、≤20 ms、≤40 ms、离线 分档比较。AEC Challenge 的 20 ms
+                仅作参考，不作为项目门槛。</li>
+            <li>同一档位内比较质量；跨档位只报告 trade-off 曲线。</li>
+            <li>阈值不预设：第一轮建立 baseline 分布后，由项目 owner 按产品场景确定门槛。</li>
+        </ul>
+
+        <!-- ============================ 7 PLATFORM ============================ -->
+        <h2 id="platform">7. 358H CPU / NPU 性能评估</h2>
+        <p>358H 按 Intel Core Ultra（Panther Lake）平台理解；具体核数、NPU 算力、OS/驱动以 Intel ARK 与实际目标板为准，报告中记录 SKU、BIOS、OS、驱动、OpenVINO
+            版本、电源模式。</p>
+        <h3>7.1 测试矩阵</h3>
+        <table>
+            <tr>
+                <th>维度</th>
+                <th>取值</th>
+            </tr>
+            <tr>
+                <td>功能</td>
+                <td>NS / DoA / BF / AEC 各自单独测；组装链路（§5.5）作为补充</td>
+            </tr>
+            <tr>
+                <td>M × fs</td>
+                <td>M = 1/4/6/8/12 × 16/48 kHz（功能测试允许重采样输入）</td>
+            </tr>
+            <tr>
+                <td>chunk</td>
+                <td>10 ms、20 ms（及算法原生帧长）</td>
+            </tr>
+            <tr>
+                <td>设备</td>
+                <td>CPU（单线程、固定多线程）；NPU（仅 AI 模型）；可选 iGPU 作对照</td>
+            </tr>
+            <tr>
+                <td>精度</td>
+                <td>FP32 / FP16 / INT8（量化后重跑精度）</td>
+            </tr>
+        </table>
+        <h3>7.2 指标</h3>
+        <table>
+            <tr>
+                <th>指标</th>
+                <th>说明</th>
+            </tr>
+            <tr>
+                <td>per-chunk latency</td>
+                <td>mean / P95 / P99 / max；连续运行 ≥ 10 分钟音频以观察热降频</td>
+            </tr>
+            <tr>
+                <td>RTF</td>
+                <td>处理时间 / 音频时长；同时检查尾延迟是否超过 chunk 时长</td>
+            </tr>
+            <tr>
+                <td>CPU / 内存</td>
+                <td>进程 CPU%、核占用、peak RSS、模型常驻内存</td>
+            </tr>
+            <tr>
+                <td>NPU</td>
+                <td>编译时间、首次推理、实际执行设备（无隐式 CPU fallback）、host↔device 拷贝、状态张量处理</td>
+            </tr>
+            <tr>
+                <td>实时性（按墙钟送帧）</td>
+                <td>deadline miss 次数/比例、队列峰值、丢帧；分别报纯算法、含 SRC/拷贝的流式路径、启动/编译耗时</td>
+            </tr>
+            <tr>
+                <td>功耗（可测时）</td>
+                <td>CPU vs NPU 每秒音频能耗</td>
+            </tr>
+            <tr>
+                <td>质量差</td>
+                <td>加速/量化前后 SI-SDR、ERLE、DoA 误差变化</td>
+            </tr>
+        </table>
+        <h3>7.3 NPU 可行性检查顺序</h3>
+        <ol>
+            <li>DenseUNet LL（官方 IR、39 对状态、batch=1）→ 先对齐 CPU，再验证显式 NPU 的状态复位、拷贝和 p99；PoCoNet-like 单列长块测试。OMZ 已为
+                maintenance mode，内部存档 IR/checksum 并在固定 OpenVINO 版本上验证加载。</li>
+            <li>GTCRN、Microsoft AEC ONNX、DTLN / DTLN-AEC → 核对固定形状、RNN 状态以及 AEC 的 mic/ref 对齐。</li>
+            <li>DeepFilterNet2/3（48 kHz）→ 验证仓库 ONNX 子图，先把 STFT 和合成留在 CPU，测网络及跨设备开销。</li>
+            <li>mask 网络 + CPU MVDR → 验证 hybrid 中 CPU/NPU 分工与拷贝开销。</li>
+            <li>FaSNet-TAC / SELD → 视前几步结果决定。</li>
+        </ol>
+        <p>NPU 按候选模型报告实际执行设备、宿主侧开销与精度变化；“编译成功但持续流式不达标”单列为一类结论。358H 软件实时性（本期）与物理 E2E（后续）分开签收。</p>
+        <h3>7.4 实时性判定规则（协议冻结时锁定，实测前不得改动）</h3>
+        <table>
+            <tr>
+                <th>项</th>
+                <th>需要锁定的内容</th>
+            </tr>
+            <tr>
+                <td>必测配置</td>
+                <td>首轮的 M / fs / hop 组合（建议至少 M=6 × 16/48 kHz × 10 ms），及每项功能的候选算法</td>
+            </tr>
+            <tr>
+                <td>deadline</td>
+                <td>从何时起算（如该块最后一个样点按墙钟“到达”的时刻）、截止时长（如 1 个 hop）</td>
+            </tr>
+            <tr>
+                <td>通过条件</td>
+                <td>允许的 deadline miss 比例、队列深度上限、是否允许丢帧、连续运行时长</td>
+            </tr>
+            <tr>
+                <td>NPU</td>
+                <td>验收的是<b>可复现的可行性结论</b>（可运行 / 不可运行及原因 / 流式是否达标），不要求必须快于 CPU</td>
+            </tr>
+        </table>
+        <div class="warn">传统 DSP（AEC 自适应滤波、MVDR、SRP）默认留在 CPU，不以“搬到 NPU”为目标；CPU 侧优化路径为 IPP/MKL FFT、SIMD、按通道并行。NPU
+            单次推理延迟不代表流式实时性。</div>
+
+        <!-- ============================ 8 POC ============================ -->
+        <h2 id="poc">8. 用户态 PoC 设计</h2>
+        <p class="small">详细代码架构见 <a
+                href="PTL358H_Mic_Array_PoC_Code_Architecture.html">PTL358H_Mic_Array_PoC_Code_Architecture.html</a>。
+        </p>
+        <ul>
+            <li><b>语言分工：</b>C++ 实时核心（buffer、调度、传统 DSP、OpenVINO runtime）；Python 数据准备、离线评测、模型实验、报表。</li>
+            <li><b>模块：</b>Dataset adapter → Front-end（通道映射、SRC、分帧、对齐）→ Algorithm（NS/DoA/BF/AEC，统一
+                <code>init / process / reset</code>，声明帧长与 look-ahead）→ Runtime backend（CPU / OpenVINO-NPU）→ Evaluator /
+                Recorder。
+            </li>
+            <li><b>两种运行模式：</b>offline batch（精度）与 streaming（按 chunk 实时调度，性能）；两者共用同一算法代码。</li>
+            <li><b>Phase 2 预留：</b>输入源抽象为 <code>FileSource / AlsaSource</code>，参考信号抽象为
+                <code>DatasetRef / LoopbackRef</code>；帧带时间戳；支持外部 calibration profile。
+            </li>
+        </ul>
+        <pre>task: bf
+dataset: chime4_real_dt05        # 真实录音：无对齐波形、无声源位置真值
+array: {mics: 6, channels: [1,2,3,4,5,6]}
+fs: {native: 16000, runner: 16000}
+bf: {type: mask_mvdr, steer: estimated}   # 非 oracle，单列
+runtime: {device: cpu, threads: 4, chunk_ms: 10}
+eval:
+  required: [wer]                 # 缺真值则运行前报错
+  optional: [dnsmos_p835]         # 模型估分，标注为估计值
+output: results/{run_id}/       # config snapshot + git commit + metrics + audio samples</pre>
+
+        <!-- ============================ 9 CALIB ============================ -->
+        <h2 id="calib">9. 阵列校准：当前准备与后续实施</h2>
+        <table>
+            <tr>
+                <th>阶段</th>
+                <th>内容</th>
+            </tr>
+            <tr>
+                <td><b>当前</b></td>
+                <td>统一坐标系与 DoA 输出约定；每个公开阵列的 XYZ、通道 ID 入配置；定义 calibration
+                    profile（位置偏差、通道增益、相位/时延、频响）；<b>敏感度实验</b>：在公开数据上人为注入 ±1–2 mm 位置误差、±1–3 dB 增益误差、相位/时延误差，量化
+                    DoA/BF/MC-AEC 下降，从而得出对实物校准的精度要求。本期交付几何/通道与校准 profile 规范。</td>
+            </tr>
+            <tr>
+                <td><b>后续</b></td>
+                <td>Martin 确认实物阵列几何与通道映射后：测量通道增益/相位/时延与频响、ESS 扫频测 IR、校验 ALSA raw 通道同步；校准结果绑定硬件版本与通道映射。公开数据集几何不能作为 358H
+                    阵列的校准值。实物校准是 Martin/Chaofan 的独立工作项，硬件可用后单独排期，不并入暂缓的固件任务。</td>
+            </tr>
+        </table>
+
+        <!-- ============================ 10 E2E ============================ -->
+        <h2 id="e2e">10. 后续端到端精度路线（Phase 2）</h2>
+        <p>E2E 精度在计划内但暂缓。为避免届时“自建数据集”，推荐 <b>公开语料回放-重录</b>（LibriCSS 即用此方法构建）：内容来自公开数据集，只是通过目标硬件重新采集。</p>
+        <table>
+            <tr>
+                <th>步骤</th>
+                <th>内容</th>
+            </tr>
+            <tr>
+                <td>1 硬件链路确认</td>
+                <td>Martin：PDM/SoundWire/I2S 路径、ALSA raw 多通道、SOF 是否已有处理/downmix、播放 loopback reference 是否可取得</td>
+            </tr>
+            <tr>
+                <td>2 实验室布置</td>
+                <td>358H 设备 + 已测位置的近端扬声器（模拟说话人）+ 设备自身扬声器（回声源）+ 噪声扬声器；记录位置作为 DoA 真值</td>
+            </tr>
+            <tr>
+                <td>3 回放内容</td>
+                <td>公开 clean speech（LibriSpeech / DNS clean / AEC Challenge far-end）、公开噪声；分别录制单源以便叠加得到真值</td>
+            </tr>
+            <tr>
+                <td>4 采集</td>
+                <td>raw 6ch capture + loopback；ESS 扫频测 IR；记录时钟漂移与播放-采集偏移</td>
+            </tr>
+            <tr>
+                <td>5 评测</td>
+                <td>与当前阶段同一 evaluator 和指标；对比“公开数据离线精度”与“目标硬件 E2E 精度”，并测真实端到端延迟</td>
+            </tr>
+            <tr>
+                <td>6 DSP firmware</td>
+                <td>在 CPU/NPU 结果基础上评估 Audio DSP 内存/算力/算子约束，决定哪些模块可下沉</td>
+            </tr>
+        </table>
+
+        <!-- ============================ 11 PLAN ============================ -->
+        <h2 id="plan">11. 执行计划与里程碑</h2>
+        <p class="small">W1 自 2026-12-07 起；年末假期按实际顺延。各周可并行，关键是 W2 冻结数据与协议后再做大规模评测。</p>
+        <table>
+            <tr>
+                <th>周</th>
+                <th>主题</th>
+                <th>关键动作</th>
+                <th>Exit criteria</th>
+            </tr>
+            <tr>
+                <td>W1</td>
+                <td>数据审查与授权</td>
+                <td>逐个子集核验许可、实际文件头、通道映射、参考语义、可计算指标；确认 LDC 授权并按需发出申请（不阻塞）；与 Martin 约定板级事实与 358H 实测窗口</td>
+                <td>数据兼容矩阵、授权状态表、数据缺口清单（已完成，见 §4）</td>
+            </tr>
+            <tr>
+                <td>W2</td>
+                <td>最小可评测数据包 + 协议冻结</td>
+                <td>四项功能各用一个公开小样本跑通 <code>manifest → baseline → 指标</code>，每项<b>至少产出一个与该样本证据匹配的有效数值</b>（仅其他可选指标与未覆盖配置允许
+                    N/A）；BF 不等 LDC，用已核实几何的 SMARD/LOCATA 样本验证方向输入与 WNG（不代表语音增强质量已验证）。本周用现成或最简基线（如
+                    DAS、GCC-PHAT、谱减、NLMS），正式传统基线在 W3 验证。指标实现与单元测试；评分口径（§6.1.1）；锁定实时性判定规则（§7.4）。LDC、48 kHz
+                    原始包、多麦双讲均不阻塞此步</td>
+                <td>评测协议；split 与 manifest 冻结</td>
+            </tr>
+            <tr>
+                <td>W3</td>
+                <td>传统 baseline</td>
+                <td>Wiener/OM-LSA、WebRTC NS、DAS/MVDR、GCC/SRP、逐麦 NLMS/PBFDAF、SpeexDSP MC-MDF、AEC3；先用 SYN 验证通道与复位，再做 CPU
+                    profiling</td>
+                <td>四功能各 ≥1 传统 baseline 出分；AEC 有 M=6、R=1、M→M 结果</td>
+            </tr>
+            <tr>
+                <td>W4</td>
+                <td>AI / Hybrid 接入</td>
+                <td>先接 GTCRN / DenseUNet LL / DF3（显式指定并记录权重）；mask-MVDR（NS/BF Hybrid P0）仅在 mask 模型与权重许可锁定后接入；Microsoft
+                    ONNX 单路（AEC AI P0 单麦离线候选）在资产许可确认后执行；DTLN-AEC 有条件接；FaSNet-TAC 不在本周训练。先审许可，再做 CPU 对齐与图转换。MC-AEC → BF →
+                    DF3 属组装阶段（W7），本周只确认各组件可单独运行</td>
+                <td>AI 候选矩阵；≥1 NS 与 ≥1 mono AEC AI 候选跑通，单列于多麦 AEC</td>
+            </tr>
+            <tr>
+                <td>W5</td>
+                <td>全量精度评测</td>
+                <td>四项独立精度全量运行（6 麦主线优先，再扩 4/8/12）；16/48k 分层；几何扰动实验；SYN 评测集生成</td>
+                <td>精度报告（独立精度冻结，含 CI 与失败案例）</td>
+            </tr>
+            <tr>
+                <td>W6</td>
+                <td>358H CPU / NPU</td>
+                <td>streaming benchmark；NPU 检查顺序 §7.3；量化与精度回归</td>
+                <td>CPU/NPU feasibility 矩阵</td>
+            </tr>
+            <tr>
+                <td>W7</td>
+                <td>PoC 集成</td>
+                <td>用同一批模块交付文件链路 demo（本期必交），含 MC-AEC → BF → DF3 组装对照（AEC Hybrid P0，不计入 M→M 验收）；AEC/BF
+                    顺序消融（A/B/C）为有数据才做的补充；Phase 2 接口预留</td>
+                <td>可运行 PoC + 文档</td>
+            </tr>
+            <tr>
+                <td>W8</td>
+                <td>复现与报告</td>
+                <td>他人复现关键结果；冻结版本；整理结论、限制、Phase 2 清单</td>
+                <td>最终报告、demo、结果包</td>
+            </tr>
+        </table>
+
+        <!-- ============================ 12 DELIVERABLES ============================ -->
+        <h2 id="deliv">12. 交付物与验收标准</h2>
+        <table>
+            <tr>
+                <th>交付物</th>
+                <th>验收条件</th>
+            </tr>
+            <tr>
+                <td>Dataset package（矩阵、manifest、脚本、授权记录；轨 C 生成器为可选补充）</td>
+                <td>他人可重建相同子集，checksum 一致；每条样本有通道/几何/fs/参考语义</td>
+            </tr>
+            <tr>
+                <td>Algorithm survey（§5 候选 + 结论）</td>
+                <td>每个候选写明输入输出、通道限制、延迟、许可、部署路径</td>
+            </tr>
+            <tr>
+                <td>Baseline 实现</td>
+                <td>四功能均有传统 baseline；NS/BF/AEC 有 AI 与 Hybrid；DoA 至少一个 AI/Hybrid 对照，或写明未能运行的具体原因；MC-AEC 至少 M=6, R=1, M→M
+                    出分；配置可追溯</td>
+            </tr>
+            <tr>
+                <td>Accuracy benchmark</td>
+                <td>按 §6.3 分榜；real / official-sim / derived 分开；含 CI；MC-AEC 标注 M、R、结构</td>
+            </tr>
+            <tr>
+                <td>CPU/NPU benchmark</td>
+                <td>P95/P99、RTF、按墙钟送帧的 deadline miss/队列峰值/丢帧、CPU、RSS、启动/编译耗时、实际执行设备、量化精度变化</td>
+            </tr>
+            <tr>
+                <td>PoC + demo</td>
+                <td>用户态 WAV/PCM demo 本期必交；不改源码即可切换数据集、算法、M、fs、设备</td>
+            </tr>
+            <tr>
+                <td>最终报告</td>
+                <td>结论、限制、Phase 2（E2E + DSP firmware）计划与对 Martin 的硬件需求</td>
+            </tr>
+        </table>
+        <p><b>当前不验收：</b>实物采集链路打通、SOF/ALSA/DSP firmware 修改、实物阵列校准、物理 E2E 精度与延迟。</p>
+
+        <!-- ============================ 13 RISKS ============================ -->
+        <h2 id="risks">13. 风险、依赖与待决策事项</h2>
+        <table>
+            <tr>
+                <th>风险</th>
+                <th>影响</th>
+                <th>应对</th>
+            </tr>
+            <tr>
+                <td>LDC 授权不可用（目前未获得）</td>
+                <td>失去原生 6 麦 CHiME-3/4</td>
+                <td>DiPCo 环上 6 麦 + AMI + SYN 替代；确认公司 LDC 权限</td>
+            </tr>
+            <tr>
+                <td>RealMAN 为单一来源，且场景为扬声器回放</td>
+                <td>48 kHz 多通道 NS/BF 结论依赖单一数据集</td>
+                <td>以 SYN（VCTK 48k + DEMAND 48k + 实测 RIR）与 LOCATA 作交叉验证；结论限定数据范围</td>
+            </tr>
+            <tr>
+                <td>公开真实多麦双讲数据缺失</td>
+                <td>多麦双讲未覆盖</td>
+                <td>明确标为未覆盖；多麦双讲证据来自 SYN 轨（合成）并单独分榜；Phase 2 用实物回放验证</td>
+            </tr>
+            <tr>
+                <td>数据许可冲突或未声明（VCTK、DEMAND、SMARD 等）</td>
+                <td>相关结果不能用于产品化结论</td>
+                <td>按内部研究处理并标注；推动法务 / 发布方确认；SYN 数据继承最严格许可</td>
+            </tr>
+            <tr>
+                <td>MIRD、LibriCSS 因 TLS 证书链错误无法获取</td>
+                <td>缺少 BF 几何诊断与 7 麦回放对照数据</td>
+                <td>用 dEchorate / ACE / SMARD IR 替代；有可信 CA 或其他来源后再取</td>
+            </tr>
+            <tr>
+                <td>播放通道数 R 未确定</td>
+                <td>AEC 主线可能偏离产品配置</td>
+                <td>R 参数化；R=1 先做；R=2 接口先留，实测优先级待 Martin 确认可取得的播放参考</td>
+            </tr>
+            <tr>
+                <td>多通道 AI 模型绑定训练阵列</td>
+                <td>4–12 麦泛化差</td>
+                <td>优先 mask-based BF 与通道无关模型</td>
+            </tr>
+            <tr>
+                <td>NPU 算子 / 状态 / 小 chunk 效率</td>
+                <td>NPU 不可用或不划算</td>
+                <td>按 §7.3 逐级验证；允许 CPU 方案作为结论</td>
+            </tr>
+            <tr>
+                <td>Open Model Zoo 已为 maintenance mode</td>
+                <td>DenseUNet LL / PoCoNet-like IR 下载源或新版 OpenVINO 兼容性可能变化</td>
+                <td>内部镜像 IR 与 checksum；固定 OpenVINO 版本；GTCRN 作为同档 16 kHz 替代</td>
+            </tr>
+            <tr>
+                <td>358H 实机时间</td>
+                <td>性能结果延迟</td>
+                <td>先在其他 Intel 平台开发脚本，W6 前锁定实机</td>
+            </tr>
+        </table>
+        <h3>需要决策 / 确认</h3>
+        <ul>
+            <li><span class="tag t-lo">已决定</span>SYN 轨进入主线，单独分榜；原轨 C 并入 SYN 轨。公开真实数据中多麦双讲仍为未覆盖，结论中写明多麦双讲证据来自合成数据。</li>
+            <li><span class="tag t-lo">已决定</span>非商用数据可用于内部研究对照，必须标注“不可商用”，不作为产品化/验收结论依据。</li>
+            <li><span class="tag t-md">待办</span>358H 实物麦克风数量与几何：暂无法获得。期间使用标准 UCA/ULA 几何；获得后新增阵列配置并补跑 SYN 轨与 DoA/BF 评测。
+            </li>
+            <li><span class="tag t-md">待办</span>播放参考通道数 R：暂无法获得。期间 R=1 为主线、R=2 接口与 SYN 数据预留；获得后调整优先级。</li>
+            <li><span class="tag t-md">待定</span>目标场景（会议 / 个人通话 / 远场语音唤醒）。</li>
+            <li><b>Martin：</b>358H 目标板 SKU、麦克风数量与几何、接口类型、ALSA raw 多通道是否可见、SOF 是否预处理、<b>扬声器数量与 loopback reference
+                    的通道数和来源</b>（决定 R）。</li>
+            <li><b>合规：</b>各数据集与模型许可是否允许内部研发使用。</li>
+        </ul>
+
+        <!-- ============================ 14 REFS ============================ -->
+        <h2 id="refs">14. 资料来源</h2>
+        <ul>
+            <li>CHiME-3 overview / data（6 麦平板、16 kHz 分发、48 kHz 可申请、LDC2017S24）：<a
+                    href="https://www.chimechallenge.org/challenges/chime3/overview">overview</a> · <a
+                    href="https://www.chimechallenge.org/challenges/chime3/data">data</a></li>
+            <li>CHiME challenges（CHiME-4/5/6、DiPCo 数据入口）：<a
+                    href="https://www.chimechallenge.org/">https://www.chimechallenge.org/</a></li>
+            <li>LOCATA：<a href="https://www.locata.lms.tf.fau.de/">https://www.locata.lms.tf.fau.de/</a></li>
+            <li>STARSS23（Zenodo，MIT）：<a href="https://zenodo.org/records/7709052">https://zenodo.org/records/7709052</a>
+            </li>
+            <li>SMARD（48 kHz/24-bit、≤22 麦、loopback、IR）：<a
+                    href="https://www.es.aau.dk/research/audio-analysis-lab/smard">https://www.es.aau.dk/research/audio-analysis-lab/smard</a>
+            </li>
+            <li>Microsoft AEC Challenge（含 synthetic 数据结构）：<a
+                    href="https://github.com/microsoft/AEC-Challenge">https://github.com/microsoft/AEC-Challenge</a>
+            </li>
+            <li>Microsoft DNS Challenge：<a
+                    href="https://github.com/microsoft/DNS-Challenge">https://github.com/microsoft/DNS-Challenge</a>
+            </li>
+            <li>AMI Meeting Corpus：<a
+                    href="https://groups.inf.ed.ac.uk/ami/corpus/">https://groups.inf.ed.ac.uk/ami/corpus/</a></li>
+            <li>REVERB Challenge：<a
+                    href="https://reverb2014.dereverberation.com/">https://reverb2014.dereverberation.com/</a></li>
+            <li>MIRD：<a
+                    href="https://www.iks.rwth-aachen.de/en/research/tools-downloads/databases/multi-channel-impulse-response-database/">IKS
+                    database page</a></li>
+            <li>DCASE 2020 Task 3：<a
+                    href="https://dcase.community/challenge2020/task-sound-event-localization-and-detection">task
+                    page</a> · DCASE 2023 Task 3：<a
+                    href="https://dcase.community/challenge2023/task-sound-event-localization-and-detection-evaluated-in-real-spatial-sound-scenes">task
+                    page</a> · STARSS23：<a href="https://doi.org/10.5281/zenodo.7880637">Zenodo DOI</a> · SELD
+                baseline：<a href="https://github.com/sharathadavanne/seld-dcase2023">GitHub</a>（MIT）</li>
+            <li>WebRTC audio processing：<a
+                    href="https://webrtc.googlesource.com/src/+/refs/heads/main/modules/audio_processing/">source</a> ·
+                SpeexDSP：<a href="https://www.speex.org/">speex.org</a></li>
+            <li>pyroomacoustics：<a href="https://pyroomacoustics.readthedocs.io/">docs</a> · ODAS：<a
+                    href="https://github.com/introlab/odas">GitHub</a></li>
+            <li>OpenVINO：<a href="https://docs.openvino.ai/">docs</a> · Open Model Zoo：<a
+                    href="https://github.com/openvinotoolkit/open_model_zoo">GitHub</a></li>
+            <li>ITU-T P.835：<a href="https://www.itu.int/rec/T-REC-P.835">ITU</a></li>
+        </ul>
+        <ul>
+            <li>RealMAN：<a href="https://github.com/Audio-WestlakeU/RealMAN">GitHub</a> · <a
+                    href="https://huggingface.co/datasets/AISHELL/RealMAN">HuggingFace</a> · CHiME-3 噪声：<a
+                    href="https://zenodo.org/records/23571516">Zenodo</a> · dEchorate：<a
+                    href="https://zenodo.org/records/6576203">Zenodo</a> · DEMAND：<a
+                    href="https://zenodo.org/records/1227121">Zenodo</a> · VCTK：<a
+                    href="https://datashare.ed.ac.uk/handle/10283/3443">DataShare</a></li>
+            <li>DiPCo：<a href="https://zenodo.org/records/8122551">Zenodo</a> · LOCATA：<a
+                    href="https://zenodo.org/records/3630471">Zenodo</a> · STARSS23 v1.2.0：<a
+                    href="https://zenodo.org/records/23735039">Zenodo</a> · TAU-NIGENS 2020：<a
+                    href="https://zenodo.org/records/3870859">Zenodo</a></li>
+            <li>EARS：<a href="https://github.com/facebookresearch/ears_dataset">GitHub</a> · FSD50K：<a
+                    href="https://zenodo.org/records/4060432">Zenodo</a> · TAU-SRIR / SNoise：<a
+                    href="https://zenodo.org/records/6408611">Zenodo</a> · ACE：<a
+                    href="https://zenodo.org/records/6257551">Zenodo</a> · MYRiAD：<a
+                    href="https://zenodo.org/records/7389996">Zenodo</a></li>
+            <li>SPEAR：<a href="https://imperialcollegelondon.github.io/spear-challenge/downloads">downloads</a> ·
+                ConferencingSpeech 2021：<a
+                    href="https://github.com/ConferencingSpeech/ConferencingSpeech2021">GitHub</a> · LibriSpeech /
+                MUSAN：<a href="https://www.openslr.org/12/">SLR12</a> · <a href="https://www.openslr.org/17/">SLR17</a>
+            </li>
+            <li>算法选型调研指引：<code>design/Algorithm_Survey_Prompt.md</code>；数据审查记录：<code>docs/W1_Data_Audit_and_Authorization.md</code>
+            </li>
+        </ul>
+        <div class="callout">数据许可、下载状态核对日期 2026-12-06；官方页面信息以各数据集发布页为准。各模型仓库许可、358H 规格在正式使用前须再次核对并固定版本。</div>
+
+        <footer>
+            <p>PTL 358H Mic Array PoC — 调研报告（数据状态快照 2026-12-06）。</p>
+            <p>当前范围不含硬件 E2E 集成与 Audio DSP firmware feasibility；其方案见 §10。</p>
+        </footer>
+    </main>
+    <nav id="ftoc" aria-label="目录"></nav><button id="ftoc-btn" type="button">目录</button>
+    <script>
+        (function () {
+            var hs = [].slice.call(document.querySelectorAll('main h2, main h3')).filter(function (h) { return !h.closest('.toc') && h.textContent.trim() && !h.closest('.card.toc') && h.parentElement.tagName !== 'SECTION' });
+            var nav = document.getElementById('ftoc'), btn = document.getElementById('ftoc-btn');
+            nav.innerHTML = '<div class="t"><span>目录</span><button class="x" type="button" aria-label="关闭">×</button></div>';
+            var links = [], cur2 = null;
+            hs.forEach(function (h, i) {
+                if (!h.id) h.id = 'sec-' + i;
+                var a = document.createElement('a'); a.href = '#' + h.id; a.textContent = h.textContent.trim();
+                if (h.tagName === 'H3') { a.className = 's'; a.dataset.p = cur2; } else { cur2 = h.id; a.dataset.p = h.id; }
+                a.dataset.id = h.id; nav.appendChild(a); links.push({ a: a, h: h });
+            });
+            function hide() { nav.classList.remove('show'); }
+            nav.addEventListener('click', function (e) { if (e.target.closest('a')) setTimeout(hide, 0); if (e.target.closest('.x')) hide(); });
+            btn.addEventListener('click', function () { nav.classList.toggle('show'); });
+            var tick = false;
+            function spy() {
+                tick = false; var y = window.scrollY + 90, act = null;
+                links.forEach(function (l) { if (l.h.getBoundingClientRect().top + window.scrollY <= y) act = l; });
+                links.forEach(function (l) { l.a.classList.remove('on'); });
+                if (!act) return;
+                act.a.classList.add('on');
+                var p = act.a.dataset.p;
+                links.forEach(function (l) { if (l.a.classList.contains('s')) l.a.classList.toggle('open', l.a.dataset.p === p); });
+                var top = links.filter(function (l) { return l.a.dataset.id === p; })[0]; if (top) top.a.classList.add('on');
+                if (nav.offsetParent && !nav.matches(':hover')) { var r = act.a.getBoundingClientRect(), n = nav.getBoundingClientRect(); if (r.top < n.top || r.bottom > n.bottom) nav.scrollTop += r.top - n.top - 60; }
+            }
+            window.addEventListener('scroll', function () { if (!tick) { tick = true; requestAnimationFrame(spy); } }, { passive: true });
+            spy();
+        })();
+    </script>
+</body>
+
+</html>

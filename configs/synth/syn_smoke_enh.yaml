@@ -1,0 +1,17 @@
+# W2 smoke set: LibriSpeech test-clean (CC BY 4.0) speech + white noise. Checks the manifest -> run -> metric
+# four tasks; numbers from this set are NOT algorithm results.
+name: syn_smoke_enh
+license_class: commercial_ok   # LibriSpeech CC BY 4.0 + generated noise/RIR
+fs: 16000
+arrays: [uca6_r4.63cm, ula6_d3.5cm, uca4_r4.63cm, uca8_r4.63cm]
+n_items_per_array: 4
+seed: 2026
+duration_s: 8
+sources: {near: lists/librispeech_test-clean_near.txt, far: lists/librispeech_test-clean_far.txt, noise: white}
+sample:
+  rt60_s: [0.2, 0.4]
+  snr_db: [0, 5, 10]
+  talker_az_deg: "range:-180,180"
+  talker_el_deg: "range:0,20"
+  talker_dist_m: "range:0.7,1.3"
+  num_refs: [0]

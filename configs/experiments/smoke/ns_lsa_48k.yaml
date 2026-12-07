@@ -1,0 +1,6 @@
+task: ns
+name: smoke_ns_lsa_48k
+data: {manifest: syn_smoke_enh_48k}
+ns: {impl: python, type: lsa, channels: ref}
+runtime: {hop_ms: 10, mode: offline}
+eval: {required: [si_sdr_i], optional: [stoi, estoi, lsd_fullband], group_by: room}

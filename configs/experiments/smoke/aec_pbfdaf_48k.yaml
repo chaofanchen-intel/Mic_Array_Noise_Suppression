@@ -1,0 +1,6 @@
+task: aec
+name: smoke_aec_pbfdaf_48k
+data: {manifest: syn_smoke_aec_48k}
+aec: {impl: python, type: pbfdaf, dt: none, params: {filter_ms: 200, mu: 0.6, delta: 0.3}}
+runtime: {hop_ms: 10, mode: offline}
+eval: {required: [erle_per_mic], optional: [erle_dt_linear, near_si_sdr, convergence_time], group_by: room}

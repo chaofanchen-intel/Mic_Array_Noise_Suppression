@@ -1,0 +1,21 @@
+id: uca4_r4.63cm
+source: synthetic canonical geometry (SYN track); not the 358H array
+channel_ids:
+- 0
+- 1
+- 2
+- 3
+mic_xyz_m:
+- - 0.0463
+  - 0.0
+  - 0.0
+- - 0.0
+  - 0.0463
+  - 0.0
+- - -0.0463
+  - 0.0
+  - 0.0
+- - -0.0
+  - -0.0463
+  - 0.0
+ambiguity: none

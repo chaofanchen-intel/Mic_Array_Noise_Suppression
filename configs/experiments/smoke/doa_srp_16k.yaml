@@ -1,0 +1,6 @@
+task: doa
+name: smoke_doa_srp_16k
+data: {manifest: syn_smoke_enh_16k}
+doa: {impl: python, type: srp_phat, params: {window_s: 0.5, update_s: 0.1}}
+runtime: {hop_ms: 10, mode: offline}
+eval: {required: [doa], doa_threshold_deg: 20, group_by: room}

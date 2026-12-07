@@ -1,0 +1,1605 @@
+<!doctype html>
+<html lang="zh-CN">
+
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <title>PTL 358H Mic Array PoC — 代码架构设计</title>
+    <style>
+        :root {
+            --ink: #182230;
+            --muted: #596579;
+            --line: #d9e0e8;
+            --bg: #f4f6f9;
+            --card: #fff;
+            --blue: #2457a7;
+            --pale: #eaf1fc;
+            --green: #24734b
+        }
+
+        * {
+            box-sizing: border-box
+        }
+
+        body {
+            margin: 0;
+            background: var(--bg);
+            color: var(--ink);
+            font: 15px/1.72 -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", Arial, sans-serif
+        }
+
+        main {
+            max-width: 1120px;
+            margin: 28px auto;
+            padding: 0 22px 60px
+        }
+
+        .hero {
+            background: #172b49;
+            color: white;
+            padding: 36px 42px;
+            border-radius: 16px
+        }
+
+        .hero h1 {
+            font-size: 29px;
+            line-height: 1.3;
+            margin: 0 0 12px
+        }
+
+        .hero p {
+            color: #dbe5f5;
+            margin: 6px 0
+        }
+
+        .meta {
+            font-size: 13px;
+            color: #c6d5eb
+        }
+
+        h2 {
+            font-size: 23px;
+            margin: 38px 0 14px;
+            border-bottom: 1px solid var(--line);
+            padding-bottom: 9px
+        }
+
+        h3 {
+            font-size: 18px;
+            margin: 22px 0 8px
+        }
+
+        p {
+            margin: 8px 0
+        }
+
+        ul,
+        ol {
+            padding-left: 24px
+        }
+
+        li {
+            margin: 4px 0
+        }
+
+        .card {
+            background: var(--card);
+            border: 1px solid var(--line);
+            border-radius: 12px;
+            padding: 20px 22px;
+            margin: 14px 0
+        }
+
+        .callout {
+            background: var(--pale);
+            border-left: 4px solid var(--blue);
+            padding: 13px 16px;
+            border-radius: 7px;
+            margin: 14px 0
+        }
+
+        .warn {
+            background: #fff7e7;
+            border-left: 4px solid #c58a22;
+            padding: 13px 16px;
+            border-radius: 7px;
+            margin: 14px 0
+        }
+
+        .good {
+            background: #edf7f1;
+            border-left: 4px solid var(--green);
+            padding: 13px 16px;
+            border-radius: 7px;
+            margin: 14px 0
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin: 12px 0;
+            font-size: 13.5px;
+            background: white
+        }
+
+        th,
+        td {
+            border: 1px solid var(--line);
+            padding: 8px 10px;
+            vertical-align: top;
+            text-align: left
+        }
+
+        th {
+            background: #edf1f6;
+            font-weight: 650
+        }
+
+        code {
+            background: #eef1f5;
+            padding: 2px 5px;
+            border-radius: 4px;
+            font-family: Consolas, monospace;
+            font-size: .92em
+        }
+
+        pre {
+            white-space: pre;
+            background: #101b2a;
+            color: #e8eef7;
+            padding: 16px;
+            border-radius: 9px;
+            overflow: auto;
+            font: 12.8px/1.55 Consolas, monospace
+        }
+
+        .small {
+            font-size: 12.5px;
+            color: var(--muted)
+        }
+
+        .tag {
+            display: inline-block;
+            border-radius: 20px;
+            padding: 1px 9px;
+            font-size: 12px;
+            margin-right: 4px;
+            white-space: nowrap
+        }
+
+        .keep {
+            background: #e3f2e9;
+            color: #1f5e3d
+        }
+
+        .simp {
+            background: #dbe8fb;
+            color: #1d4789
+        }
+
+        .later {
+            background: #fff0d4;
+            color: #7a5208
+        }
+
+        .drop {
+            background: #fbe1e1;
+            color: #8a2a2a
+        }
+
+        svg {
+            max-width: 100%;
+            height: auto
+        }
+
+        .diagram {
+            background: #fff;
+            border: 1px solid var(--line);
+            border-radius: 12px;
+            padding: 16px;
+            margin: 16px 0
+        }
+
+        .toc a {
+            text-decoration: none
+        }
+
+        a {
+            color: #2457a7
+        }
+
+        footer {
+            border-top: 1px solid var(--line);
+            margin-top: 42px;
+            padding-top: 15px;
+            color: var(--muted);
+            font-size: 12px
+        }
+
+        @media(max-width:760px) {
+            table {
+                display: block;
+                overflow-x: auto
+            }
+        }
+
+        /* 悬浮目录：不占用版面，宽屏时位于正文左侧空白处，窄屏时收成按钮 */
+        html {
+            scroll-behavior: smooth
+        }
+
+        #ftoc {
+            position: fixed;
+            top: 72px;
+            left: max(8px, calc((100vw - 1180px)/2 - 244px));
+            width: 230px;
+            max-height: calc(100vh - 96px);
+            overflow: auto;
+            background: #fff;
+            border: 1px solid var(--line);
+            border-radius: 10px;
+            padding: 8px 6px;
+            font-size: 12.5px;
+            line-height: 1.45;
+            box-shadow: 0 2px 10px rgba(20, 35, 60, .08);
+            z-index: 50
+        }
+
+        #ftoc a {
+            display: block;
+            color: #31445e;
+            text-decoration: none;
+            padding: 3px 8px;
+            border-radius: 5px;
+            overflow-wrap: anywhere
+        }
+
+        #ftoc a:hover {
+            background: #eef2f8
+        }
+
+        #ftoc a.on {
+            background: #dbe8fb;
+            color: #1d4789;
+            font-weight: 650
+        }
+
+        #ftoc a.s {
+            padding-left: 20px;
+            color: #596579;
+            font-size: 12px;
+            display: none
+        }
+
+        #ftoc a.s.open {
+            display: block
+        }
+
+        #ftoc a.s.on {
+            font-weight: 650;
+            color: #1d4789;
+            background: #eef4fd
+        }
+
+        #ftoc .t {
+            font-weight: 650;
+            padding: 2px 8px 6px;
+            color: #182230;
+            display: flex;
+            justify-content: space-between;
+            align-items: center
+        }
+
+        #ftoc .x {
+            display: none;
+            cursor: pointer;
+            color: #596579;
+            border: 0;
+            background: none;
+            font-size: 15px
+        }
+
+        #ftoc-btn {
+            display: none;
+            position: fixed;
+            right: 16px;
+            bottom: 18px;
+            z-index: 60;
+            border: 0;
+            border-radius: 22px;
+            background: #172b49;
+            color: #fff;
+            padding: 9px 16px;
+            font-size: 13px;
+            cursor: pointer;
+            box-shadow: 0 2px 10px rgba(0, 0, 0, .25)
+        }
+
+        @media(max-width:1639px) {
+            #ftoc {
+                display: none;
+                left: auto;
+                right: 16px;
+                top: auto;
+                bottom: 62px;
+                width: min(320px, calc(100vw - 32px));
+                max-height: 70vh;
+                box-shadow: 0 6px 24px rgba(20, 35, 60, .28)
+            }
+
+            #ftoc.show {
+                display: block
+            }
+
+            #ftoc .x {
+                display: inline
+            }
+
+            #ftoc-btn {
+                display: block
+            }
+        }
+
+        @media print {
+
+            #ftoc,
+            #ftoc-btn {
+                display: none !important
+            }
+        }
+    </style>
+</head>
+
+<body>
+    <main>
+
+        <section class="hero">
+            <div class="meta">MIC ARRAY PoC · PTL 358H · SOFTWARE ARCHITECTURE</div>
+            <h1>PTL 358H 麦克风阵列 PoC<br>代码架构设计</h1>
+            <p>四个算法单独评测为主线 · 按功能划分的小接口 · 同一份 C++ 算法代码后期可直接组装成 E2E 链路 · Python 负责数据与评测</p>
+            <p class="meta">日期：2026-12-06 ｜ 配套：PTL358H_Mic_Array_PoC_Research_Report.html</p>
+        </section>
+
+        <div class="card">
+            <h2 style="margin-top:0">结论</h2>
+            <ol>
+                <li><b>性能：</b>接口化、模块化几乎不影响性能。每帧（10 ms）几次虚函数调用是纳秒级，而一帧的 DSP/AI 计算是几十微秒到毫秒级。真正影响性能的是：处理循环中的
+                    Python、每帧内存分配、多余的拷贝和重复 FFT、NPU 小批量调用开销、线程抖动（§1）。</li>
+                <li><b>架构取舍：</b>不使用通用 DAG + YAML 连线、端口类型系统、通用 MetaBus、异步推理等重型设施；产品链路是固定顺序（AEC → BF → NS，DoA 旁路），用一个固定顺序的
+                    Pipeline 即可表达，需要新拓扑时按 §11.2 的触发条件再加。</li>
+                <li><b>做法：</b><b>NS、DoA、BF、AEC 各自单独评测是主线</b>：每个算法有自己的输入、真值、输出和指标，用
+                    <code>mapoc_run --task ns|doa|bf|aec</code>
+                    单独运行。每个功能一个小接口；后期按需求把同一批模块组装成固定顺序的流水线（§6.3），不需要改算法代码。只保留三个对后续 E2E
+                    有决定性的接缝：<b>采集源/参考源接口</b>、<b>统一的帧处理接口（prepare/process/reset）</b>、<b>处理与评测解耦的输出格式</b>。
+                </li>
+                <li><b>数据：</b>所有数据集通过统一 manifest 接入（§2），带 <code>license_class</code>；非商用、许可未声明或冲突的数据，其结果自动标注“不可商用 /
+                    许可未确认”。</li>
+            </ol>
+        </div>
+
+        <div class="callout"><b>待办：</b>358H 实物麦克风几何与播放参考通道数 R 暂无法获得。代码按 M、R 参数化，阵列几何来自
+            <code>configs/arrays/</code>，期间使用标准 UCA/ULA 与 R=1（R=2 预留）；获得后只加配置，不改代码。算法 NS / DoA / BF / AEC
+            目前只有冒烟占位实现，正式基线待算法选型后接入（§15）。
+        </div>
+
+        <div class="card toc">
+            <h2 style="margin-top:0">目录</h2>
+            <ol>
+                <li><a href="#perf">性能影响分析</a></li>
+                <li><a href="#datasets">数据集接入与许可约束</a></li>
+                <li><a href="#arch">精简架构总览</a></li>
+                <li><a href="#tree">目录结构</a></li>
+                <li><a href="#api">核心接口（C++）</a></li>
+                <li><a href="#pipeline">单独评测（主线）与后期组装</a></li>
+                <li><a href="#ai">AI 推理封装</a></li>
+                <li><a href="#python">Python 侧：数据、评测、编排</a></li>
+                <li><a href="#io">输出格式与可追溯</a></li>
+                <li><a href="#e2e">E2E 兼容点</a></li>
+                <li><a href="#rules">编码规则与“何时再加复杂度”</a></li>
+                <li><a href="#order">实施顺序</a></li>
+                <li><a href="#decision">面向 Phase 2 的方案：固定流水线 + 可移植 kernel 层</a></li>
+                <li><a href="#refs">可参考的开源实现</a></li>
+                <li><a href="#status">骨架实现状态</a></li>
+            </ol>
+        </div>
+
+        <!-- ===================== 1 ===================== -->
+        <h2 id="perf">1. 性能影响分析</h2>
+        <h3>1.1 框架开销 vs 算法开销（6 mic、48 kHz、10 ms hop，量级估算）</h3>
+        <table>
+            <tr>
+                <th>项</th>
+                <th>每帧量级</th>
+                <th>占 10 ms 预算</th>
+                <th>说明</th>
+            </tr>
+            <tr>
+                <td>5 次虚函数调用（各级 process）</td>
+                <td>~10–50 ns</td>
+                <td>&lt; 0.001%</td>
+                <td>graph/node/接口形式的真实成本</td>
+            </tr>
+            <tr>
+                <td>一次 6×480 float 拷贝（11.5 KB）</td>
+                <td>~1 µs</td>
+                <td>~0.01%</td>
+                <td>即使每级拷贝一次也可忽略；仍优先原地处理</td>
+            </tr>
+            <tr>
+                <td>6 通道 STFT（1024 点）</td>
+                <td>~10–30 µs</td>
+                <td>~0.1–0.3%</td>
+                <td>AEC、BF、DoA 各做一次时约 3 倍，仍很小</td>
+            </tr>
+            <tr>
+                <td>6 麦 MVDR（513 bins，6×6 求解）</td>
+                <td>~几十 µs</td>
+                <td>&lt; 1%</td>
+                <td>与协方差更新频率有关</td>
+            </tr>
+            <tr>
+                <td>6 麦频域 AEC（200 ms 滤波器，分块）</td>
+                <td>~几十–几百 µs</td>
+                <td>~1–5%</td>
+                <td>随 M×R 线性增长，是传统链路主要成本</td>
+            </tr>
+            <tr>
+                <td>轻量 AI NS（如 DeepFilterNet 级别）CPU</td>
+                <td>~0.3–2 ms</td>
+                <td>~3–20%</td>
+                <td>AI 是主要成本</td>
+            </tr>
+            <tr>
+                <td>NPU 单次小推理调度 + 拷贝</td>
+                <td>~0.1–1 ms 固定开销</td>
+                <td>可观</td>
+                <td>小 chunk 时固定开销可能抵消 NPU 优势，需实测</td>
+            </tr>
+        </table>
+        <p class="small">数值为数量级估算，用于说明比例关系；以 358H 实测为准。</p>
+
+        <h3>1.2 真正需要防范的性能问题</h3>
+        <table>
+            <tr>
+                <th>风险</th>
+                <th>影响</th>
+                <th>架构上的处理</th>
+            </tr>
+            <tr>
+                <td>实时循环中跑 Python（逐帧调用 numpy/模型）</td>
+                <td>每次调用数十 µs 开销 + GIL + GC 抖动，P99 失真</td>
+                <td>性能测试只跑 C++ 可执行程序；Python 只做准备、调度、评测</td>
+            </tr>
+            <tr>
+                <td><code>process()</code> 中分配内存</td>
+                <td>延迟尖峰，P99/P99.9 变差</td>
+                <td>所有缓冲在 <code>prepare()</code> 中分配；测试中检测</td>
+            </tr>
+            <tr>
+                <td>交错/平面格式反复转换、逐级深拷贝</td>
+                <td>小但累积，影响缓存</td>
+                <td>内部统一平面 float32；AEC/NS 原地处理</td>
+            </tr>
+            <tr>
+                <td>重复 STFT</td>
+                <td>多做 2 次 FFT</td>
+                <td>先不优化；若 profiling 显示 FFT &gt; 10% 帧耗时再共享 STFT</td>
+            </tr>
+            <tr>
+                <td>NPU 每帧同步调用开销</td>
+                <td>NPU 结果可能慢于 CPU</td>
+                <td>记录调用/拷贝/推理分项时间；作为 NPU 可行性结论的一部分</td>
+            </tr>
+            <tr>
+                <td>线程与频率调度</td>
+                <td>抖动</td>
+                <td>单处理线程；固定线程数；记录电源模式；长时间运行看热降频</td>
+            </tr>
+        </table>
+        <div class="good">因此“是否用接口/模块化”不是性能问题；性能问题来自运行时纪律。本设计保留模块化接口，把精力放在上述几条纪律上。</div>
+
+        <!-- ===================== 2 ===================== -->
+        <h2 id="datasets">2. 数据集接入与许可约束</h2>
+        <p>每个数据集一个 adapter（<code>python/mapoc/datasets/*.py</code>），只负责三件事：列出 item、给出 mic / ref / 真值文件路径、给出阵列几何；产出统一
+            manifest（字段见研究报告 §4.7）。下载、校验和许可审查记录在
+            <code>docs/W1_Data_Audit_and_Authorization.md</code>，数据集的任务适用性与下载状态见研究报告 §4.1 与 §4.9，这里只列与代码相关的接入约束。
+        </p>
+        <table>
+            <tr>
+                <th>数据集</th>
+                <th>adapter</th>
+                <th>任务</th>
+                <th>采样率 · 通道</th>
+                <th>可提供的真值</th>
+                <th>license_class</th>
+                <th>状态</th>
+                <th>接入要点</th>
+            </tr>
+            <tr>
+                <td>RealMAN test</td>
+                <td><code>realman.py</code></td>
+                <td>ns / bf / doa</td>
+                <td>48 kHz，32 通道，子阵列由配置选取</td>
+                <td>clean_target（直达声）、doa_truth、transcript</td>
+                <td>commercial_ok</td>
+                <td><span class="tag t-lo">已下载</span></td>
+                <td>解包后核验通道映射与几何；按 6 / 4 / 8 / 12 麦子阵生成 manifest</td>
+            </tr>
+            <tr>
+                <td>DiPCo</td>
+                <td><code>dipco.py</code></td>
+                <td>ns / bf</td>
+                <td>16 kHz，7 麦 / 台，取环上 6 麦</td>
+                <td>close_talk、transcript</td>
+                <td>commercial_ok</td>
+                <td><span class="tag t-lo">已下载</span></td>
+                <td>无对齐波形真值，只做端点评测</td>
+            </tr>
+            <tr>
+                <td>AMI ES2008a</td>
+                <td><code>ami.py</code></td>
+                <td>ns / bf</td>
+                <td>16 kHz，8 麦圆阵 + 耳麦</td>
+                <td>close_talk、transcript</td>
+                <td>commercial_ok</td>
+                <td><span class="tag t-lo">已下载·子集</span></td>
+                <td>小样本；4 / 8 麦子阵</td>
+            </tr>
+            <tr>
+                <td>LOCATA dev / eval</td>
+                <td><code>locata.py</code></td>
+                <td>doa / bf</td>
+                <td>48 kHz，12 / 15 / 32 通道</td>
+                <td>doa_truth（声源与阵列位姿）、activity</td>
+                <td>commercial_ok</td>
+                <td><span class="tag t-lo">已下载</span></td>
+                <td>各阵列任务分别建 manifest；按真值时间戳对齐</td>
+            </tr>
+            <tr>
+                <td>STARSS23 v1.2.0</td>
+                <td><code>starss23.py</code></td>
+                <td>doa</td>
+                <td>24 kHz，4 通道 MIC</td>
+                <td>doa_truth、activity</td>
+                <td>commercial_ok</td>
+                <td><span class="tag t-lo">已下载·子集</span></td>
+                <td>24 kHz 单独成榜，不重采样混入 48 kHz 榜</td>
+            </tr>
+            <tr>
+                <td>AEC Challenge test / blind-test</td>
+                <td><code>aec_challenge.py</code></td>
+                <td>aec（M=1）</td>
+                <td>16 / 48 kHz，单麦 + loopback</td>
+                <td>render_ref；近端与回声分量以官方提供为准</td>
+                <td><b>unknown</b></td>
+                <td><span class="tag t-lo">已下载·子集</span></td>
+                <td>音频权利逐上游确认，当前按混合许可处理</td>
+            </tr>
+            <tr>
+                <td>SMARD</td>
+                <td><code>smard.py</code></td>
+                <td>aec（多麦）/ doa 辅</td>
+                <td>48 kHz，6 麦 UCA 等 + loopback</td>
+                <td>render_ref、estimated IR；无近端真值</td>
+                <td><b>unknown</b></td>
+                <td><span class="tag t-lo">已下载·子集</span></td>
+                <td>官网未声明许可；估计 IR 单独 zip</td>
+            </tr>
+            <tr>
+                <td>DNS dev-test</td>
+                <td><code>dns.py</code></td>
+                <td>ns（单通道）</td>
+                <td>以文件头为准</td>
+                <td>部分子集有 clean</td>
+                <td><b>unknown</b></td>
+                <td><span class="tag t-lo">已下载·子集</span></td>
+                <td>组件许可来自多个上游</td>
+            </tr>
+            <tr>
+                <td>EasyCom / EARS / TAU-NIGENS</td>
+                <td><code>easycom.py 等</code></td>
+                <td>ns / bf / doa（研究对照）</td>
+                <td>48 kHz 6 通道 / 48 kHz 单通道 / 24 kHz 4 通道</td>
+                <td>各自官方标注</td>
+                <td><b>non_commercial</b></td>
+                <td><span class="tag t-lo">已下载·子集</span></td>
+                <td>全部走 RESEARCH-NC 榜，结果标注“不可商用”</td>
+            </tr>
+            <tr>
+                <td>SYN 轨素材（LibriSpeech、VCTK、MUSAN、CHiME-3 噪声、DEMAND、dEchorate、ACE、…）</td>
+                <td><code>synth.py + syn_track.py</code></td>
+                <td>全部功能</td>
+                <td>16 / 48 kHz，M 与几何由配置决定</td>
+                <td>全部分量真值（near / echo / noise / clean_target / render_ref / doa / activity）</td>
+                <td>取最严格者</td>
+                <td><span class="tag t-lo">已下载</span></td>
+                <td>素材许可决定 <code>license_class</code>；VCTK、DEMAND 许可冲突时整体按 unknown</td>
+            </tr>
+            <tr>
+                <td>CHiME-3/4、CHiME-6、REVERB、LibriCSS、MIRD</td>
+                <td>—</td>
+                <td>—</td>
+                <td>—</td>
+                <td>—</td>
+                <td><b>unknown</b></td>
+                <td><span class="tag t-hi">未下载</span></td>
+                <td>未获得（需 LDC / 官方协议，或 TLS 受阻）；获得后按同一 adapter 形态补充，不改核心代码</td>
+            </tr>
+        </table>
+        <h3>2.1 接入规则</h3>
+        <ul>
+            <li><b>先核验再入 manifest：</b>下载校验通过的归档，解包后核验文件头采样率、通道数与顺序、几何文件，再生成 manifest；<code>.partial</code> 与隔离残片不可读取。
+            </li>
+            <li><b>license_class 必填：</b><code>commercial_ok | non_commercial | unknown</code>，默认
+                <code>unknown</code>；evaluator 对非 <code>commercial_ok</code> 的结果自动写入 <code>summary.json</code>
+                并在目录输出行标注“不可商用 / 许可未确认”。
+            </li>
+            <li><b>衍生数据继承最严格许可：</b>SYN 轨由多种素材合成，<code>license_class</code> 取素材中最严格者；冒烟集 <code>syn_smoke_*</code> 与评测集
+                <code>syn_bench_*</code> 分开命名。
+            </li>
+            <li><b>采样率与子阵：</b>48→16 kHz 由 adapter 离线重采样（soxr VHQ）并写入 <code>resampler</code>；16→48 kHz
+                只用于功能与性能测试（<code>upsampled</code>）。子阵列选择（通道 ID、坐标、孔径）写在配置中，禁止复制通道。</li>
+            <li><b>榜单隔离：</b>真实、官方仿真、合成（SYN）、非商用对照（RESEARCH-NC）分榜，不合并排名。</li>
+        </ul>
+
+        <!-- ===================== 3 ===================== -->
+        <h2 id="arch">3. 精简架构总览</h2>
+        <div class="diagram">
+            <svg viewBox="0 0 1000 300" role="img" aria-label="精简架构">
+                <defs>
+                    <marker id="ar" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto">
+                        <path d="M0,0 L6,3 L0,6" fill="#52657e" />
+                    </marker>
+                </defs>
+                <rect x="10" y="10" width="980" height="62" rx="10" fill="#fff7e7" stroke="#c58a22" />
+                <text x="500" y="36" text-anchor="middle" font-size="15" font-weight="600">Python（mapoc）</text>
+                <text x="500" y="58" text-anchor="middle" font-size="13" fill="#596579">数据集 adapter / manifest · SYN 轨生成
+                    ·
+                    生成任务列表 → 调用 C++ · 读取输出计算指标 · 汇总报告</text>
+                <path d="M500 72 L500 100" stroke="#52657e" stroke-width="2" marker-end="url(#ar)" />
+                <text x="560" y="92" font-size="12" fill="#596579">config.yaml + filelist.jsonl</text>
+                <rect x="10" y="100" width="980" height="150" rx="10" fill="#f7f9fb" stroke="#8997a8" />
+                <text x="30" y="122" font-size="14" font-weight="600">C++ mapoc_run</text>
+                <rect x="30" y="140" width="120" height="50" rx="8" fill="#eaf1fc" stroke="#2457a7" /><text x="90"
+                    y="170" text-anchor="middle" font-size="13">CaptureSource</text>
+                <rect x="30" y="195" width="120" height="45" rx="8" fill="#eaf1fc" stroke="#2457a7" /><text x="90"
+                    y="222" text-anchor="middle" font-size="13">RefSource</text>
+                <rect x="190" y="150" width="610" height="80" rx="8" fill="#edf7f1" stroke="#39815b" />
+                <text x="495" y="170" text-anchor="middle" font-size="13" font-weight="600">当前：--task ns | doa | bf |
+                    aec（单独运行一个算法）</text>
+                <text x="495" y="195" text-anchor="middle" font-size="13">后期：Pipeline 组装 Front-end → AEC → DoA → BF →
+                    NS（同一批模块）</text>
+                <text x="495" y="217" text-anchor="middle" font-size="12" fill="#596579">FrameCtx：oracle 真值注入 / doa /
+                    vad / double_talk · 计时</text>
+                <rect x="840" y="140" width="130" height="50" rx="8" fill="#fff7e7" stroke="#c58a22" /><text x="905"
+                    y="170" text-anchor="middle" font-size="13">out.wav / taps</text>
+                <rect x="840" y="195" width="130" height="45" rx="8" fill="#fff7e7" stroke="#c58a22" /><text x="905"
+                    y="222" text-anchor="middle" font-size="13">doa.jsonl / perf</text>
+                <path d="M150 165 L190 180 M150 217 L190 205 M800 180 L840 165 M800 205 L840 217" stroke="#52657e"
+                    stroke-width="2" marker-end="url(#ar)" />
+                <text x="500" y="282" text-anchor="middle" font-size="12" fill="#596579">AI 模块内部调用 OvModel（OpenVINO
+                    CPU/NPU）；Phase 2 只新增 AlsaSource / LoopbackRefSource</text>
+            </svg>
+        </div>
+
+        <!-- ===================== 4 ===================== -->
+        <h2 id="tree">4. 目录结构</h2>
+        <pre>micarray-poc/
+├─ CMakeLists.txt   pyproject.toml   README.md
+├─ cpp/
+│  ├─ core/        audio.h (AudioView, StreamInfo, FrameCtx), geometry.h, wav_io.*, stft.*
+│  ├─ io/          sources.h (CaptureSource, RefSource), file_source.*, (alsa_source.* — Phase 2)
+│  ├─ kernels/     自研传统算法的可移植核心（C 头文件、调用方提供内存、无 STL/第三方依赖），见 §13
+│  ├─ frontend/    frontend.*          # 通道选择、增益/延迟校准、重采样（离线可在 Python 预先完成）
+│  ├─ aec/         aec.h, nlms.*, mdf.*, fdkf.*, webrtc_aec3.*, ms_aec_onnx.*, dtln_aec.*
+│  ├─ doa/         doa.h, gcc_phat.*, srp_phat.*, music.*
+│  ├─ bf/          bf.h, das.*, mvdr.*, gsc.*, mask_mvdr.*
+│  ├─ ns/          ns.h, mmse_lsa.*, webrtc_ns.*, rnnoise.*, deepfilternet.*, omz_ns.*
+│  ├─ infer/       ov_model.*          # OpenVINO 薄封装
+│  ├─ tasks/       run_ns.cpp, run_doa.cpp, run_bf.cpp, run_aec.cpp   # 单独评测的循环（主线）
+│  ├─ pipeline/    factory.*, config.*, pipeline.*                   # pipeline.* 后期组装时再写
+│  └─ app/         mapoc_run.cpp       # 唯一可执行入口：--task ns|doa|bf|aec|pipeline
+├─ python/mapoc/
+│  ├─ manifest.py  统一 manifest（含 license_class、ambiguity、Phase 2 预留字段）
+│  ├─ geometry.py  阵列几何、坐标系、steering、ambiguity
+│  ├─ datasets/    synth.py + syn_track.py（SYN 轨）、librispeech.py, realman.py, dipco.py, ami.py,
+│  │               dns.py, locata.py, starss23.py, aec_challenge.py, smard.py, easycom.py（真实数据 adapter 待实现，见 §2）
+│  ├─ eval/        metrics.py (si_sdr, stoi, lsd, erle, conv_time, doa, wng/di ...), registry.py（指标声明所需真值）,
+│  │               external.py (dnsmos, aecmos, wer), stats.py（分组 bootstrap）
+│  ├─ proto/       Python 原型算法（输出与 C++ 相同格式）；当前为冒烟占位，选型后替换
+│  ├─ run.py       manifest → filelist → 调用 mapoc_run → 收集输出
+│  ├─ report.py
+│  └─ cli.py       mapoc prepare | derive | run | eval | report
+├─ configs/        arrays/*.yaml（含 ambiguity；ptl358h_* 待实物几何）, synth/*.yaml（SYN 轨规格）, experiments/*.yaml
+├─ models/         models.yaml（来源、hash、许可、转换命令）
+├─ tests/          cpp/ (gtest), python/ (pytest), data/ (小样本)
+└─ data/  results/  （gitignore）</pre>
+        <p class="small">约 10 个 C++ 目录、6 个 Python 模块。每个算法一个 <code>.h/.cpp</code>，新增算法 = 新文件 + 工厂里加一行。</p>
+
+        <!-- ===================== 5 ===================== -->
+        <h2 id="api">5. 核心接口（C++）</h2>
+        <pre>// core/audio.h
+struct AudioView {                    // 非拥有、平面 float32: [channels][frames]
+  float* data; int channels; int frames;
+  float* ch(int c) const { return data + c * frames; }
+};
+
+struct ArrayGeometry { std::vector&lt;std::array&lt;float,3&gt;&gt; mic_xyz_m; };
+
+struct StreamInfo {
+  int fs;                             // 16000 | 48000
+  int hop;                            // fs * hop_ms / 1000
+  int num_mics;                       // M
+  int num_refs;                       // R（0 = 无参考）
+  const ArrayGeometry* geometry;      // 可为空（无几何的数据集）
+};
+
+struct Doa { float az_deg, el_deg, conf; };
+
+struct FrameCtx {
+  int64_t index = 0, timestamp_ns = 0;
+  std::optional&lt;Doa&gt; oracle_doa;      // 离线评测时由真值填入
+  std::vector&lt;Doa&gt;   doa;             // DoA 模块输出（预留容量，不在 process 中扩容）
+  float vad = -1.f;                   // -1 = 未知
+  int   double_talk = -1;             // -1 未知 / 0 / 1
+  bool  ref_valid = true;             // 参考断流时 runner 置 false（补零但不等同真实静音）
+};</pre>
+        <pre>// 每个功能一个接口，共享同一生命周期
+struct Params { std::map&lt;std::string, std::string&gt; kv; double num(const char*) const; /* ... */ };  // 由配置层从 YAML 解析，模块不依赖 YAML
+
+struct Module {
+  virtual ~Module() = default;
+  virtual void prepare(const StreamInfo&amp; s, const Params&amp; p) = 0;   // 分配全部缓冲
+    virtual void reset() = 0;                                         // 清状态；需重建的库在非实时路径调用
+    virtual int  block_samples() const = 0;                           // 每次调用消耗的新输入样点；0 = 接受任意 hop
+    virtual int  latency_samples() const = 0;                         // 模块输出对齐偏移，单位为接口采样点
+};
+
+struct Aec : Module {        // 原地处理 C 路（单独评测时 C=M；组装成 BF→AEC 时 C=1）
+  // 参考与采集分开喂入（同 WebRTC APM）：E2E 中两者来自不同流，节奏不同步
+  virtual void push_render(const AudioView&amp; ref) = 0;
+  virtual void process_capture(AudioView mic, FrameCtx&amp; ctx) = 0;
+    // 仅 echo-aware RES 使用可用的回声估计；BF 后使用时共享同一组 BF 权重
+    virtual const AudioView* echo_estimate() const { return nullptr; }   // 与输出对齐的 C 路全带回声估计；可不支持
+    virtual bool linear_subtractive() const { return false; }           // 输出严格等于对齐的 mic 减回声估计
+};
+struct DoaEstimator : Module {
+  virtual void process(const AudioView&amp; mic, FrameCtx&amp; ctx) = 0;          // 写 ctx.doa
+};
+struct Beamformer : Module { // M 路 → 1 路；steering 取 ctx.oracle_doa 或 ctx.doa
+  virtual void process(const AudioView&amp; mic, AudioView out, FrameCtx&amp; ctx) = 0;
+};
+struct NoiseSuppressor : Module {
+  virtual void process(AudioView io, FrameCtx&amp; ctx) = 0;                  // 原地，1 路或多路
+};
+
+// pipeline/factory.h
+std::unique_ptr&lt;Aec&gt;             make_aec(const std::string&amp; type);   // "nlms" | "mdf" | "fdkf" | "webrtc_aec3" | "ms_aec_onnx" | "dtln_aec"
+std::unique_ptr&lt;DoaEstimator&gt;    make_doa(const std::string&amp; type);
+std::unique_ptr&lt;Beamformer&gt;      make_bf (const std::string&amp; type);
+std::unique_ptr&lt;NoiseSuppressor&gt; make_ns (const std::string&amp; type);</pre>
+        <div class="callout">为什么用“按功能的小接口”而不是通用 Node：签名本身就表达了数据流（AEC 必须有 ref、BF 输出单路），编译期即可发现错误，不需要端口与 spec
+            推导机制；新增算法只需实现一个接口。</div>
+
+        <pre>// io/sources.h —— E2E 的关键接缝；capture 与 render 使用同一块契约
+enum class BlockStatus { Ok, Eof, Underrun, Discontinuity };
+
+struct BlockInfo {
+  int64_t     first_sample;     // 本块首样点在本流中的位置
+  int64_t     timestamp_ns;     // 本流时钟域下的时间戳
+  int         clock_domain;     // 文件输入均为 0；ALSA capture / loopback 可能不同
+  int         valid_frames;     // 文件尾/欠载时小于块长
+  BlockStatus status;
+};
+
+struct CaptureSource {
+  virtual ~CaptureSource() = default;
+  virtual StreamInfo info() const = 0;
+  virtual BlockInfo  read(AudioView out) = 0;
+};
+struct RefSource {
+  virtual ~RefSource() = default;
+  virtual int       channels() const = 0;                         // R
+  virtual BlockInfo read(AudioView out) = 0;
+};
+// 当前：WavCaptureSource, WavRefSource
+// Phase 2：AlsaCaptureSource, AlsaLoopbackRefSource</pre>
+        <table>
+            <tr>
+                <th>契约</th>
+                <th>当前实现位置</th>
+            </tr>
+            <tr>
+                <td><b>块长适配</b>：runner 按外部 hop 读取，按模块 <code>block_samples()</code> 取新样点；分析窗的重叠历史归 adapter 管理。覆盖 8/10
+                    ms、16/10 ms 等非整除组合和文件尾（补零并记录有效帧数）。分开记录对齐偏移与首个有效输出、FIFO/SRC 的可用延迟，不重复累计</td>
+                <td>共用 runner（单独评测与 Pipeline 同一份）</td>
+            </tr>
+            <tr>
+                <td><b>参考缺失 / 断流</b>：ref 为 Underrun
+                    时可补零以维持节拍，但帧状态标为<b>参考未知</b>（不等同真实静音）；模块能控制时暂停自适应，不能控制时记录该实现的行为；受影响区间从正常精度统计中隔离。Discontinuity 时调用 AEC
+                    <code>reset()</code>；若重置需分配，在非实时控制路径重建后再恢复，不让旧状态跨断点使用。<b>离线文件意外缺参考 → 样本判无效</b>，不补零出分。计数与区间写入结果
+                </td>
+                <td>runner</td>
+            </tr>
+            <tr>
+                <td><b>prepare 校验</b>：按级传入实际 C、R、fs；AEC-first 的 C=M，BF-first 的 C=1，显式下混后
+                    R=1。校验输入/输出形状和就地处理；只能内降为单路的后端不得以 M 路通过验收</td>
+                <td>各模块 <code>prepare()</code></td>
+            </tr>
+            <tr>
+                <td><b>对齐策略</b>（固定偏移 / 估计偏移）与输出 tap 写入 <code>run.json</code></td>
+                <td>runner</td>
+            </tr>
+        </table>
+        <p class="small">runner 的必备单元测试（W2）：① 非整除块长；② 文件尾；③ 参考中断。每个用例校验输出时间轴（扣除 <code>latency_samples</code>
+            后与输入对齐）和输出总长度。</p>
+        <h3>5.1 AEC adapter 与多通道验收</h3>
+        <table>
+            <tr>
+                <th>后端</th>
+                <th>接入与验收约束</th>
+            </tr>
+            <tr>
+                <td>SpeexDSP MC-MDF</td>
+                <td>runner 对齐采集与参考，adapter 将平面 float32 转交织 PCM16，再用同步 <code>speex_echo_cancellation()</code>，不用带隐含两帧延迟的
+                    playback/capture API。1.2.1 的 <code>speex_echo_state_reset()</code>
+                    没清全多通道状态；须验证与新建实例一致（包括库内部异常复位），或在非实时路径重建并对未修复的内部复位路径保留阻断。自适应控制统计跨麦共享，内部异常复位与 sanity 失败处理作用于整个实例（可能全部
+                    C
+                    路输出置零），adapter 需计数并写入 <code>run.json</code>；测试含逐麦故障注入，验证实际触发条件及对其他麦的副作用，不预设单麦异常必然触发。共享参考与控制不算空间联合。
+                </td>
+            </tr>
+            <tr>
+                <td>WebRTC AEC3</td>
+                <td>开启 <code>pipeline.multi_channel_capture</code>，float <code>StreamConfig</code> 采集进出均 C 路，核对构建开关及内部有效
+                    C。render 即使配置多路，也可能由 APM 或 AEC3 内容检测降路；记录有效 R 及状态切换，不能从 buffer 形状推定。</td>
+            </tr>
+            <tr>
+                <td>逐麦与复位测试</td>
+                <td>SYN 先跑 M=6、R=1、M→M，逐路注入回声验证抵消和串扰；断流/换文件输出与 fresh state 对齐。R=2 仅在参考语义明确后验收，分别测试独立、相关和相同参考，记录有效 R
+                    及内容变化时的重建。去相关若启用，处理后同一份 PCM 同时送播放和 AEC。</td>
+            </tr>
+        </table>
+        <p class="small">SpeexDSP 的残差信息不是逐麦全带回声估计；AEC3 的 <code>GetLinearAecOutput()</code> 是 16 kHz 线性抵消后的残差。两种 adapter
+            默认 <code>echo_estimate() == nullptr</code>、<code>linear_subtractive() == false</code>。只有存在严格对齐的线性 tap
+            及真值分量时才报精确双讲残留；不使用 mic 减带后抑制的输出冒充回声估计。</p>
+
+        <!-- ===================== 6 ===================== -->
+        <h2 id="pipeline">6. 单独评测（主线）与后期组装</h2>
+        <div class="good">每个算法单独评测：输入只给该算法需要的信号，其他环节用真值（oracle）代替，误差只来自被测算法本身。这是当前阶段的主线和验收依据。</div>
+
+        <h3>6.1 四个任务的输入 / 输出 / 指标</h3>
+        <table>
+            <tr>
+                <th>任务</th>
+                <th>输入</th>
+                <th>用真值代替的部分</th>
+                <th>输出</th>
+                <th>指标</th>
+                <th>数据集</th>
+            </tr>
+            <tr>
+                <td><b>NS</b></td>
+                <td>1 路含噪语音（多通道 NS 则为 M 路）</td>
+                <td>—</td>
+                <td><code>out.wav</code></td>
+                <td>SI-SDR(i)、STOI、DNSMOS P.835、WER</td>
+                <td>DNS、DiPCo、AMI、RealMAN、SYN（CHiME-3/4 获得授权后加入）</td>
+            </tr>
+            <tr>
+                <td><b>DoA</b></td>
+                <td>M 路 + 阵列几何</td>
+                <td>可选：真值语音活动（只评测有声帧）</td>
+                <td><code>doa.jsonl</code>（每帧方位/俯仰/置信度）</td>
+                <td>MAE/median/P90、ACC@10°/20°、Recall/Precision</td>
+                <td>LOCATA、STARSS23、SMARD</td>
+            </tr>
+            <tr>
+                <td><b>BF</b></td>
+                <td>M 路 + 阵列几何</td>
+                <td>目标方向用真值 DoA（仅限有已核实声源位置的数据）；其余数据用估计方向/RTF steering，单列为非 oracle</td>
+                <td><code>out.wav</code>（1 路）</td>
+                <td>SI-SDRi、SIR 增益、STOI、WER、WNG/DI</td>
+                <td>Oracle：LOCATA、RealMAN、SMARD、SYN；非 oracle：DiPCo、AMI</td>
+            </tr>
+            <tr>
+                <td><b>AEC</b></td>
+                <td>M 路 mic + R 路参考</td>
+                <td>可选：真值双讲标记（隔离双讲检测器的影响）</td>
+                <td><code>out.wav</code>（M 路）</td>
+                <td>ERLE（逐通道及平均）、近端 SI-SDR/STOI、AECMOS、收敛/重收敛时间</td>
+                <td>AEC Challenge（M=1 双讲）、SMARD（轨 B，多麦仅远端）、SYN（多麦双讲）；本期必须跑通 M=6, R=1, M→M</td>
+            </tr>
+        </table>
+        <p class="small">mask-MVDR 等具有单一任务 I/O 的组合可作为一个模块评测。跨接口的 MC-AEC → BF → DF3 放在组装对照；单麦 AEC 模型和最终单路输出均不替代逐麦验收。</p>
+
+        <h3>6.2 单独评测的运行方式</h3>
+        <pre>// tasks/run_bf.cpp（四个文件结构相同：只定义“每块做什么”，读取/块长适配/对齐/写出交给共用 runner）
+void run_bf(const TaskConfig&amp; cfg, const Item&amp; item, Output&amp; out) {
+  auto bf = make_bf(cfg.bf.type);
+  OracleTrack oracle(item.doa_truth);                       // 仅有位置真值的数据
+  Runner runner(open_capture(item), /*ref=*/nullptr, cfg.runtime);
+  runner.prepare(*bf, cfg.bf.params);                       // 校验 M/fs，按 block_samples() 配缓冲
+  runner.run([&amp;](AudioView mic, AudioView mono, FrameCtx&amp; ctx) {
+    ctx.oracle_doa = oracle.at(ctx.first_sample);
+    bf-&gt;process(mic, mono, ctx);
+  }, out);                                                  // 输出长度与延迟补偿由 runner 处理
+}</pre>
+        <pre># configs/experiments/bf_locata_6ch_48k.yaml        —— oracle steering，有声源位置真值
+task: bf
+data:    {manifest: locata_dev, array: arrays/locata_dicit_sub6.yaml}
+fs:      {runner: 48000}                       # 数据发布 48k；算法内部采样率由模块报告
+bf:      {type: mvdr, steer: oracle}
+runtime: {hop_ms: 10, mode: offline}
+eval:    {required: [wng]}                     # 有位置真值 ≠ 有已验证的对齐目标波形；波形指标待参考验证后再启用
+
+# configs/experiments/bf_chime4_6ch_16k.yaml        —— 无位置真值，非 oracle，单列
+task: bf
+data:    {manifest: chime4_simu, split: et05, array: arrays/chime3_6ch.yaml}
+fs:      {runner: 16000}
+bf:      {type: mask_mvdr, steer: estimated}
+eval:    {required: [si_sdr_i, stoi], optional: [wer]}
+
+# configs/experiments/aec_smard_6ch_48k.yaml        —— 轨 B：M=6, R=1, M→M，仅远端
+task: aec
+data:    {manifest: smard, array: arrays/smard_uca_sub6.yaml}
+fs:      {runner: 48000}
+aec:     {type: mdf, filter_ms: 200}
+runtime: {hop_ms: 10, mode: offline}
+eval:    {required: [erle_per_mic, convergence_time], stratify: [num_mics]}</pre>
+        <p class="small"><code>required</code> 中的指标缺真值、配置所需采样率或拓扑不受支持时，<code>mapoc run</code> 在运行前报错；只有
+            <code>optional</code> 允许记为 N/A。模型与 runner 采样率不一致时必须显式配置 SRC；其对齐偏移和可用延迟都计入整条路径，不把重采样结果标为原生采样率。
+        </p>
+        <p>性能测试同样按任务单独跑（<code>--mode stream</code>），得到每个算法在 358H CPU/NPU 上各自的耗时；组装后的总耗时在 §6.3 中另测。</p>
+
+        <h3>6.3 后期组装（E2E pipeline）</h3>
+        <p>单独评测完成后，按产品需求把选定的模块组装起来。组装只是新增一个 <code>pipeline.cpp</code> 调用同一批模块，算法代码不变。MC-AEC 的结构 A/B/C（AEC 与 BF
+            的先后）属于组装阶段的对比实验。</p>
+        <pre>// pipeline/pipeline.cpp（后期编写，约百行量级）
+void Pipeline::process(AudioView mic, const AudioView&amp; ref, AudioView out, FrameCtx&amp; ctx) {
+    frontend_.process(mic);                                   // 通道选择 / 校准增益与延迟
+    const AudioView aec_ref = frontend_.process_render(ref);   // 直通或写入预分配的下混缓冲
+  if (cfg_.order == Order::AecFirst) {                      // 结构 A
+        time(aec_, [&amp;]{ aec_-&gt;push_render(aec_ref); aec_-&gt;process_capture(mic, ctx); });
+    time(doa_, [&amp;]{ doa_-&gt;process(mic, ctx); });
+    time(bf_,  [&amp;]{ bf_-&gt;process(mic, mono_, ctx); });
+  } else {                                                  // 结构 B；C = B + 固定 BF(das)
+    time(doa_, [&amp;]{ doa_-&gt;process(mic, ctx); });
+    time(bf_,  [&amp;]{ bf_-&gt;process(mic, mono_, ctx); });
+    time(aec_, [&amp;]{ aec_-&gt;push_render(aec_ref); aec_-&gt;process_capture(mono_, ctx); });
+  }
+  time(ns_, [&amp;]{ ns_-&gt;process(mono_, ctx); });
+  copy(mono_, out);
+  taps_.capture(mic, mono_);                                // 可选：保存中间信号
+}
+// 任一级为 none 时跳过</pre>
+        <table>
+            <tr>
+                <th>组装阶段的实验</th>
+                <th>配置</th>
+            </tr>
+            <tr>
+                <td>MC-AEC 结构 A / B / C</td>
+                <td><code>order: aec_first</code> / <code>bf_first + mvdr</code> / <code>bf_first + das</code></td>
+            </tr>
+            <tr>
+                <td>DoA → BF（用估计方向代替真值）</td>
+                <td><code>steer: doa</code></td>
+            </tr>
+            <tr>
+                <td>AEC → BF → NS 全链路</td>
+                <td>四级都配置；48 kHz 用 DF3 开/关作 Hybrid 对照。DF3 不用参考或回声估计；测总延迟、双讲保真和最终单路输出，单列 <code>after_aec</code> 逐麦结果</td>
+            </tr>
+        </table>
+        <pre># configs/experiments/pipeline_a_6ch_48k.yaml（组装阶段）
+    task: pipeline
+    data:     {manifest: smard, array: arrays/smard_uca_sub6.yaml}   # 轨 B，仅远端
+    pipeline:
+      order: aec_first                   # aec_first | bf_first
+      frontend: {channels: [0,1,2,3,4,5], ref_mode: passthrough, calib: identity}
+      aec: {type: mdf, filter_ms: 200}
+      doa: {type: srp_phat, grid_deg: 5}
+      bf:  {type: mvdr, steer: oracle}   # oracle | doa
+      ns:  {type: mmse_lsa}
+      taps: [after_aec]
+    runtime:  {hop_ms: 10, mode: offline}  # offline | stream
+    eval:     {required: [erle_per_mic_after_aec, erle_aec_at_out, echo_atten_chain], optional: [convergence_time]}
+    # erle_aec_at_out：固定 BF 权重、关闭 NS 的 AEC 开/关对比；echo_atten_chain：相对明确基线；定义见研究报告 §6.1
+    # 双讲对照：另建 pipeline_a_syn_dt.yaml，data 换为 syn_bench 双讲集，加入近端指标</pre>
+
+        <!-- ===================== 7 ===================== -->
+        <h2 id="ai">7. AI 推理封装</h2>
+        <pre>// infer/ov_model.h —— 一个类，不做多框架抽象
+class OvModel {
+ public:
+  void load(const std::string&amp; path, const std::string&amp; device,   // "CPU" | "NPU" | "GPU"
+            const std::string&amp; precision, bool allow_fallback=false);
+  float* input(int i);  const float* output(int i);                 // 预分配张量
+  void infer();                                                     // 同步
+  std::string executed_device() const;                              // 写入 run.json
+  double compile_ms() const;
+};
+// AI 模块示例：DeepFilterNetNs : NoiseSuppressor { OvModel model_; 状态张量; STFT/ERB 在 CPU }</pre>
+        <ul>
+            <li>模型隐藏状态由模块持有，按上游定义初始化并复位。首测 DenseUNet LL（16 kHz、8 ms patch、39 对状态）；固定 batch=1，先对齐 CPU 状态与输出，再测
+                NPU。PoCoNet-like 仅作独立长块对照，不走 ≤40 ms 路径。Open Model Zoo 已为 maintenance mode：IR 与 checksum 入内部
+                <code>models/</code> 存档，不在构建时在线下载。
+            </li>
+            <li>DF3 论文配置总延迟 40 ms（20 ms 窗、10 ms hop、2 帧 look-ahead），模块 <code>latency_samples()</code> 须含
+                look-ahead；runner 档位按实际额外等待实测。显式指定并记录 DF3 权重（固定版 README/help 文字写 DF2，而 <code>df/enhance.py</code> 的
+                <code>DEFAULT_MODEL</code> 为 DeepFilterNet3，不依赖默认值）。</li>
+            <li>计时分三项：前后处理（CPU）、拷贝、<code>infer()</code>；写入 perf 输出。</li>
+            <li>默认禁止隐式 fallback，避免把 CPU 结果误记为 NPU。</li>
+        </ul>
+
+        <!-- ===================== 8 ===================== -->
+        <h2 id="python">8. Python 侧：数据、评测、编排</h2>
+        <ul>
+            <li><b>数据集 adapter：</b>每个数据集一个函数集：<code>list_items(split)</code>、<code>paths(item)</code>（mic / ref /
+                真值文件）、<code>geometry()</code>。产出统一 manifest（JSONL，字段同报告 §4.7）。重采样与通道子集可在这一步离线生成，C++ 端只读已对齐的 WAV。</li>
+
+            <li><b>运行：</b><code>run.py</code> 根据实验配置生成 <code>filelist.jsonl</code>，调用 <code>mapoc_run</code>；文件级并行用
+                <code>multiprocessing</code> 启多个进程即可。
+            </li>
+            <li><b>评测：</b><code>metrics.py</code> 中每个指标是一个普通函数，声明所需真值；实验配置中 <code>required</code>
+                指标缺真值时在运行前报错，<code>optional</code> 指标缺真值记为 N/A 并写明原因。统计用 <code>stats.py</code>（分层 + bootstrap
+                CI）。</li>
+            <li><b>Python 原型算法：</b>放在 <code>proto/</code>，读同一 filelist、写同一输出格式，因此可直接进精度榜；进入性能榜必须有 C++ 实现。</li>
+            <li><b>SYN 轨：</b><code>datasets/synth.py</code> 生成场景并分开保存
+                near/echo/noise/clean_target/render_ref/doa/activity；<code>syn_track.py</code> 按
+                <code>configs/synth/*.yaml</code> 批量生成，固定种子、记录 sha256。冒烟集 <code>syn_smoke_*</code> 与评测集
+                <code>syn_bench_*</code> 分开。
+            </li>
+            <li><b>许可分级：</b>manifest 带 <code>license_class</code>（commercial_ok / non_commercial / unknown）；evaluator 在
+                <code>summary.json</code> 与报表中对非 commercial_ok 数据的结果自动标注“不可商用 / 许可未确认”。
+            </li>
+            <li><b>Shadow 输出：</b>有可重放权重且可严格线性分解的 BF/AEC 可输出
+                <code>shadow_&lt;component&gt;.wav</code>（冻结同一组权重作用于对齐的真值分量）；无法导出时，相应精确指标不能出分。
+            </li>
+        </ul>
+        <pre>mapoc prepare --dataset smard
+mapoc run     configs/experiments/bf_locata_6ch_48k.yaml       # 单独评测 BF（oracle steering，WNG）
+mapoc run     configs/experiments/aec_smard_6ch_48k.yaml       # 单独评测 AEC（轨 B，M=6, R=1, M→M）
+mapoc run     configs/experiments/perf_ns_npu.yaml --mode stream   # 单独测 NS 性能
+mapoc run     configs/experiments/pipeline_a_6ch_48k.yaml      # 后期：组装链路
+mapoc eval    results/&lt;run&gt;
+mapoc report  results/
+
+# SYN 轨（合成数据，单独分榜）
+mapoc derive  syn configs/synth/syn_bench_aec.yaml --fs 48000
+mapoc run     configs/experiments/aec_syn_6ch_48k.yaml</pre>
+
+        <!-- ===================== 9 ===================== -->
+        <h2 id="io">9. 输出格式与可追溯</h2>
+        <pre>results/&lt;date&gt;_&lt;experiment&gt;/
+├─ run.json            # 完整配置、git commit、依赖与 OpenVINO 版本、设备、executed_device、各级 latency_samples、
+│                      # 数据发布/runner/算法内部三个采样率、对齐策略、tap 能力、欠载/断流计数与区间
+│                      # 原生块长与分析窗、首个有效输出时间；AEC 配置和确认的有效 C/R、降路或重建事件
+├─ outputs/&lt;item&gt;/out.wav | doa.jsonl     # 按任务；组装阶段另有 after_aec.wav 等 tap
+├─ perf.csv            # 每帧耗时（单独评测为该算法；组装阶段为各级 + total）
+├─ metrics.csv         # 每样本指标 + 分层字段
+└─ summary.json        # 聚合 + CI</pre>
+        <p>这一格式是处理与评测之间唯一的契约。Phase 2 的 E2E 采集结果只要写成同样的 <code>outputs/</code> + manifest，就能直接用同一评测。</p>
+
+        <!-- ===================== 10 ===================== -->
+        <h2 id="e2e">10. E2E 兼容点</h2>
+        <table>
+            <tr>
+                <th>Phase 2 需求</th>
+                <th>当前已具备</th>
+                <th>届时新增</th>
+            </tr>
+            <tr>
+                <td>真实 ALSA 采集</td>
+                <td><code>CaptureSource</code> 接口；算法只依赖 <code>AudioView</code></td>
+                <td><code>AlsaCaptureSource</code> + 实时模式（单线程读-处理-写）</td>
+            </tr>
+            <tr>
+                <td>SOF loopback 参考</td>
+                <td><code>RefSource</code> 接口；R 由 <code>channels()</code> 决定</td>
+                <td><code>AlsaLoopbackRefSource</code></td>
+            </tr>
+            <tr>
+                <td>时钟/延迟对齐</td>
+                <td>front-end 固定延迟参数；帧时间戳</td>
+                <td>漂移估计与补偿（front-end 内）</td>
+            </tr>
+            <tr>
+                <td>实物几何与校准</td>
+                <td>几何、增益/延迟来自配置文件</td>
+                <td>实测参数文件</td>
+            </tr>
+            <tr>
+                <td>E2E 精度</td>
+                <td>处理与评测解耦；manifest 有 <code>capture_chain</code> 字段</td>
+                <td>回放重录脚本</td>
+            </tr>
+            <tr>
+                <td>实时性</td>
+                <td><code>process</code> 不分配；单处理线程；每级计时</td>
+                <td>实时调度优先级、xrun 统计</td>
+            </tr>
+            <tr>
+                <td>DSP firmware 评估</td>
+                <td>自研传统算法已是 kernel 层（C 头文件、调用方提供内存、报告内存需求）；host 与 SOF 共用同一 kernel</td>
+                <td>SOF module adapter（init/prepare/process/reset/free → kernel）；DSP 上实测 MCPS/内存</td>
+            </tr>
+            <tr>
+                <td>DSP 版本精度验证</td>
+                <td>输出格式与评测解耦</td>
+                <td>用 SOF testbench 在 host 上跑 DSP 版模块，读同一 filelist、写同一输出格式，直接对比 host 版精度</td>
+            </tr>
+        </table>
+
+        <!-- ===================== 11 ===================== -->
+        <h2 id="rules">11. 编码规则与“何时再加复杂度”</h2>
+        <h3>11.1 必须遵守的少量规则</h3>
+        <ol>
+            <li>参数一律用物理单位（ms、Hz、m），在 <code>prepare</code> 中换算；不写死 M、R、fs。</li>
+            <li><code>process()</code> 中不分配内存、不做文件 I/O、不打印日志。</li>
+            <li>内部统一平面 float32；能原地就原地。</li>
+            <li>几何、校准、模型路径都来自配置，不进代码常量。</li>
+            <li>第三方库只在对应模块文件中出现（如 WebRTC 只在 <code>webrtc_aec3.cpp</code>），便于替换和裁剪。</li>
+            <li>自研传统算法写成 <code>kernels/</code> 中的可移植核心，host 模块只做薄封装（§13.3）。</li>
+            <li>kernel 一律 float32，FFT 只通过 <code>kernels/kfft.h</code>（当前 KISS FFT，调用方提供内存，支持 320/960 点混合基），线性代数同理抽象。
+            </li>
+            <li>同一算法同时有 Python 原型与 C++ 实现时，必须有 parity 测试（同输入；稳态指标差 &lt; 1 dB；起始段波形误差 &lt; 1e-3）。</li>
+        </ol>
+        <h3>11.2 复杂度引入的触发条件</h3>
+        <table>
+            <tr>
+                <th>需要时才加</th>
+                <th>触发条件</th>
+            </tr>
+            <tr>
+                <td>共享 STFT</td>
+                <td>profiling 显示 FFT 占帧耗时 &gt; 10%</td>
+            </tr>
+            <tr>
+                <td>通用图/DAG</td>
+                <td>需要固定顺序无法表达的多分支、多输出拓扑</td>
+            </tr>
+            <tr>
+                <td>异步/流水线推理</td>
+                <td>NPU 平均吞吐够但单帧延迟超出 hop</td>
+            </tr>
+            <tr>
+                <td>Python 绑定</td>
+                <td>频繁需要在 Python 中逐帧调试 C++ 模块</td>
+            </tr>
+            <tr>
+                <td>C ABI / SOF 封装</td>
+                <td>Phase 2 DSP firmware 评估启动</td>
+            </tr>
+            <tr>
+                <td>结果缓存 / sweep 框架</td>
+                <td>单次全量评测达到小时级且需反复跑</td>
+            </tr>
+        </table>
+
+        <!-- ===================== 12 ===================== -->
+        <h2 id="order">12. 实施顺序（对应报告 W1–W8）</h2>
+        <table>
+            <tr>
+                <th>周</th>
+                <th>代码交付</th>
+            </tr>
+            <tr>
+                <td>W1</td>
+                <td>仓库骨架；manifest；SYN 轨生成器；数据下载与校验脚本（<code>scripts/</code>）；真实数据 adapter（RealMAN、LOCATA、AEC Challenge
+                    等）按 §2 逐个补齐</td>
+            </tr>
+            <tr>
+                <td>W2</td>
+                <td>core（AudioView、wav_io、stft）、sources、factory、四个 <code>run_*</code>
+                    任务循环（含块长适配与 Underrun/EOF 处理）、<code>mapoc_run</code>；metrics（required/optional 校验）；四项功能各一个小样本跑通；其余
+                    adapter</td>
+            </tr>
+            <tr>
+                <td>W3</td>
+                <td>传统模块：Wiener/OM-LSA、WebRTC NS、DAS/MVDR、GCC/SRP、逐麦 NLMS/PBFDAF、MC-MDF、AEC3（自研部分按 kernel + adapter
+                    编写）；SYN 验收 M=6、R=1、M→M 和复位；stream 计时</td>
+            </tr>
+            <tr>
+                <td>W4</td>
+                <td>OvModel；GTCRN、DenseUNet LL、DF3；mask-MVDR（NS/BF Hybrid P0，mask 模型与权重许可锁定后接入）；Microsoft ONNX（AEC AI P0
+                    单麦离线候选，资产许可确认后执行）/ DTLN-AEC 独立
+                    mono；<code>ref_mode</code>
+                    仅作明确的下混对照。MC-AEC → BF → DF3 放 W7 组装，FaSNet-TAC（P1）不在 W4 训练</td>
+            </tr>
+            <tr>
+                <td>W5–W6</td>
+                <td>四个算法单独的全量精度评测（独立精度冻结）与 358H CPU/NPU 性能测试；SYN 评测集生成</td>
+            </tr>
+            <tr>
+                <td>W7–W8</td>
+                <td>用同一批模块交付 <code>pipeline.cpp</code> 文件链路 demo（必交，含 MC-AEC → BF → DF3 组装对照）；A/B/C 顺序消融为有数据才做的补充；按
+                    §11.2 决定是否做共享 STFT
+                    等优化；复现文档；Phase 2
+                    接口桩（AlsaCaptureSource 空实现）</td>
+            </tr>
+        </table>
+
+        <!-- ===================== 13 ===================== -->
+        <h2 id="decision">13. 面向 Phase 2 的方案：固定流水线 + 可移植 kernel 层</h2>
+        <div class="good"><b>结论：</b>采用固定流水线 + 可移植 kernel 层，不引入通用 Graph/Node；为 Phase 2（E2E 集成 + DSP firmware
+            可行性）保证三处：<b>①
+                自研传统算法拆成可移植 kernel + host 薄封装；② 模块参数与 YAML 解耦；③ 模块声明原生块长并由外层缓冲。</b>这三处在 W3 写算法时顺带完成，成本很小。</div>
+
+        <h3>13.1 关键判断：Phase 2 中“图”由谁管理</h3>
+        <table>
+            <tr>
+                <th>运行位置</th>
+                <th>处理拓扑由谁定义</th>
+                <th>我们的代码中会被复用的部分</th>
+            </tr>
+            <tr>
+                <td>Audio DSP（SOF firmware）</td>
+                <td>SOF topology（组件 + pipeline 连接）</td>
+                <td>只有算法核心（模块的 process 逻辑），自建图框架无法放进 firmware</td>
+            </tr>
+            <tr>
+                <td>Host 产品集成（Linux）</td>
+                <td>宿主框架：PipeWire filter / ALSA plugin / 应用自身</td>
+                <td>算法模块 + 一条固定顺序的链路对象</td>
+            </tr>
+            <tr>
+                <td>Host 评测（PoC 与 Phase 2 E2E 验证）</td>
+                <td>我们自己</td>
+                <td>单独评测循环 + 固定链路 + Source/Ref 接口 + 评测</td>
+            </tr>
+        </table>
+        <p>因此，自建通用 Graph 的价值只存在于 host 评测环境，而产品链路是固定的（AEC → BF → NS，DoA 旁路），用一个固定顺序的 <code>Pipeline</code> 即可表达；DSP
+            侧的“图”由 SOF topology 提供。真正需要投资的是<b>模块本身的可移植性</b>，而不是图框架。</p>
+
+        <h3>13.2 方案对比</h3>
+        <table>
+            <tr>
+                <th>维度</th>
+                <th>通用 Graph/Node</th>
+                <th>固定流水线</th>
+                <th>固定流水线 + kernel 层（采用）</th>
+            </tr>
+            <tr>
+                <td>四个算法单独评测</td>
+                <td>可以，但要写图配置</td>
+                <td>直接（<code>--task</code>）</td>
+                <td>直接</td>
+            </tr>
+            <tr>
+                <td>E2E 组装与评测</td>
+                <td>任意拓扑</td>
+                <td>固定顺序，覆盖产品链路和结构 A/B/C</td>
+                <td>同固定流水线</td>
+            </tr>
+            <tr>
+                <td>Phase 2 ALSA 集成</td>
+                <td>换 Source</td>
+                <td>换 Source</td>
+                <td>换 Source</td>
+            </tr>
+            <tr>
+                <td>DSP firmware 迁移</td>
+                <td>图框架无法迁移；节点含 C++/STL 依赖</td>
+                <td>模块含 STL/虚函数/YAML 依赖，需改写</td>
+                <td><b>kernel 可直接被 SOF module adapter 调用</b></td>
+            </tr>
+            <tr>
+                <td>DSP 资源评估</td>
+                <td>需额外工作</td>
+                <td>需额外工作</td>
+                <td>kernel 报告内存需求；host 上即可测每帧运算量</td>
+            </tr>
+            <tr>
+                <td>开发速度（PoC）</td>
+                <td>慢：先建框架</td>
+                <td>快</td>
+                <td>快（只对自研传统算法多一层封装）</td>
+            </tr>
+            <tr>
+                <td>可维护性</td>
+                <td>框架代码多，调试间接</td>
+                <td>代码少，调用直接</td>
+                <td>同固定流水线；kernel 边界清晰，更易单测</td>
+            </tr>
+            <tr>
+                <td>扩展新拓扑</td>
+                <td>强</td>
+                <td>需改 Pipeline 代码（百行级）</td>
+                <td>同固定流水线</td>
+            </tr>
+            <tr>
+                <td>性能</td>
+                <td>差异可忽略</td>
+                <td>差异可忽略</td>
+                <td>差异可忽略</td>
+            </tr>
+        </table>
+        <p class="small">什么情况下才应选 Graph/Node：要做可复用的 host 音频框架产品、拓扑需在运行时频繁变化、或要支持大量产品变体。当前项目都不是。</p>
+
+        <h3>13.3 kernel + 薄封装</h3>
+        <p class="small">骨架中已按此形态实现 <code>kernels/aec_pbfdaf.{h,c}</code> + <code>aec/pbfdaf_aec.cpp</code>
+            作为示例（冒烟占位，无步长控制，不作基线，见研究报告 §5.4）；配置 POD 增加 <code>delta / avg_tau_ms</code> 等字段的方式同下。</p>
+        <pre>// kernels/aec_fdkf.h —— 可移植层：C 接口、调用方提供内存、process 无分配、无第三方依赖
+// cfg 为纯 POD，便于后续转换为 SOF 配置数据；不承诺与任何 SOF blob 格式直接兼容
+typedef struct { int fs, block, num_mics, num_refs; float filter_ms, step; } fdkf_cfg;
+size_t fdkf_mem_size(const fdkf_cfg* cfg);                          // DSP 资源评估直接用
+int    fdkf_init(void* mem, size_t size, const fdkf_cfg* cfg, struct fdkf** st);
+void   fdkf_reset(struct fdkf* st);
+void   fdkf_push_render(struct fdkf* st, const float* const* ref);   // R 路，写入内部参考缓冲
+void   fdkf_process_capture(struct fdkf* st, float* const* mic, int dt_hint /* -1 未知 */);
+
+// aec/fdkf.cpp —— host 薄封装：实现 Aec 接口，供单独评测与 Pipeline 使用
+class FdkfAec : public Aec {
+  std::vector&lt;std::byte&gt; mem_; fdkf* st_ = nullptr;
+  void prepare(const StreamInfo&amp; s, const Params&amp; p) override;   // 填 cfg → mem_size → init
+  void push_render(const AudioView&amp; ref) override;                    // → fdkf_push_render
+  void process_capture(AudioView mic, FrameCtx&amp; ctx) override;        // → fdkf_process_capture
+  ...
+};
+
+// Phase 2：sof/fdkf_module.c —— SOF module adapter 的 init/prepare/process/reset/free 调同一 kernel</pre>
+        <table>
+            <tr>
+                <th>模块类型</th>
+                <th>是否做 kernel</th>
+                <th>原因</th>
+            </tr>
+            <tr>
+                <td>自研传统算法：front-end、NLMS/MDF/FDKF、DAS/MVDR/GSC、MMSE-LSA/Wiener、GCC/SRP-PHAT</td>
+                <td>是</td>
+                <td>DSP 下沉的主要候选</td>
+            </tr>
+            <tr>
+                <td>第三方封装：WebRTC AEC3/NS、SpeexDSP、RNNoise</td>
+                <td>否，薄封装即可</td>
+                <td>DSP 上另行评估其原生移植性</td>
+            </tr>
+            <tr>
+                <td>AI 模块（OpenVINO）</td>
+                <td>否</td>
+                <td>运行在 CPU/NPU，不进 Audio DSP</td>
+            </tr>
+            <tr>
+                <td>Python 原型（如 MUSIC）</td>
+                <td>否</td>
+                <td>只用于精度对比</td>
+            </tr>
+        </table>
+
+        <h3>13.4 块长与跨模块信息</h3>
+        <ul>
+            <li>SOF 常以 1 ms 周期调度，而 AEC/NS 多以 10 ms 或 FFT 帧为单位。模块通过 <code>block_samples()</code> 声明原生块长，外层（host 的
+                Pipeline 或 SOF adapter）负责缓冲；kernel 内部不关心调度周期。</li>
+            <li>跨模块信息（DoA → BF 的方向、双讲标记）在 kernel 层作为显式参数传入（如 <code>dt_hint</code>、steering 角），不依赖
+                <code>FrameCtx</code>；这样在 SOF 中可以用组件间控制/参数通道传递。
+            </li>
+        </ul>
+
+        <h3>13.5 Phase 2 工作量预估（按模块数，不按框架）</h3>
+        <table>
+            <tr>
+                <th>Phase 2 工作</th>
+                <th>需要新增</th>
+            </tr>
+            <tr>
+                <td>Integrate E2E pipeline</td>
+                <td><code>AlsaCaptureSource</code>、<code>AlsaLoopbackRefSource</code>、实时模式循环、漂移补偿、实测几何/校准文件</td>
+            </tr>
+            <tr>
+                <td>Validate E2E</td>
+                <td>回放重录脚本；复用现有评测；新增端到端延迟测量（loopback 脉冲）</td>
+            </tr>
+            <tr>
+                <td>Assess DSP firmware feasibility</td>
+                <td>每个候选 kernel 一个 SOF module adapter；用 <code>*_mem_size</code> 与 host 实测运算量做预算评估，再在 DSP 上实测</td>
+            </tr>
+        </table>
+
+        <!-- ===================== 14 ===================== -->
+        <h2 id="refs">14. 可参考的开源实现</h2>
+        <p>没有一个开源项目与本 PoC 完全相同（“四算法独立评测 + 后续组装 + DSP 迁移”），但下面几个分别覆盖了其中一部分，设计可直接借鉴。阅读前请固定版本，接口以当前源码为准。</p>
+        <table>
+            <tr>
+                <th>项目</th>
+                <th>值得参考的设计</th>
+                <th>对应本架构</th>
+            </tr>
+            <tr>
+                <td><a
+                        href="https://webrtc.googlesource.com/src/+/b8f77ebd4857fd0ac8879672869a573eaab480d9/modules/audio_processing/">WebRTC
+                        Audio Processing Module</a>（<code>modules/audio_processing</code>）</td>
+                <td>固定顺序、各级可开关的处理链（AEC3 → NS → AGC）；capture 流与 render（参考）流分开调用：<code>ProcessStream</code> /
+                    <code>ProcessReverseStream</code>；10 ms 帧；配置结构体；AEC 可通过 <code>EchoControlFactory</code> 注入替换实现
+                </td>
+                <td>§6.3 固定 Pipeline、Capture/Ref 分离、按功能可替换模块。最接近本设计的工业实现</td>
+            </tr>
+            <tr>
+                <td><a href="https://github.com/xiph/speexdsp/blob/SpeexDSP-1.2.1/libspeexdsp/mdf.c">SpeexDSP 1.2.1 MDF
+                        源码</a></td>
+                <td>纯 C 的 state + init/process/destroy
+                    风格；<code>speex_echo_state_init_mc(frame, filter_len, nb_mic, nb_speakers)</code> 直接是 M×R 多通道 AEC 接口
+                </td>
+                <td>§13.3 kernel 层的 C 接口风格；MC-AEC 的 M、R 参数化</td>
+            </tr>
+            <tr>
+                <td><a href="https://github.com/thesofproject/sof">Sound Open
+                        Firmware</a>：<code>src/audio/module_adapter</code></td>
+                <td>module_interface 生命周期（init / prepare / process / reset / free / set_configuration）；处理拓扑由 topology
+                    文件定义，而不是组件代码</td>
+                <td>§13.1 判断依据；Phase 2 SOF adapter 的目标接口</td>
+            </tr>
+            <tr>
+                <td>SOF <code>src/audio/tdfb</code>（Time Domain Fixed Beamformer）</td>
+                <td>DSP 上的波束形成 + 方向估计（<code>tdfb_direction.c</code>）；通用 C 实现与 HiFi 优化分文件（<code>tdfb_generic.c</code> /
+                    <code>tdfb_hifi3.c</code>）；Octave/MATLAB 脚本按麦克风几何生成系数并打包成配置 blob。固定波束（方向切换 = 切换预计算系数组）；每组件最多 16 个
+                    FIR、每个 ≤256 taps、系数块 ≤16 KiB、16-bit 系数；最大麦数取平台 <code>CONFIG_PLATFORM_MAX_CHANNELS</code>
+                </td>
+                <td>kernel 的“通用实现 + 平台优化”分层；几何/系数来自配置；BF/DoA 下沉 DSP 的现成样例</td>
+            </tr>
+            <tr>
+                <td>SOF <code>src/audio/google</code>（google_rtc_audio_processing）</td>
+                <td>把 WebRTC AEC 封装为 SOF 组件，mic 与 playback reference 两路输入，Kconfig 中可配最大通道数与参考通道数</td>
+                <td>Phase 2 在 DSP 上做 AEC 时如何接入参考信号的范例</td>
+            </tr>
+            <tr>
+                <td>SOF <code>tools/testbench</code></td>
+                <td>在 host 上用文件输入运行 SOF 组件/拓扑</td>
+                <td>Phase 2 可把 DSP 版本模块放进 testbench，用同一批公开数据离线对比 host 版与 DSP 版的精度</td>
+            </tr>
+            <tr>
+                <td><a
+                        href="https://gitlab.freedesktop.org/pipewire/pipewire">PipeWire</a>：<code>module-echo-cancel</code>
+                    + <code>spa/interfaces/audio/aec.h</code>；filter-chain</td>
+                <td>AEC 作为可替换后端的插件接口（run(rec[], play[], out[], n)）；filter-chain 用配置连接插件</td>
+                <td>Phase 2 host 侧产品集成的落点；我们的 Pipeline 可包装成一个 AEC/filter 后端</td>
+            </tr>
+            <tr>
+                <td><a href="https://github.com/introlab/odas">ODAS</a></td>
+                <td>C 实现的定位/跟踪/分离；模块（mod_*）+ 连接器（con_*）+ 消息的图式结构，配置文件描述阵列几何</td>
+                <td>graph 式设计在 C 中的样子，可用于对比；DoA（SRP-PHAT + 跟踪）参考实现</td>
+            </tr>
+            <tr>
+                <td><a href="https://github.com/LCAV/pyroomacoustics">pyroomacoustics</a></td>
+                <td><code>doa.DOA</code> 基类 + 各算法子类（SRP、MUSIC、TOPS…）的统一接口；STFT、波束形成工具</td>
+                <td>按功能基类 + 多实现的组织方式；DoA Python 原型</td>
+            </tr>
+            <tr>
+                <td>Android audio effects（AOSP
+                    <code>hardware/libhardware/include/hardware/audio_effect.h</code>、<code>frameworks/av/media/libeffects/preprocessing</code>）
+                </td>
+                <td>AEC / NS / AGC 作为独立 pre-processing effect，统一 effect 接口，由框架按固定顺序挂到采集链路</td>
+                <td>“每个算法独立 + 由外层组装”的产品级做法</td>
+            </tr>
+            <tr>
+                <td>评测：<a href="https://github.com/microsoft/DNS-Challenge">DNS-Challenge</a>（DNSMOS）、<a
+                        href="https://github.com/microsoft/AEC-Challenge">AEC-Challenge</a>（AECMOS）、DCASE SELD
+                    官方指标、LOCATA 评测工具</td>
+                <td>官方评分脚本与指标定义</td>
+                <td><code>eval/</code> 直接调用或对齐官方实现，避免自写指标出现偏差</td>
+            </tr>
+        </table>
+        <div class="callout"><b>建议阅读顺序：</b>① WebRTC APM 的 <code>audio_processing_impl.cc</code>（固定链路与 capture/render
+            分离）→ ② SpeexDSP <code>mdf.c</code> 头文件（多通道 AEC 的 C 接口）→ ③ SOF <code>module_interface.h</code> 与
+            <code>tdfb</code>（DSP 模块形态）→ ④ PipeWire <code>aec.h</code>（host 集成形态）。前两个影响当前编码，后两个用于 Phase 2。
+        </div>
+
+        <h3>14.1 对照开源实现后的架构结论</h3>
+        <p>整体结构不需要调整：“模块各自独立 + 固定链路或外部 topology 组装 + 可移植 C 核心”与 WebRTC APM、SpeexDSP、SOF、Android effects 的做法一致。据此做了两处小更新：
+        </p>
+        <table>
+            <tr>
+                <th>更新</th>
+                <th>来源</th>
+                <th>原因</th>
+            </tr>
+            <tr>
+                <td>AEC 接口拆为 <code>push_render(ref)</code> + <code>process_capture(mic)</code>（§5、§6.3、§13.3）</td>
+                <td>WebRTC APM 的 <code>ProcessReverseStream</code> / <code>ProcessStream</code>；SOF AEC 组件的独立参考输入</td>
+                <td>E2E 中播放参考与采集是不同的 ALSA/SOF 流，周期与到达时间不同步；单独评测时两者按帧交替调用，行为不变</td>
+            </tr>
+            <tr>
+                <td>kernel 配置定为纯 POD 结构体</td>
+                <td>SOF tdfb（脚本生成配置 blob）</td>
+                <td>Phase 2 转换为 SOF 配置数据时改动最小；不承诺直接序列化或直接移植，DSP 只对最有希望的自研传统 kernel 保留可移植边界</td>
+            </tr>
+        </table>
+        <p class="small">SpeexDSP 的单实例 M×R 与 <code>num_mics/num_refs</code> 兼容，复位及逐麦语义按 §5.1 验证。SOF 按组件原生块长处理，与
+            <code>block_samples()</code> 的适配一致。PipeWire 的 <code>run(rec, play, out, n)</code> 可由固定 Pipeline 包装，但其 WebRTC
+            后端传递通道配置不代表 AEC3 的实际有效路数。§10 保留 SOF testbench 的精度验证路径。
+        </p>
+
+        <h2 id="status">15. 骨架实现状态（2026-12-06）</h2>
+        <table>
+            <tr>
+                <th>部分</th>
+                <th>状态</th>
+                <th>位置</th>
+            </tr>
+            <tr>
+                <td>manifest / geometry / 阵列配置（UCA/ULA 4/6/8/12）</td>
+                <td>完成</td>
+                <td><code>python/mapoc/manifest.py</code>、<code>geometry.py</code>、<code>configs/arrays/</code></td>
+            </tr>
+            <tr>
+                <td>数据下载与校验（断点续传队列、LFS / MD5 / SHA-256 校验、仅取评测子集）</td>
+                <td>完成：约 0.3 TB 评测数据已落盘（见研究报告 §4.1）</td>
+                <td><code>scripts/</code>、<code>data/downloads/</code></td>
+            </tr>
+            <tr>
+                <td>SYN 轨生成器、LibriSpeech 素材列表</td>
+                <td>完成（冒烟集已生成，16 kHz）</td>
+                <td><code>python/mapoc/datasets/</code>、<code>configs/synth/</code></td>
+            </tr>
+            <tr>
+                <td>指标、真值声明、分组 bootstrap、运行器与 CLI</td>
+                <td>完成</td>
+                <td><code>python/mapoc/eval/</code>、<code>run.py</code>、<code>cli.py</code></td>
+            </tr>
+            <tr>
+                <td>C++ core、WAV I/O、Source/Ref、runner（块长适配/延迟补偿/文件尾/断流）、mapoc_run</td>
+                <td>完成（AEC 任务已接入）</td>
+                <td><code>cpp/</code></td>
+            </tr>
+            <tr>
+                <td>测试</td>
+                <td>C++ 9 项、Python 12 项通过（含 runner 契约测试、C++/Python parity）</td>
+                <td><code>tests/</code></td>
+            </tr>
+            <tr>
+                <td>NS / DoA / BF / AEC 算法</td>
+                <td><span
+                        class="tag t-md">冒烟占位</span>：只验证链路，分数不作结论；正式基线待算法选型（<code>design/Algorithm_Survey_Prompt.md</code>）后接入开源实现
+                </td>
+                <td><code>python/mapoc/proto/</code>、<code>cpp/kernels/aec_pbfdaf.*</code></td>
+            </tr>
+            <tr>
+                <td>真实数据 adapter（§2）、OvModel、C++ NS/DoA/BF、stream 模式、Pipeline</td>
+                <td>未开始；数据已就绪，adapter 先做 RealMAN、LOCATA、AEC Challenge</td>
+                <td>—</td>
+            </tr>
+            <tr>
+                <td>358H 实物几何 <code>ptl358h_*</code>、播放参考通道数 R</td>
+                <td><span class="tag t-md">待办</span>：暂无法获得；代码按 M、R 参数化，获得后只加配置</td>
+                <td><code>configs/arrays/</code></td>
+            </tr>
+        </table>
+
+        <footer>
+            <p>PTL 358H Mic Array PoC — 代码架构设计。性能数值为量级估算，以 358H 实测为准。</p>
+        </footer>
+    </main>
+    <nav id="ftoc" aria-label="目录"></nav><button id="ftoc-btn" type="button">目录</button>
+    <script>
+        (function () {
+            var hs = [].slice.call(document.querySelectorAll('main h2, main h3')).filter(function (h) { return !h.closest('.toc') && h.textContent.trim() && !h.closest('.card.toc') && h.parentElement.tagName !== 'SECTION' });
+            var nav = document.getElementById('ftoc'), btn = document.getElementById('ftoc-btn');
+            nav.innerHTML = '<div class="t"><span>目录</span><button class="x" type="button" aria-label="关闭">×</button></div>';
+            var links = [], cur2 = null;
+            hs.forEach(function (h, i) {
+                if (!h.id) h.id = 'sec-' + i;
+                var a = document.createElement('a'); a.href = '#' + h.id; a.textContent = h.textContent.trim();
+                if (h.tagName === 'H3') { a.className = 's'; a.dataset.p = cur2; } else { cur2 = h.id; a.dataset.p = h.id; }
+                a.dataset.id = h.id; nav.appendChild(a); links.push({ a: a, h: h });
+            });
+            function hide() { nav.classList.remove('show'); }
+            nav.addEventListener('click', function (e) { if (e.target.closest('a')) setTimeout(hide, 0); if (e.target.closest('.x')) hide(); });
+            btn.addEventListener('click', function () { nav.classList.toggle('show'); });
+            var tick = false;
+            function spy() {
+                tick = false; var y = window.scrollY + 90, act = null;
+                links.forEach(function (l) { if (l.h.getBoundingClientRect().top + window.scrollY <= y) act = l; });
+                links.forEach(function (l) { l.a.classList.remove('on'); });
+                if (!act) return;
+                act.a.classList.add('on');
+                var p = act.a.dataset.p;
+                links.forEach(function (l) { if (l.a.classList.contains('s')) l.a.classList.toggle('open', l.a.dataset.p === p); });
+                var top = links.filter(function (l) { return l.a.dataset.id === p; })[0]; if (top) top.a.classList.add('on');
+                if (nav.offsetParent && !nav.matches(':hover')) { var r = act.a.getBoundingClientRect(), n = nav.getBoundingClientRect(); if (r.top < n.top || r.bottom > n.bottom) nav.scrollTop += r.top - n.top - 60; }
+            }
+            window.addEventListener('scroll', function () { if (!tick) { tick = true; requestAnimationFrame(spy); } }, { passive: true });
+            spy();
+        })();
+    </script>
+</body>
+
+</html>
