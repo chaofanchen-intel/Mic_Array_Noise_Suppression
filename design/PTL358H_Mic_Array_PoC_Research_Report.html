@@ -446,7 +446,7 @@
             <h1>PTL 358H 麦克风阵列音频处理 PoC<br>调研报告：数据集 · 算法 · 指标 · 平台 · 计划</h1>
             <p>Noise Suppression · DoA · Beamforming · Multi-channel AEC · Traditional DSP / AI / Hybrid · 358H CPU /
                 NPU</p>
-            <p class="meta">日期：2026-12-06（数据状态快照） ｜ 负责人：Chaofan（算法/数据/评测），Martin（接口/硬件，并行）</p>
+            <p class="meta">日期：2026-12-08（数据状态快照） ｜ 负责人：Chaofan（算法/数据/评测），Martin（接口/硬件，并行）</p>
         </section>
 
         <!-- ============================ SUMMARY ============================ -->
@@ -469,9 +469,11 @@
                 <li><b>端到端精度有前置设计：</b>Phase 2 采用“公开语料回放-重录”协议（<a href="#e2e">§10</a>），当前的接口、manifest 与 evaluator
                     已预留相应字段。</li>
             </ol>
-            <div class="callout"><b>数据现状（2026-12-06）：</b>约 0.3 TB 评测数据已落盘并通过校验，涵盖 RealMAN test、DiPCo、AMI
+            <div class="callout"><b>数据现状（2026-12-08）：</b>约 0.3 TB 评测数据已落盘并通过校验，涵盖 RealMAN test、DiPCo、AMI
                 ES2008a、LOCATA、STARSS23、AEC Challenge test / blind-test、SMARD、DNS dev-test，以及 SYN 轨所需的语音、噪声和 RIR
-                素材；当前没有活动下载。<b>未获得：</b>CHiME-3/4、CHiME-6、REVERB / WSJ0（需 LDC 或官方协议）、SPEAR Eval 与 ConferencingSpeech
+                素材。CHiME-6 官方 Hugging Face CC BY 4.0 发布已核实；固定版本的 dev/eval 音频已下载，并完成 SHA-256 与 gzip 完整性校验，不取 train
+                音频包。共享转写/floorplan 按 split 收录元数据，本次只使用 dev/eval 条目。<b>未获得：</b>CHiME-3/4、REVERB / WSJ0（需 LDC 或官方协议）、SPEAR
+                Eval 与 ConferencingSpeech
                 Eval（需申请）、LibriCSS 与 MIRD（TLS 证书链错误，不绕过校验）。总表见 <a href="#datasets">§4.1</a>，逐项明细见 <a
                     href="#inv">§4.9</a>。</div>
             <div class="callout"><b>待办：</b>358H 实物麦克风数量与几何、播放参考通道数 R 暂无法获得。期间使用标准 UCA / ULA（4 / 6 / 8 / 12 麦）与 R = 1（R =
@@ -746,7 +748,7 @@
 
         <h3>4.1 数据集选型总表与任务覆盖矩阵</h3>
         <p>用于选型沟通的总表：<b>“强”</b>表示能建立该任务的公开量化基准；<b>“部分”</b>表示可诊断或做端点评测，但缺关键标签、场景或通道配置；<b>“不适用”</b>表示该数据集不能用于该任务。状态、许可标签含义见
-            <a href="#conv-lab">§1.2</a>；逐项下载细节见 <a href="#inv">§4.9</a>。快照日期 2026-12-06。
+            <a href="#conv-lab">§1.2</a>；逐项下载细节见 <a href="#inv">§4.9</a>。快照日期 2026-12-08。
         </p>
         <table>
             <tr>
@@ -822,16 +824,16 @@
             <tr>
                 <td>CHiME-6</td>
                 <td>辅</td>
-                <td>4 麦×6 台，16 kHz</td>
+                <td>6 台 Kinect，各 4 麦，16 kHz</td>
                 <td>Real</td>
-                <td>耳麦、转写</td>
-                <td>强重叠鲁棒性</td>
+                <td>佩戴式近讲参考、转写</td>
+                <td>强重叠会议；各 Kinect 独立评测，不拼接成 24 麦阵列</td>
                 <td class="c" style="background:#f2dfa7;color:#6b5410;font-weight:600">部分</td>
                 <td class="c" style="background:#f2dfa7;color:#6b5410;font-weight:600">部分</td>
                 <td class="c" style="background:#eef0f3;color:#8a93a1;font-weight:600">不适用</td>
                 <td class="c" style="background:#eef0f3;color:#8a93a1;font-weight:600">不适用</td>
-                <td><span class="tag t-hi">未下载</span><br>官方协议</td>
-                <td><span class="tag t-md">LDC/协议</span></td>
+                <td><span class="tag t-md">已下载·子集</span><br>dev/eval 音频；不取 train 音频</td>
+                <td><span class="tag t-lo">可商用候选</span><br>CC BY 4.0，须署名</td>
             </tr>
             <tr>
                 <td>REVERB / WSJ0</td>
@@ -1020,7 +1022,8 @@
             path，但没有完整双讲；多麦双讲只由 SYN 轨覆盖（合成）。</p>
         <div class="callout"><b>可直接拿来评测的数据（已下载）：</b>RealMAN test · DiPCo · AMI ES2008a · LOCATA · STARSS23 · AEC
             Challenge test/blind-test · SMARD · DNS dev-test，另有 SYN 轨素材。<b>标注“不可商用 / 许可未声明 /
-                混合”的只做内部研究对照。</b><b>需要授权或申请：</b>CHiME-3/4、CHiME-6、REVERB/WSJ0、SPEAR Eval。<b>受阻：</b>LibriCSS、MIRD（TLS
+                混合”的只做内部研究对照。</b><b>需要授权或申请：</b>CHiME-3/4、REVERB/WSJ0、SPEAR Eval。<b>CHiME-6：</b>官方 HF dev/eval
+            子集已下载并校验，训练集音频未取。<b>受阻：</b>LibriCSS、MIRD（TLS
             证书链）。</div>
 
         <h4>SYN 轨素材（语音 / 噪声 / RIR）</h4>
@@ -1202,8 +1205,8 @@
                 <td>12 麦子阵</td>
             </tr>
             <tr>
-                <td>CHiME-6（未获得）</td>
-                <td><b>原生 4 麦</b></td>
+                <td>CHiME-6（dev/eval）</td>
+                <td><b>每台 Kinect 原生 4 麦</b></td>
                 <td>—</td>
                 <td>—</td>
                 <td>—</td>
@@ -1244,7 +1247,7 @@
             </tr>
             <tr>
                 <td>NS/BF 多通道</td>
-                <td>DiPCo、AMI、SYN（CHiME-3 噪声）；CHiME-3/4、CHiME-6、REVERB 未获得</td>
+                <td>DiPCo、AMI、SYN（CHiME-3 噪声）；CHiME-6 dev/eval 可作 4 麦/设备辅助对照；CHiME-3/4、REVERB 未获得</td>
                 <td>RealMAN、LOCATA、SMARD、SYN（EasyCom 为不可商用对照）</td>
                 <td>48 kHz 多通道真实噪声数据由 RealMAN 提供；CHiME-3 48 kHz 原始录音未申请，不作为依赖</td>
             </tr>
@@ -1330,7 +1333,7 @@ SER grid: {-10, -5, 0, +5} dB；scenarios: far-end single talk / near-end single
             </tr>
             <tr>
                 <td><span class="tag t-lo">可商用候选</span></td>
-                <td>RealMAN（CC BY 4.0）、DiPCo（CDLA-Permissive 1.0）、AMI（CC BY 4.0）、LOCATA（ODC-By
+                <td>RealMAN（CC BY 4.0）、DiPCo（CDLA-Permissive 1.0）、AMI（CC BY 4.0）、CHiME-6（CC BY 4.0）、LOCATA（ODC-By
                     1.0）、STARSS23（MIT）、CHiME-3 背景噪声 / dEchorate / ACE / LibriSpeech / MUSAN（CC BY 4.0）</td>
                 <td>须署名；LOCATA、STARSS23 的上游素材权利未逐项核实；产品化结论前由法务确认</td>
             </tr>
@@ -1398,7 +1401,7 @@ SER grid: {-10, -5, 0, +5} dB；scenarios: far-end single talk / near-end single
             </tr>
             <tr>
                 <td>P1</td>
-                <td>CHiME-3 48 kHz 原始录音、CHiME-6</td>
+                <td>CHiME-3 48 kHz 原始录音</td>
                 <td>向组织方申请 / 签署协议</td>
                 <td>RealMAN 已填补 48 kHz 多通道真实数据</td>
             </tr>
@@ -1492,8 +1495,9 @@ clock_drift_ppm?, playback_capture_offset_samples?, calibration_profile_id?</pre
         </table>
 
         <h3 id="inv">4.9 数据集明细：下载状态、许可与限制</h3>
-        <p>状态与许可标签的含义见 <a href="#conv-lab">§1.2</a>。数据快照日期 2026-12-06；磁盘上已落盘约 0.3
-            TB，<b>当前没有活动的下载进程</b>。已下载的压缩归档（RealMAN、LOCATA、DiPCo、STARSS23、SMARD 等）尚未解包；散文件类数据（AMI、EasyCom、AEC
+        <p>状态与许可标签的含义见 <a href="#conv-lab">§1.2</a>。数据快照日期 2026-12-08；磁盘上已落盘约 0.3
+            TB。CHiME-6 官方 HF dev/eval evaluation-only 队列已完成下载与校验，train 音频归档未取；共享转写/floorplan 中的 train
+            条目不用于评测。其余已下载的压缩归档（RealMAN、LOCATA、DiPCo、STARSS23、SMARD 等）尚未解包，散文件类数据（AMI、EasyCom、AEC
             Challenge、WHAM!）也只做过抽查。文件头、采样率、通道映射和参考信号语义还要逐项核验（见 §4.6）。</p>
         <table>
             <tr>
@@ -1563,10 +1567,11 @@ clock_drift_ppm?, playback_capture_offset_samples?, calibration_profile_id?</pre
             <tr>
                 <td>CHiME-6</td>
                 <td><span class="tag t-sup">NS</span><span class="tag t-sup">BF</span> 4 麦强重叠</td>
-                <td>6 台 Kinect × 4 麦线阵，16 kHz</td>
-                <td><span class="tag t-hi">未下载</span><br>需签署官方数据协议</td>
-                <td><span class="tag t-md">官方协议</span></td>
-                <td>补充数据，优先级低，未申请</td>
+                <td>6 台 Kinect，各 4 麦线阵，16 kHz；设备不能合并成单一阵列</td>
+                <td><span class="tag t-md">已下载·子集</span><br>固定 HF commit，下载及校验已完成；只取 dev/eval 音频。共享辅助包含各 split 元数据，本次不使用
+                    train 条目</td>
+                <td><span class="tag t-lo">CC BY 4.0</span><br>可商用候选，须署名</td>
+                <td>dev 用于调试/调参，eval 保留作最终评测；无 AEC loopback</td>
             </tr>
             <tr>
                 <td>REVERB / WSJ0</td>
@@ -1894,7 +1899,8 @@ clock_drift_ppm?, playback_capture_offset_samples?, calibration_profile_id?</pre
                 <td>P0 目标：mask-MVDR/GEV（Hybrid，与 NS 混合路线共用同一空间核；空间核可运行，mask
                     模型与权重许可未锁定，锁定前不可执行）；P1：FaSNet-TAC（无目标几何可用因果权重，需先在 SYN 训练，不排入 W4）</td>
                 <td>与 NS 共用；比较在几何误差、通道失配下的鲁棒性。SOF TDFB 为固定 FIR 波束：每组件最多 16 个 FIR、每个 ≤256 taps、系数块 ≤16 KiB，最大麦数取平台
-                    <code>CONFIG_PLATFORM_MAX_CHANNELS</code>；留到 Phase 2</td>
+                    <code>CONFIG_PLATFORM_MAX_CHANNELS</code>；留到 Phase 2
+                </td>
             </tr>
         </table>
 
@@ -2275,7 +2281,7 @@ DoA_3D = arccos( u · û ),  DoA_az = min(|φ−φ̂|, 360°−|φ−φ̂|)</pre
             </tr>
             <tr>
                 <td>MC-ENH-Mscan</td>
-                <td>AMI、LOCATA、RealMAN 子阵（CHiME-6、REVERB 未获得）</td>
+                <td>AMI、LOCATA、RealMAN 子阵；CHiME-6 每台 Kinect 的 4 麦单独评测（REVERB 未获得）</td>
                 <td>同上，M = 4/6/8/12</td>
             </tr>
             <tr>
@@ -2683,6 +2689,8 @@ output: results/{run_id}/       # config snapshot + git commit + metrics + audio
                     href="https://www.chimechallenge.org/challenges/chime3/data">data</a></li>
             <li>CHiME challenges（CHiME-4/5/6、DiPCo 数据入口）：<a
                     href="https://www.chimechallenge.org/">https://www.chimechallenge.org/</a></li>
+            <li>CHiME-6（官方 CC BY 4.0 发布页与评测 split）：<a href="https://www.chimechallenge.org/datasets/chime6">官方数据页</a> ·
+                <a href="https://huggingface.co/datasets/chimechallenge/chime6">Hugging Face 数据卡</a></li>
             <li>LOCATA：<a href="https://www.locata.lms.tf.fau.de/">https://www.locata.lms.tf.fau.de/</a></li>
             <li>STARSS23（Zenodo，MIT）：<a href="https://zenodo.org/records/7709052">https://zenodo.org/records/7709052</a>
             </li>
@@ -2741,10 +2749,11 @@ output: results/{run_id}/       # config snapshot + git commit + metrics + audio
             <li>算法选型调研指引：<code>design/Algorithm_Survey_Prompt.md</code>；数据审查记录：<code>docs/W1_Data_Audit_and_Authorization.md</code>
             </li>
         </ul>
-        <div class="callout">数据许可、下载状态核对日期 2026-12-06；官方页面信息以各数据集发布页为准。各模型仓库许可、358H 规格在正式使用前须再次核对并固定版本。</div>
+        <div class="callout">数据许可、下载状态核对日期 2026-12-08；CHiME-6 HF 数据固定到 commit
+            efe5ac217c6d630ecd9cb94786baa8cd355cce4b。官方页面信息以各数据集发布页为准。各模型仓库许可、358H 规格在正式使用前须再次核对并固定版本。</div>
 
         <footer>
-            <p>PTL 358H Mic Array PoC — 调研报告（数据状态快照 2026-12-06）。</p>
+            <p>PTL 358H Mic Array PoC — 调研报告（数据状态快照 2026-12-08）。</p>
             <p>当前范围不含硬件 E2E 集成与 Audio DSP firmware feasibility；其方案见 §10。</p>
         </footer>
     </main>

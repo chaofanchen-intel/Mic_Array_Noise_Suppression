@@ -1,0 +1,1174 @@
+<!doctype html>
+<html lang="zh-CN">
+
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <title>PTL 358H 麦克风阵列 PoC · 算法调研手册</title>
+    <style>
+        :root {
+            --ink: #182230;
+            --muted: #596579;
+            --line: #d9e0e8;
+            --bg: #f4f6f9;
+            --blue: #2457a7;
+            --pale: #eaf1fc;
+            --navy: #172b49
+        }
+
+        * {
+            box-sizing: border-box
+        }
+
+        body {
+            margin: 0;
+            background: var(--bg);
+            color: var(--ink);
+            font: 15px/1.72 -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", sans-serif
+        }
+
+        main {
+            max-width: 1140px;
+            margin: 28px auto;
+            padding: 0 22px 52px
+        }
+
+        header {
+            background: var(--navy);
+            color: white;
+            padding: 25px 30px;
+            border-radius: 8px
+        }
+
+        h1 {
+            font-size: 30px;
+            line-height: 1.3;
+            margin: 5px 0 10px
+        }
+
+        h2 {
+            font-size: 23px;
+            line-height: 1.4;
+            border-bottom: 1px solid var(--line);
+            padding-bottom: 8px;
+            margin-top: 34px
+        }
+
+        h3 {
+            font-size: 18px;
+            line-height: 1.4;
+            margin: 0 0 8px
+        }
+
+        p {
+            margin: 7px 0
+        }
+
+        a {
+            color: var(--blue);
+            overflow-wrap: anywhere
+        }
+
+        nav,
+        article {
+            background: white;
+            border: 1px solid var(--line);
+            border-radius: 8px;
+            padding: 14px 18px;
+            margin: 12px 0
+        }
+
+        nav h2 {
+            margin: 0 0 8px
+        }
+
+        nav ol {
+            margin: 0;
+            padding-left: 24px
+        }
+
+        nav a {
+            text-decoration: none
+        }
+
+        nav a:hover {
+            text-decoration: underline
+        }
+
+        .links {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 3px 14px;
+            margin: 4px 0 8px;
+            padding: 0;
+            list-style: none
+        }
+
+        .callout {
+            background: var(--pale);
+            border-left: 4px solid var(--blue);
+            border-radius: 7px;
+            padding: 10px 14px;
+            margin: 12px 0
+        }
+
+        .warn {
+            background: #fff7e7;
+            border-color: #c58a22
+        }
+
+        .small {
+            color: var(--muted);
+            font-size: 13px
+        }
+
+        header .small {
+            color: #dbe5f5
+        }
+
+        dl {
+            display: grid;
+            grid-template-columns: 7em minmax(0, 1fr);
+            gap: 6px 12px;
+            margin: 10px 0
+        }
+
+        dt {
+            font-weight: 650
+        }
+
+        dd {
+            margin: 0;
+            overflow-wrap: anywhere
+        }
+
+        .table-wrap {
+            overflow-x: auto
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            background: white;
+            font-size: 14px
+        }
+
+        th,
+        td {
+            border: 1px solid var(--line);
+            padding: 8px;
+            text-align: left;
+            vertical-align: top
+        }
+
+        th {
+            background: #edf1f6
+        }
+
+        code {
+            background: #eef1f5;
+            padding: 1px 4px;
+            border-radius: 4px;
+            overflow-wrap: anywhere
+        }
+
+        .flow {
+            margin: 12px 0;
+            padding: 10px 12px;
+            background: var(--bg);
+            border: 1px solid var(--line);
+            border-radius: 7px;
+            break-inside: avoid
+        }
+
+        .flow figcaption {
+            margin-bottom: 8px;
+            font-weight: 650
+        }
+
+        .flow ol {
+            display: grid;
+            grid-template-columns: repeat(4, minmax(0, 1fr));
+            gap: 22px;
+            margin: 0;
+            padding: 0;
+            list-style: none
+        }
+
+        .flow li {
+            position: relative;
+            padding: 5px 8px;
+            background: var(--pale);
+            border-radius: 5px;
+            overflow-wrap: anywhere;
+            font-size: 14px
+        }
+
+        .flow li:not(:last-child)::after {
+            content: '\2192' / '';
+            position: absolute;
+            top: 50%;
+            left: calc(100% + 4px);
+            transform: translateY(-50%);
+            color: var(--muted)
+        }
+
+        .flow .small {
+            margin-bottom: 0
+        }
+
+        @media (max-width: 600px) {
+            .flow ol {
+                grid-template-columns: minmax(0, 1fr);
+                gap: 18px
+            }
+
+            .flow li:not(:last-child)::after {
+                content: '\2193' / '';
+                top: 100%;
+                left: 50%;
+                line-height: 18px;
+                transform: translateX(-50%)
+            }
+        }
+
+        svg {
+            display: block;
+            width: 100%;
+            max-width: 580px;
+            height: auto;
+            margin: 12px auto
+        }
+
+        footer {
+            border-top: 1px solid var(--line);
+            margin-top: 28px;
+            padding-top: 10px
+        }
+
+        .floating {
+            position: fixed;
+            top: 52px;
+            left: max(10px, calc((100% - 1140px)/2 - 232px));
+            width: 216px;
+            max-height: calc(100dvh - 76px);
+            overflow: auto;
+            z-index: 2;
+            margin: 0;
+            font-size: 13px;
+            box-shadow: 0 2px 10px #172b491a
+        }
+
+        .floating .links {
+            display: block;
+            padding-left: 10px
+        }
+
+        .floating h2 {
+            font-size: 18px
+        }
+
+        .floating a[aria-current] {
+            font-weight: 700;
+            background: var(--pale)
+        }
+
+        .toggle {
+            display: none
+        }
+
+        @media(max-width:1600px) {
+            .floating {
+                display: none;
+                inset: auto 14px 68px auto;
+                width: min(310px, calc(100% - 28px));
+                max-height: 70dvh
+            }
+
+            .floating.open {
+                display: block
+            }
+
+            .toggle {
+                display: block;
+                position: fixed;
+                right: 14px;
+                bottom: 14px;
+                z-index: 3;
+                padding: 9px 15px;
+                border: 0;
+                border-radius: 8px;
+                background: var(--navy);
+                color: white;
+                font: inherit;
+                cursor: pointer
+            }
+        }
+
+        @media(max-width:600px) {
+            main {
+                margin: 10px auto;
+                padding: 0 12px 64px
+            }
+
+            header,
+            article,
+            nav {
+                padding: 12px
+            }
+
+            h1 {
+                font-size: 24px
+            }
+
+            dl {
+                display: block
+            }
+
+            dd {
+                margin-bottom: 7px
+            }
+        }
+
+        @media print {
+
+            .floating,
+            .toggle {
+                display: none !important
+            }
+
+            body,
+            header {
+                background: white;
+                color: var(--ink)
+            }
+
+            header .small {
+                color: var(--muted)
+            }
+
+            h2,
+            h3 {
+                break-after: avoid
+            }
+
+            article {
+                break-inside: avoid
+            }
+        }
+    </style>
+</head>
+
+<body>
+    <main id="top">
+        <header>
+            <p class="small">MIC ARRAY NOISE SUPPRESSION PoC · PTL 358H · ALGORITHM GUIDE</p>
+            <h1>麦克风阵列音频处理：算法调研手册</h1>
+            <p>降噪 NS · 声源定位 DoA · 波束形成 BF · 回声消除 AEC</p>
+            <p class="small">候选与优先级依据项目调研稿；这里解释原理和接入边界，不报告新增 358H 实测成绩。</p>
+        </header>
+        <nav id="contents" aria-labelledby="contents-title">
+            <h2 id="contents-title">目录</h2>
+            <ol>
+                <li><a href="#primer">入门：四类算法在做什么</a></li>
+                <li><a href="#ns">降噪与去混响</a>
+                    <ul class="links">
+                        <li><a href="#spectral">谱减 / Wiener</a></li>
+                        <li><a href="#lsa">MMSE-LSA / OM-LSA / MCRA / IMCRA</a></li>
+                        <li><a href="#classic-ns">WebRTC NS / Speex preprocess</a></li>
+                        <li><a href="#wpe">WPE</a></li>
+                        <li><a href="#gtcrn">GTCRN</a></li>
+                        <li><a href="#omz">DenseUNet LL / PoCoNet-like</a></li>
+                        <li><a href="#fullband">DeepFilterNet2/3 / RNNoise</a></li>
+                        <li><a href="#dtln">DTLN</a></li>
+                        <li><a href="#ultra-light">ULCNet / Fast-ULCNet / UL-UNAS</a></li>
+                        <li><a href="#neural-mc">SpatialNet / McNet / ESPnet-SE</a></li>
+                        <li><a href="#h-gtcrn">H-GTCRN / AuxIVA</a></li>
+                    </ul>
+                </li>
+                <li><a href="#doa">声源定位与跟踪</a>
+                    <ul class="links">
+                        <li><a href="#gcc">GCC-PHAT</a></li>
+                        <li><a href="#srp">SRP-PHAT</a></li>
+                        <li><a href="#tracking">ODAS / Kalman / 粒子滤波</a></li>
+                        <li><a href="#music">MUSIC / NormMUSIC</a></li>
+                        <li><a href="#wideband">CSSM / WAVES / TOPS</a></li>
+                        <li><a href="#seld">DCASE SELD</a></li>
+                        <li><a href="#doa-hybrid">门控、加权与 Cross3D</a></li>
+                    </ul>
+                </li>
+                <li><a href="#bf">波束形成</a>
+                    <ul class="links">
+                        <li><a href="#das">DAS / 超指向</a></li>
+                        <li><a href="#mvdr">MVDR</a></li>
+                        <li><a href="#gev">GEV + BAN</a></li>
+                        <li><a href="#gsc">GSC</a></li>
+                        <li><a href="#mwf">MWF / Wiener 后滤波</a></li>
+                        <li><a href="#tdfb">SOF TDFB</a></li>
+                        <li><a href="#tas">FaSNet-TAC</a></li>
+                        <li><a href="#mask-bf">mask-MVDR / GEV</a></li>
+                    </ul>
+                </li>
+                <li><a href="#aec">回声消除</a>
+                    <ul class="links">
+                        <li><a href="#adaptive">NLMS / PBFDAF / FDKF</a></li>
+                        <li><a href="#mdf">SpeexDSP MC-MDF</a></li>
+                        <li><a href="#aec3">WebRTC AEC3</a></li>
+                        <li><a href="#render">Speex 去相关 / PipeWire</a></li>
+                        <li><a href="#ms-aec">Microsoft ONNX</a></li>
+                        <li><a href="#dtln-aec">DTLN-AEC</a></li>
+                        <li><a href="#nkf">NKF-AEC</a></li>
+                        <li><a href="#aec-chain">MC-AEC → BF → DF3</a></li>
+                        <li><a href="#res">Deep RES / WebRTC hook</a></li>
+                        <li><a href="#research-aec">GFTNN / Integrated_AEC_NR</a></li>
+                    </ul>
+                </li>
+                <li><a href="#choose">怎么选、怎么验</a></li>
+            </ol>
+        </nav>
+
+        <section aria-labelledby="primer">
+            <h2 id="primer">1. 入门：四类算法在做什么</h2>
+            <p>想象一台会议设备：你在说话，旁边有风扇，墙面会反射你的声音，设备又在播放远端同事讲话。四类技术处理的是四个不同的问题。</p>
+            <svg viewBox="0 0 580 175" role="img" aria-labelledby="diagram-title">
+                <title id="diagram-title">四类算法的输入和输出示意，不表示固定的处理顺序</title>
+                <g font-family="sans-serif" font-size="16" fill="#182230">
+                    <rect x="6" y="6" width="568" height="35" rx="5" fill="#eaf1fc" /><text x="18" y="29">NS　带噪声音 →
+                        干扰更少的语音</text>
+                    <rect x="6" y="48" width="568" height="35" rx="5" fill="#e6f3ec" /><text x="18" y="71">DoA　多支麦克风 →
+                        声源方向</text>
+                    <rect x="6" y="90" width="568" height="35" rx="5" fill="#eaf1fc" /><text x="18" y="113">BF　多支麦克风 +
+                        空间线索 → 突出目标声</text>
+                    <rect x="6" y="132" width="568" height="35" rx="5" fill="#fff0d4" /><text x="18" y="155">AEC　麦克风 +
+                        同步播放参考 → 回声更少的语音</text>
+                </g>
+            </svg>
+            <dl>
+                <dt>帧 / 帧移</dt>
+                <dd>把连续声音切成短窗口处理。窗长是一次看多长，帧移（hop）是隔多久更新。10 ms 帧移不代表只等 10 ms；未来帧、缓冲和重采样都可能增加等待。</dd>
+                <dt>STFT / 频点</dt>
+                <dd>短时傅里叶变换把每窗声音拆成频率小格，含大小和相位。可以先逐格压噪或跨麦加权，再反变换并叠加还原波形。</dd>
+                <dt>掩码 / 状态</dt>
+                <dd>掩码是「这一格更像目标还是干扰」的权重；状态是上一帧留下的记忆，例如噪声估计、滤波器系数或神经网络隐藏张量。新流必须按接口复位。</dd>
+                <dt>阵列与参考</dt>
+                <dd><code>M</code> 是麦克风路数，<code>R</code> 是算法实际收到的播放参考路数，不是扬声器数。子阵列要有真实坐标与通道映射；16 kHz 升采样得不到原生 48 kHz 高频。
+                </dd>
+                <dt>三种路线</dt>
+                <dd>传统 DSP 用明确数学规则；AI 用训练得到的映射；混合方案把两者组合。开源论文、代码、模型权重和产品许可是四件不同的事。</dd>
+            </dl>
+        </section>
+
+        <section aria-labelledby="ns">
+            <h2 id="ns">2. 降噪与去混响</h2>
+            <p>降噪像把风扇声调低；去混响则想减少你自己声音在房间里的拖尾。两者可组合，但要分别验证。</p>
+            <article id="spectral">
+                <h3>谱减与 Wiener 滤波</h3>
+                <dl>
+                    <dt>思路</dt>
+                    <dd>谱减估出每个频点有多少底噪，直接减去；Wiener 则按语音和噪声的相对功率给一个连续增益，信号占主导就多留。</dd>
+                    <dt>怎么执行</dt>
+                    <dd>单麦分帧 → STFT → 从停顿或平滑统计估噪 → 谱减后限制负值／过小值，或乘以 Wiener 增益 → 保留混合相位合成。</dd>
+                    <dt>适用与限制</dt>
+                    <dd>低成本 16/48 kHz CPU 对照，适合稳定风扇声；突发噪声估计滞后，谱减容易产生断续的「音乐噪声」，Wiener 也可能压掉弱语音。谱减只做下限，Wiener 是优先基线。</dd>
+                </dl>
+                <p class="small">出处：<a href="https://doi.org/10.1109/TASSP.1979.1163209">Boll：谱减</a> · <a
+                        href="Algorithm_Survey_Report.md">项目候选 §1</a></p>
+            </article>
+            <article id="lsa">
+                <h3>MMSE-LSA、OM-LSA 与 MCRA / IMCRA</h3>
+                <dl>
+                    <dt>思路</dt>
+                    <dd>MMSE-LSA（Ephraim–Malah）让估出的对数幅度尽量接近干净语音。OM-LSA（Cohen–Berdugo）用「这格可能在说话」的概率，在语音存在增益和噪声底增益之间混合。MCRA
+                        与 IMCRA 是噪声估计器，不直接输出增强语音。</dd>
+                    <dt>怎么执行</dt>
+                    <dd>逐帧从最小值轨迹和语音存在概率更新噪声功率，估先验/后验信噪比，再算 LSA 增益。MCRA 按局部谱最小值控制噪声平滑；IMCRA 做更精细的分阶段追踪，减少把弱语音误计成噪声。</dd>
+                    <dt>适用与限制</dt>
+                    <dd>无模型的优先基线，能应对缓变背景；快速噪声、新环境和低信噪比仍会误判。MMSE-LSA 与 OM-LSA/IMCRA 分开定参、计分。</dd>
+                </dl>
+                <p class="small">出处：<a href="https://doi.org/10.1109/TASSP.1985.1164550">MMSE-LSA 原论文</a> · <a
+                        href="https://doi.org/10.1016/S0165-1684(01)00128-1">OM-LSA/MCRA</a> · <a
+                        href="https://doi.org/10.1109/TSA.2003.811544">IMCRA</a></p>
+            </article>
+            <article id="classic-ns">
+                <h3>WebRTC NS 与 SpeexDSP preprocess</h3>
+                <dl>
+                    <dt>思路</dt>
+                    <dd>两者都是面向通话的传统降噪实现。WebRTC 根据谱和语音／噪声统计调增益；Speex 预处理根据噪声和语音存在估计抑噪，并能另外开 VAD、AGC 等功能。</dd>
+                    <dt>怎么执行</dt>
+                    <dd>WebRTC APM 按 10 ms PCM 帧调用，以固定版核对内部分频及输出；Speex 用采样率和帧长创建单路状态，逐帧原地处理。对比时禁用无关 AGC/AEC、单独固定降噪级别。
+                    </dd>
+                    <dt>适用与限制</dt>
+                    <dd>CPU 通话低成本对照；接口支持 48 kHz 不代表与原生全频神经模型等价。Speex 的 48 kHz 质量与端到端延迟须实测。</dd>
+                </dl>
+                <p class="small">出处：<a
+                        href="https://webrtc.googlesource.com/src/+/refs/heads/main/modules/audio_processing/">WebRTC
+                        APM</a> · <a href="https://github.com/xiph/speexdsp">Xiph.Org SpeexDSP</a></p>
+            </article>
+            <article id="wpe">
+                <h3>WPE · 预测并减掉混响拖尾</h3>
+                <dl>
+                    <dt>思路</dt>
+                    <dd>较迟的墙面反射与早先的声音相关；用隔开一段时间的过去频谱预测当前晚期混响，不直接把早期目标当作干扰。</dd>
+                    <dt>怎么执行</dt>
+                    <dd>STFT → 建立每频点的滞后多通道预测窗口 → 交替估计目标方差与加权回归系数（在线版可递推）→ 当前谱减掉预测尾巴 → 合成。</dd>
+                    <dt>适用与限制</dt>
+                    <dd>会议室或远场去混响；预测间隔、阶数和历史决定效果、成本与稳定性。不是通话 AEC：这里没有播放参考。Python nara_wpe 可做精度参照，不证明低延迟。</dd>
+                </dl>
+                <p class="small">出处：<a href="https://github.com/fgnt/nara_wpe">nara_wpe 实现与论文入口</a></p>
+            </article>
+            <article id="gtcrn">
+                <h3>GTCRN · 小型卷积与循环网络降噪</h3>
+                <dl>
+                    <dt>思路</dt>
+                    <dd>用卷积抓近邻时频花纹，用循环状态读前后文，分组计算降低开销；把语音线索集中在较紧凑的频带表示中。</dd>
+                    <dt>怎么执行</dt>
+                    <dd>16 kHz 单麦分帧 → 提取谱特征并压缩频带 → 流式图带缓存推理 → 估计复数掩码并作用于输入谱 → 波形合成。重置流时同时清空图缓存与前后处理。</dd>
+                    <dt>适用与限制</dt>
+                    <dd>轻量 16 kHz 优先候选；作者报告约 48.2K 参数、33 MMAC/s，是模型数字，不是 358H 流式测量。用上游流式图先对齐 CPU，再测显式 NPU、状态搬运及 p99。
+                    </dd>
+                </dl>
+                <p class="small">出处：<a href="https://github.com/Xiaobin-Rong/gtcrn">原作者论文、流式图与示例</a></p>
+                <figure class="flow">
+                    <figcaption>GTCRN：带噪声音如何变成增强语音（简化示意）</figcaption>
+                    <ol>
+                        <li>单麦波形转为频谱</li>
+                        <li>压缩频带、提取特征</li>
+                        <li>卷积和循环网络估计复数掩码</li>
+                        <li>掩码修改频谱，再合成波形</li>
+                    </ol>
+                </figure>
+            </article>
+            <article id="omz">
+                <h3>DenseUNet LL 与 PoCoNet-like · 两种 OpenVINO 模型</h3>
+                <dl>
+                    <dt>思路</dt>
+                    <dd>两者均给单麦降噪提供已导出的模型。DenseUNet LL 用卷积编码／解码与跨层连接保留细节，走低延迟设计；PoCoNet-like 是较长块的语音增强实现，不能用短输出位移掩盖输入等待。
+                    </dd>
+                    <dt>怎么执行</dt>
+                    <dd>16 kHz PCM → 按模型文档凑输入块 → 回灌每次输出的状态 → 收集有效输出并对齐 10 ms runner。调研稿记录 DenseUNet LL 8 ms patch、24 ms
+                        输出位移和 39 对状态；PoCoNet-like 128 ms patch、40 ms 输出位移、50 对状态。</dd>
+                    <dt>适用与限制</dt>
+                    <dd>DenseUNet LL 是显式 NPU 首测候选，先存档固定版 IR 与校验值；PoCoNet-like 单列长块质量／设备覆盖，不进 ≤40 ms 实时主线。补齐缓冲、首帧和流尾验证。
+                    </dd>
+                </dl>
+                <p class="small">出处：Intel Open Model Zoo 固定版模型卡：<a
+                        href="https://github.com/openvinotoolkit/open_model_zoo/blob/32fec02fc17604536d0b3081b0d36db8d7981725/models/intel/noise-suppression-denseunet-ll-0001/README.md">DenseUNet
+                        LL</a> · <a
+                        href="https://github.com/openvinotoolkit/open_model_zoo/blob/32fec02fc17604536d0b3081b0d36db8d7981725/models/intel/noise-suppression-poconetlike-0001/README.md">PoCoNet-like</a>
+                </p>
+            </article>
+            <article id="fullband">
+                <h3>DeepFilterNet2/3 与 RNNoise · 48 kHz 全频降噪</h3>
+                <dl>
+                    <dt>思路</dt>
+                    <dd>DeepFilterNet 先估听觉频带的总体增益，再用跨帧复数滤波恢复有周期性的语音细节。DF2、DF3 是同一技术家族的不同模型／实现，须分版本。RNNoise
+                        用小型循环神经网络估频带增益和语音概率，DSP 音高滤波加强有声部分。</dd>
+                    <dt>怎么执行</dt>
+                    <dd>DF2/3 用 48 kHz 单麦的 Rust/C 参考跑通前后处理，再考虑把网络子图送 NPU；RNNoise 的 C 路径以 480 样点（10 ms）调用，窗口与帧移不是同一个数。
+                    </dd>
+                    <dt>适用与限制</dt>
+                    <dd>DF3 优先验宽带音质，DF2 做版本对照；RNNoise 做低成本 CPU 或语音活动门控。它们没有阵列方向，通话回声不是正常噪声，不能取代 AEC。网络子图耗时不等于整链耗时。</dd>
+                </dl>
+                <p class="small">出处：<a href="https://github.com/Rikorose/DeepFilterNet">DeepFilterNet 原作者项目</a> · <a
+                        href="https://github.com/xiph/rnnoise">Xiph.Org RNNoise</a></p>
+            </article>
+            <article id="dtln">
+                <h3>DTLN · 两级变换的低复杂度降噪</h3>
+                <dl>
+                    <dt>思路</dt>
+                    <dd>第一级在传统傅里叶表示中估掩码清掉大部分噪声；第二级在可学习的时域基底再做一次分离，弥补只改幅度的限制。</dd>
+                    <dt>怎么执行</dt>
+                    <dd>16 kHz 单麦，32 ms block、8 ms shift；第一级循环网络生成增益，重建后进第二级网络，再重叠相加；两级状态分别保留。</dd>
+                    <dt>适用与限制</dt>
+                    <dd>可在 CPU 比较低复杂度神经降噪；作者延迟与 10 ms runner 加入 FIFO 后的实际值分开记。DTLN-AEC 是另一个双输入任务，不可互换权重。</dd>
+                </dl>
+                <p class="small">出处：<a href="https://github.com/breizhn/DTLN">Nils L. Westhausen 等：DTLN 实现与论文</a></p>
+                <figure class="flow">
+                    <figcaption>DTLN：同一段声音在两种表示中各处理一次（简化示意）</figcaption>
+                    <ol>
+                        <li>单麦带噪波形分块</li>
+                        <li>第一级在频域估计掩码</li>
+                        <li>第二级在学习到的基底进一步分离</li>
+                        <li>重叠相加，还原语音</li>
+                    </ol>
+                    <p class="small">原图：<a href="https://arxiv.org/html/2005.07551#S2.F1">DTLN 论文图 1：两级分离架构</a>。</p>
+                </figure>
+            </article>
+            <article id="ultra-light">
+                <h3>ULCNet / Fast-ULCNet 与 UL-UNAS · 更轻的神经候选</h3>
+                <dl>
+                    <dt>思路</dt>
+                    <dd>ULCNet 家族把降噪网络压到很小的部署预算；Fast-ULCNet 是要独立锁定配置的低复杂度变体。UL-UNAS
+                        把候选网络结构与资源约束放到搜索流程里，找到较轻的结构；设备运行的是搜索结果，不在设备上重新搜索。</dd>
+                    <dt>怎么执行</dt>
+                    <dd>Fast-ULCNet 有训练代码，先确认可用 checkpoint、前后处理与流式出口；UL-UNAS 按示例 16 kHz 单麦 512/256 样点窗／步运行，核对流式 ONNX
+                        的输入、缓存和权重条款。</dd>
+                    <dt>适用与限制</dt>
+                    <dd>适合功耗／算力受限的后备质量对照；不是主线现成可交付资产。小参数不自动代表低等待、低拷贝开销或 NPU 可编译。</dd>
+                </dl>
+                <p class="small">出处：<a href="https://github.com/narrietal/Fast-ULCNet">Fast-ULCNet 训练仓库</a> · <a
+                        href="https://github.com/Xiaobin-Rong/ul-unas/blob/00f7c700da43d38347f30a6ccebd86fcbc798e07/ulunas_onnx/README.md">UL-UNAS
+                        固定版 ONNX 示例</a></p>
+            </article>
+            <article id="neural-mc">
+                <h3>SpatialNet、McNet 与 ESPnet-SE 多通道配方</h3>
+                <dl>
+                    <dt>思路</dt>
+                    <dd>SpatialNet 用窄带模块抓跨麦及时间线索、跨带模块合并频率信息；McNet 将多麦窄带空间特征和宽带谱线索分阶段组合。ESPnet-SE
+                        则是可切换增强网络、损失与阵列前端的框架，不是单个算法。</dd>
+                    <dt>怎么执行</dt>
+                    <dd>对齐输入阵列，按各模型准备多路 STFT 与参考麦；离线跑 PyTorch checkpoint 或 ESPnet CHiME
+                        配方，明确输出是谱、掩码还是参考波形。固定归一化、采样率和训练几何。</dd>
+                    <dt>适用与限制</dt>
+                    <dd>多麦质量原型。不同训练阵列、参考麦和通道缺失会改变性能；双向或块式上下文不应标为因果实时。另见 <a href="#tas">FaSNet-TAC</a> 与 <a
+                            href="#mask-bf">mask-MVDR/GEV</a>。</dd>
+                </dl>
+                <p class="small">出处：西湖大学 Audio Lab <a href="https://github.com/Audio-WestlakeU/NBSS">SpatialNet 项目</a> ·
+                    <a href="https://arxiv.org/abs/2211.08872">McNet 论文</a> · <a
+                        href="https://github.com/espnet/espnet">ESPnet 工具和 recipes</a>
+                </p>
+                <figure class="flow">
+                    <figcaption>McNet：先看麦之间的差异，再补足频谱线索（简化示意）</figcaption>
+                    <ol>
+                        <li>同步多路麦克风频谱</li>
+                        <li>提取窄带空间线索</li>
+                        <li>逐步融合跨频与时间信息</li>
+                        <li>重建目标语音频谱</li>
+                    </ol>
+                    <p class="small">原图：<a href="https://arxiv.org/html/2211.08872v1#S2.F1">McNet 论文图
+                            1：多线索融合网络</a>。此图只对应 McNet，不代表同卡片中的 SpatialNet 或 ESPnet-SE。</p>
+                </figure>
+            </article>
+            <article id="h-gtcrn">
+                <h3>H-GTCRN 与 AuxIVA · 两路混合增强</h3>
+                <dl>
+                    <dt>思路</dt>
+                    <dd>将传统空间处理与小网络组合；WPE 压晚混响，AuxIVA 用不同源统计独立性、跨频相关性来盲分离，再让神经模块补残留。AuxIVA 不需要先指定说话方向。</dd>
+                    <dt>怎么执行</dt>
+                    <dd>按上游 checkpoint 的双路 16 kHz 变体验证，固定 WPE/AuxIVA 和网络顺序、标签、输出选路。AuxIVA 通常对多帧频谱迭代求解解混矩阵，源顺序本身不保证对应目标。
+                    </dd>
+                    <dt>适用与限制</dt>
+                    <dd>适合离线双路质量对照。核对仓库对论文图表变体标签的勘误；现有两路权重不是任意六麦或实时证明。</dd>
+                </dl>
+                <p class="small">出处：<a
+                        href="https://www.isca-archive.org/interspeech_2025/wang25h_interspeech.html">H-GTCRN 论文</a> ·
+                    <a
+                        href="https://github.com/Max1Wz/H-GTCRN/tree/36dde1b90a0acf97d17826454363d841ed7ad046">固定版实现和勘误</a>
+                    · <a href="https://pyroomacoustics.readthedocs.io/en/pypi-release/pyroomacoustics.bss.auxiva.html">AuxIVA
+                        参考实现</a>
+                </p>
+            </article>
+        </section>
+
+        <section aria-labelledby="doa">
+            <h2 id="doa">3. 声源定位与跟踪</h2>
+            <p>声音到靠近的一支麦会略早。可以直接量和解释这个时差，也可以检查哪个方向最能解释所有麦的观测。输出通常是角度、时间和置信度，不是增强音频。</p>
+            <article id="gcc">
+                <h3>GCC-PHAT + 几何解算 · 先量时差，再解方向</h3>
+                <dl>
+                    <dt>思路</dt>
+                    <dd>两麦接到同一句话的波形几乎相同但有平移；找最对齐的位置。PHAT 把交叉谱除以其幅度，主要利用相位以减弱频谱强弱的影响。</dd>
+                    <dt>怎么执行</dt>
+                    <dd>同步多麦 → STFT → 每对麦计算 PHAT 互相关 → 在物理可行的时差内找峰 → 用真实坐标和声速拟合方向，可按峰值质量剔除异常对。麦对距离决定最大时差。</dd>
+                    <dt>适用与限制</dt>
+                    <dd>静态单一主声源的低成本 P0；反射、多源时各对可能截到不同峰。线阵存在锥形／前后歧义，不能声称解出唯一三维方向。</dd>
+                </dl>
+                <p class="small">出处：<a href="https://doi.org/10.1109/TASSP.1976.1162830">Knapp 与 Carter：广义互相关</a></p>
+            </article>
+            <article id="srp">
+                <h3>SRP-PHAT · 在方向网格上投票</h3>
+                <dl>
+                    <dt>思路</dt>
+                    <dd>不急着从每对麦选一个峰；让每个候选方向从所有麦对得到对应时差的分数，加总后找热图峰值。</dd>
+                    <dt>怎么执行</dt>
+                    <dd>初始化时用麦坐标、声速和方向网格预计算时差；运行时计算各对 PHAT 相关，查表累加，做多峰筛选或交给跟踪器。帧移和刷新周期可不同。</dd>
+                    <dt>适用与限制</dt>
+                    <dd>项目 P0，通常比逐对独立取峰稳定；网格越细、麦对越多越慢。强反射会形成假峰，多源需要峰间距和连续性策略。</dd>
+                </dl>
+                <p class="small">出处：<a
+                        href="https://pyroomacoustics.readthedocs.io/en/pypi-release/pyroomacoustics.doa.srp.html">pyroomacoustics
+                        SRP 实现</a></p>
+                <figure class="flow">
+                    <figcaption>SRP-PHAT：候选方向如何得到分数（简化示意）</figcaption>
+                    <ol>
+                        <li>计算每对麦的 PHAT 互相关</li>
+                        <li>按阵列几何查候选方向的预期时差</li>
+                        <li>读取并累加各麦对在该时差的分数</li>
+                        <li>从方向热图取峰，再按需跟踪</li>
+                    </ol>
+                    <p class="small">与 GCC-PHAT 几何法的区别：SRP 不先为每对麦选定唯一峰值，而是直接比较多个候选方向。</p>
+                </figure>
+            </article>
+            <article id="tracking">
+                <h3>ODAS、Kalman 与粒子滤波 · 从一帧角度变成一条轨迹</h3>
+                <dl>
+                    <dt>思路</dt>
+                    <dd>ODAS 是定位、跟踪、分离的 C 系统。Kalman 以位置和速度预测下一帧，再用测到的方向修正；粒子滤波同时保留一批可能轨迹，可表示两个仍未确定的方向。</dd>
+                    <dt>怎么执行</dt>
+                    <dd>由 SRP 等产生带时间戳的候选峰 → 把峰和已有轨迹做关联 → Kalman 按测量与过程不确定性更新；粒子版传播、按似然加权、必要时重采样。ODAS 先按真实几何配置离线运行。</dd>
+                    <dt>适用与限制</dt>
+                    <dd>会议中的移动和短时遮挡；Kalman 成本低，但单一高斯难表达多解；粒子越多越贵。跟踪能平滑抖动，也会引入转向响应滞后。角度跨 ±180° 时需处理环绕。</dd>
+                </dl>
+                <p class="small">出处：<a href="https://github.com/introlab/odas">IntRoLab ODAS</a> · <a
+                        href="https://doi.org/10.1115/1.3662552">Kalman 原论文</a> · <a
+                        href="https://doi.org/10.1109/78.978374">粒子滤波综述</a></p>
+            </article>
+            <article id="music">
+                <h3>MUSIC 与 NormMUSIC · 找不落入噪声子空间的方向</h3>
+                <dl>
+                    <dt>思路</dt>
+                    <dd>多麦在多帧上形成的相关矩阵可拆成主信号和噪声两部分。来自真实方向的阵列响应应与噪声部分近乎垂直；NormMUSIC 先归一化各频点方向谱，降低少数高能频点独占的风险。</dd>
+                    <dt>怎么执行</dt>
+                    <dd>由 STFT 快拍估每频协方差 → 按假定源数做特征分解 → 扫描方向响应与噪声子空间的投影 → 普通或归一化后跨频聚合取峰。</dd>
+                    <dt>适用与限制</dt>
+                    <dd>用于阵列已校准、快拍足够的高分辨率诊断；相干反射、源数估错、通道失配会破坏子空间。NormMUSIC 也可能过分抬高低质量频点。</dd>
+                </dl>
+                <p class="small">出处：<a href="https://doi.org/10.1109/TAP.1986.1143830">Schmidt：MUSIC</a> · <a
+                        href="https://pyroomacoustics.readthedocs.io/en/pypi-release/pyroomacoustics.doa.html">pyroomacoustics
+                        DoA 参考</a></p>
+            </article>
+            <article id="wideband">
+                <h3>CSSM、WAVES、TOPS · 把多个频点的方向线索结合起来</h3>
+                <dl>
+                    <dt>思路</dt>
+                    <dd>各频点的阵列相位不同，不能直接平均。CSSM 先把不同频点的空间统计对齐到参考频率；WAVES 对齐后对信号子空间的证据加权融合；TOPS 在每个候选方向检验跨频信号与噪声子空间的正交性。
+                    </dd>
+                    <dt>怎么执行</dt>
+                    <dd>估每频协方差及子空间；CSSM 用初值构造聚焦矩阵并对齐相加，再跑子空间扫描；WAVES 按可靠程度融合聚焦后的子空间；TOPS 随候选方向变换参考子空间，检查堆叠投影矩阵的最小奇异值。
+                    </dd>
+                    <dt>适用与限制</dt>
+                    <dd>离线宽带对照，能研究多频点、多源；受初值、频点选择、快拍、混响和源数影响。宽带可用不等于可在 48 kHz 流式实时。</dd>
+                </dl>
+                <p class="small">出处：<a
+                        href="https://pyroomacoustics.readthedocs.io/en/pypi-release/pyroomacoustics.doa.html">pyroomacoustics
+                        方法与原论文索引</a></p>
+            </article>
+            <article id="seld">
+                <h3>DCASE STARSS23 SELD baseline · 又识别类别，又定位</h3>
+                <dl>
+                    <dt>思路</dt>
+                    <dd>不仅回答「在左边」，还回答「左边是说话还是脚步」；网络从时频和空间特征同时预测活动类别、方向，具体版本还可有距离输出。</dd>
+                    <dt>怎么执行</dt>
+                    <dd>按官方 24 kHz 四路 MIC 或 FOA 提取相应特征，按官方 dev 协议训练与验证，在固定评估划分输出逐帧类别和方向，再使用官方脚本。</dd>
+                    <dt>适用与限制</dt>
+                    <dd>真实多人、多事件外部对照，不是六麦通用定位。MIC 和 FOA 通道含义不同，项目未确认可直接复用权重；换阵列须验证或重训。</dd>
+                </dl>
+                <p class="small">出处：<a href="https://github.com/sharathadavanne/seld-dcase2023">DCASE 2023 官方
+                        baseline</a></p>
+            </article>
+            <article id="doa-hybrid">
+                <h3>神经 VAD / mask 加权与 Cross3D</h3>
+                <dl>
+                    <dt>思路</dt>
+                    <dd>VAD 门控只在「像有人讲话」时更新；mask 加权在同一帧内突出像目标语音的频点。Cross3D 则用因果 3D CNN 学习 SRP 热图随时间的变化，直接改善轨迹输出。</dd>
+                    <dt>怎么执行</dt>
+                    <dd>先用 RNNoise 等提供语音活动概率并对齐 SRP 时间戳；比较无门控、仅门控、时频权重再加跟踪。Cross3D 另外核对热图网格、时序缓存、训练阵列与权重。</dd>
+                    <dt>适用与限制</dt>
+                    <dd>嘈杂讲话和移动源；门控误判会漏掉弱话音，mask 与多麦 STFT 不对齐会削弱真峰。Cross3D 是研究对照，AGPL-3.0 和模型资产须另审。</dd>
+                </dl>
+                <p class="small">出处：<a href="https://github.com/xiph/rnnoise">RNNoise</a> · <a
+                        href="https://github.com/DavidDiazGuerra/Cross3D">Cross3D 原作者仓库</a></p>
+            </article>
+        </section>
+
+        <section aria-labelledby="bf">
+            <h2 id="bf">4. 波束形成</h2>
+            <p>定位像找说话的人；波束形成像把几个麦克风合成一只朝那个人「听」的麦。通常输出一路，目标方向可来自真实标签（oracle）、定位器或语音统计。</p>
+            <article id="das">
+                <h3>Delay-and-Sum 与超指向波束</h3>
+                <dl>
+                    <dt>思路</dt>
+                    <dd>DAS 把目标到各麦的时间差补齐再平均；超指向在保持目标响应的同时，利用扩散噪声在各麦间的相关性选择权重。</dd>
+                    <dt>怎么执行</dt>
+                    <dd>从坐标与方向算分数采样延时或频域相位；DAS 对齐加权求和。超指向建立扩散噪声协方差，求出抑噪权重，并用白噪声增益 WNG 下限或加载限制权重放大。</dd>
+                    <dt>适用与限制</dt>
+                    <dd>DAS 是 16/48 kHz 第一条稳定校验线；小阵列低频分不清方向。超指向更能压扩散噪声，却更依赖匹配，有通道增益／相位误差时退回 DAS 对照。</dd>
+                </dl>
+                <p class="small">出处：<a
+                        href="https://pyroomacoustics.readthedocs.io/en/pypi-release/pyroomacoustics.beamforming.html">pyroomacoustics
+                        波束实现</a> · <a href="Algorithm_Survey_Report.md">项目 §3</a></p>
+            </article>
+            <article id="mvdr">
+                <h3>MVDR · 保持目标响应不变，让输出干扰最小</h3>
+                <dl>
+                    <dt>思路</dt>
+                    <dd>给每支麦不同的复数权重，目标方向通过时保持规定增益，其余方向尽量互相抵消。</dd>
+                    <dt>怎么执行</dt>
+                    <dd>多路 STFT → 用停顿或 mask 估噪声协方差 → 用已知 DoA 或相对传递函数 RTF 构造目标响应 → 正则化后解线性系统 → 归一化、合成单路。</dd>
+                    <dt>适用与限制</dt>
+                    <dd>会议阵列 P0，先用真值方向量空间核上限，再换估计方向。噪声统计中混进目标、矩阵病态、方向偏差会抵消本应保留的语音。</dd>
+                </dl>
+                <p class="small">出处：<a href="https://github.com/fgnt/pb_bss">Paderborn pb_bss 空间滤波参考</a></p>
+                <figure class="flow">
+                    <figcaption>MVDR：目标方向和噪声统计如何汇合（简化示意）</figcaption>
+                    <ol>
+                        <li>多麦分帧，得到各麦频谱</li>
+                        <li>估计跨麦噪声统计，并取得目标方向或 RTF</li>
+                        <li>求使目标响应不变、输出功率最小的权重</li>
+                        <li>对各麦加权求和，合成单路</li>
+                    </ol>
+                    <p class="small">如果目标方向或噪声统计估错，权重也可能把目标语音压掉。</p>
+                </figure>
+            </article>
+            <article id="gev">
+                <h3>GEV + BAN · 优先让目标比噪声更强</h3>
+                <dl>
+                    <dt>思路</dt>
+                    <dd>GEV 使输出目标与噪声功率的比值最大，不保证目标频响不变；BAN 作盲解析归一化以缓解尺度／频谱失衡。</dd>
+                    <dt>怎么执行</dt>
+                    <dd>分别估语音、噪声的跨麦协方差矩阵 → 解广义特征问题取最优方向 → 可应用 BAN 和相位一致化 → 输出单路。</dd>
+                    <dt>适用与限制</dt>
+                    <dd>在干扰大、能获得可靠 mask 或统计时作为 MVDR 对照；要同时报目标失真，BAN 不等于完整无失真约束。</dd>
+                </dl>
+                <p class="small">出处：<a href="https://github.com/fgnt/pb_bss">pb_bss 的 GEV 与 BAN</a></p>
+            </article>
+            <article id="gsc">
+                <h3>GSC · 用一条旁路听干扰，再从目标支路减掉</h3>
+                <dl>
+                    <dt>思路</dt>
+                    <dd>把带约束波束拆成固定目标通道与自适应干扰消除器。阻塞矩阵试图从辅助通道去掉目标，只留下可用的干扰参考。</dd>
+                    <dt>怎么执行</dt>
+                    <dd>固定对准目标 → 生成阻塞后的参考 → 用自适应滤波估主通道干扰 → 相减。按活动状态决定何时更新。</dd>
+                    <dt>适用与限制</dt>
+                    <dd>可追踪变化的干扰；若方向偏差或混响导致目标泄漏到旁路，消除器会误删目标，需观察泄漏与语音区间失真。</dd>
+                </dl>
+                <p class="small">出处：<a href="https://doi.org/10.1109/TAP.1982.1142739">Griffiths 与 Jim：GSC</a></p>
+            </article>
+            <article id="mwf">
+                <h3>MWF 与 MVDR + Wiener 后滤波</h3>
+                <dl>
+                    <dt>思路</dt>
+                    <dd>多通道 Wiener 滤波（MWF）最小化输出与指定参考麦目标的均方误差；可以接受少量目标衰减来进一步抑噪。目标空间统计近似秩一等条件下，可看成 MVDR 再接 Wiener 增益。</dd>
+                    <dt>怎么执行</dt>
+                    <dd>估语音、噪声协方差和参考麦 → 解多通道最小均方误差权重；或先按 MVDR 输出单路，再估该输出的信噪比作逐频后滤波。保留只做 MVDR 的对照。</dd>
+                    <dt>适用与限制</dt>
+                    <dd>远场增强的可解释组合。非秩一、目标定义变化、估计错误时，两条实现不一定等价；不能用降噪量掩盖目标衰减。</dd>
+                </dl>
+                <p class="small">出处：<a href="https://github.com/fgnt/pb_bss">多通道 Wiener 参考实现</a> · <a
+                        href="Algorithm_Survey_Report.md">项目 §1、§3</a></p>
+            </article>
+            <article id="tdfb">
+                <h3>SOF TDFB · 预先设计好的时域波束</h3>
+                <dl>
+                    <dt>思路</dt>
+                    <dd>为每支麦设计一条有限长度 FIR，然后叠加；换方向是切换预计算系数，不等于在线从声音学权重。</dd>
+                    <dt>怎么执行</dt>
+                    <dd>用目标几何和方向设计系数 → 生成 SOF 配置 → 各麦 PCM 逐块滤波求和；调研版约束包含最多 16 个 FIR、每个不超过 256 taps、系数块不超过 16
+                        KiB，具体以固定版及平台为准。</dd>
+                    <dt>适用与限制</dt>
+                    <dd>固定方向、固件预算受限时的下沉候选；用户态验证不能代替实板拓扑、通道映射和切换连续性验收。</dd>
+                </dl>
+                <p class="small">出处：<a href="https://github.com/thesofproject/sof/tree/main/src/audio/tdfb">Sound Open
+                        Firmware TDFB 源码</a></p>
+            </article>
+            <article id="tas">
+                <h3>FaSNet-TAC · 用神经网络学习过滤并求和</h3>
+                <dl>
+                    <dt>思路</dt>
+                    <dd>FaSNet 在时域学习每支麦的短时滤波器。TAC（Transform-Average-Concatenate）先变换各麦特征、平均共享再拼回每路，使模型可接收不同数量的麦。</dd>
+                    <dt>怎么执行</dt>
+                    <dd>多路同步 PCM → 分块编码并提取跨麦线索 → TAC 交换信息 → 预测各麦时域滤波器 → 求和及重建。按 Asteroid/PyTorch 参照核对流式上下文和权重。</dd>
+                    <dt>适用与限制</dt>
+                    <dd>多麦分离或增强质量研究。可变 M 不代表跨阵列泛化、目标由 DoA 自动指定或低延迟；调研稿未确认现成目标几何的因果权重。</dd>
+                </dl>
+                <p class="small">出处：<a href="https://github.com/asteroid-team/asteroid">Asteroid 实现</a> · <a
+                        href="https://arxiv.org/abs/1910.14104">TAC 论文</a></p>
+            </article>
+            <article id="mask-bf">
+                <h3>mask-MVDR / mask-GEV 与可选神经后滤波</h3>
+                <dl>
+                    <dt>思路</dt>
+                    <dd>网络先估时频点属于目标还是干扰；传统空间核用掩码选更有代表性的观测，计算 MVDR 或 GEV。额外 DNN 后滤波则处理已经合成的一路音频。</dd>
+                    <dt>怎么执行</dt>
+                    <dd>同一 STFT 时间轴生成 mask → 以 mask 加权多麦外积，得到两类协方差 → 构建稳定权重 → 合成；可在同一路输出上单独打开后滤波做增益归因。</dd>
+                    <dt>适用与限制</dt>
+                    <dd>项目 P0 目标，NS 与 BF 可用同一次运行按不同指标评分；空间核可先验证，训练完成的 mask、语义、权重许可未锁定前不算完整可执行。单路 mask
+                        能给多麦统计加权，但不替代所有麦的真实波形。</dd>
+                </dl>
+                <p class="small">出处：<a href="https://github.com/espnet/espnet">ESPnet 多通道 recipes</a> · <a
+                        href="https://github.com/fgnt/pb_bss">pb_bss 空间核</a></p>
+            </article>
+        </section>
+
+        <section aria-labelledby="aec">
+            <h2 id="aec">5. 声学回声消除</h2>
+            <p>免提设备播放远端声音，麦克风会把它录回去。AEC 根据实际播放参考估计「这段声音经过扬声器和房间后，在每支麦上是什么样」，再减去估计值。双讲时还必须保留近端正在说的话。</p>
+            <p class="callout"><b>三种拓扑分开：</b>逐麦 <code>M→M</code> 用 M×R 条路径，本期须验证 6×1；显式跨麦估计／空间残余抑制才叫联合
+                AEC；<code>BF→1 路 AEC</code> 是组装对照，不替代逐麦验收。</p>
+            <article id="adaptive">
+                <h3>NLMS、PBFDAF、FDKF · 三种估计回声路径的方法</h3>
+                <dl>
+                    <dt>思路</dt>
+                    <dd>NLMS 用预测误差更新时域滤波器，并按参考能量归一化步长。PBFDAF 把长路径分成多个分区，在频域高效卷积。FDKF 用路径和观测的不确定性调更新量，帮助区分路径变化与双讲干扰。</dd>
+                    <dt>怎么执行</dt>
+                    <dd>对齐播放参考；每麦把 R 路滤波结果求和，减去预测回声。NLMS 逐样点或分帧教学；PBFDAF 对重叠分块做 FFT、分区累乘与频域更新；FDKF 估状态和噪声功率后按 Kalman
+                        增益更新。</dd>
+                    <dt>适用与限制</dt>
+                    <dd>NLMS 验接线，PBFDAF 用于长回声尾，FDKF 做双讲／收敛对照。停顿、双讲、参考过低时应控制更新。项目无步长控制的原型曾发散，不可做正式基线。</dd>
+                </dl>
+                <p class="small">出处：<a href="Algorithm_Survey_Report.md">项目 §4、§5、§9</a> · <a
+                        href="https://github.com/xiph/speexdsp/blob/SpeexDSP-1.2.1/libspeexdsp/mdf.c">分区频域实现示例</a></p>
+            </article>
+            <article id="mdf">
+                <h3>SpeexDSP MC-MDF · 显式配置多麦与多播放参考</h3>
+                <dl>
+                    <dt>思路</dt>
+                    <dd>MDF 是分区频域自适应滤波；多通道入口为各麦估计多条播放到采集的路径。共享自适应控制统计不等于显式跨麦空间联合。</dd>
+                    <dt>怎么执行</dt>
+                    <dd>用固定采样率、帧长、尾长和 M/R 创建状态 → 提供同一时间轴上的交错 capture/render PCM → 运行 echo cancellation → 校验 M
+                        路回声消除输出及维度。</dd>
+                    <dt>适用与限制</dt>
+                    <dd>6×1 P0，先做远端单讲、双讲和路径切换。SpeexDSP 1.2.1 reset 不覆盖全部多通道状态，复用要核对或非实时重建；还要测单麦削波、断线是否牵连其他麦。</dd>
+                </dl>
+                <p class="small">出处：<a
+                        href="https://github.com/xiph/speexdsp/blob/SpeexDSP-1.2.1/libspeexdsp/mdf.c">Xiph.Org SpeexDSP
+                        1.2.1 MDF 源码</a></p>
+                <figure class="flow">
+                    <figcaption>SpeexDSP MC-MDF：每支麦都减去自己的回声估计（简化示意）</figcaption>
+                    <ol>
+                        <li>对齐播放参考和多麦采集</li>
+                        <li>对每支麦预测各路参考产生的回声，并求和</li>
+                        <li>各麦录音分别减去自己的估计</li>
+                        <li>输出仍是多路；残差反馈给滤波器更新</li>
+                    </ol>
+                    <p class="small">双讲时，更新控制应防止把近端讲话学成回声。共享控制统计不是显式跨麦联合估计。</p>
+                </figure>
+            </article>
+            <article id="aec3">
+                <h3>WebRTC AEC3 · 通话框架中的自适应 AEC</h3>
+                <dl>
+                    <dt>思路</dt>
+                    <dd>使用播放缓冲、时延估计、自适应滤波，再估计不能由线性滤波预测的残余回声，对其做抑制。</dd>
+                    <dt>怎么执行</dt>
+                    <dd>用 10 ms APM API 持续提供播放与采集帧；内部按块处理并维护时延与滤波状态。先跑 1×1，再在固定构建记录配置、API 路数、内部处理路数、逐通道真实输出。</dd>
+                    <dt>适用与限制</dt>
+                    <dd>成熟 CPU 通话对照，16/48 kHz I/O；不同通道配置、立体声判定、内部降混和 wrapper 会改变行为，不能仅凭 6 路输入或 2 路参考声明完整 M×R。</dd>
+                </dl>
+                <p class="small">出处：<a
+                        href="https://webrtc.googlesource.com/src/+/b8f77ebd4857fd0ac8879672869a573eaab480d9/modules/audio_processing/aec3/">WebRTC
+                        固定版本 AEC3 源码</a></p>
+            </article>
+            <article id="render">
+                <h3>Speex 去相关与 PipeWire · 播放预处理和系统接线</h3>
+                <dl>
+                    <dt>思路</dt>
+                    <dd>左右同时播几乎一样的声音时，很难分别估两条路径；去相关尝试减少两路相似性。PipeWire 是音频图与 AEC backend 接线，不是新的回声滤波算法。</dd>
+                    <dt>怎么执行</dt>
+                    <dd>R=2 去相关实验要把同一份处理后 PCM 同时送实际播放和 AEC 参考；测参考相关性和音质。PipeWire 核对实际 SPA backend、时钟、缓冲、通道映射与输出路数。</dd>
+                    <dt>适用与限制</dt>
+                    <dd>多参考路径辨识诊断与系统级 E2E 对照；去相关不是 AEC3 下混，不应只改参考不改真实播放。接线打通也不证明内部联合 AEC。</dd>
+                </dl>
+                <p class="small">出处：<a href="https://github.com/xiph/speexdsp">SpeexDSP</a> · <a
+                        href="https://docs.pipewire.org/page_module_echo_cancel.html">PipeWire Echo Cancel 模块</a></p>
+            </article>
+            <article id="ms-aec">
+                <h3>Microsoft ICASSP 2022 ONNX baseline · 带播放参考的学习式基线</h3>
+                <dl>
+                    <dt>思路</dt>
+                    <dd>神经网络同时观察麦克风与远端播放的特征，估计需要从混合语音里去掉的回声，而不是把播放当普通背景噪声。</dd>
+                    <dt>怎么执行</dt>
+                    <dd>先按 16 kHz、1 麦 1 参考的官方脚本对齐 CPU 输出，核实 20 ms 窗／10 ms hop、输入顺序、图状态和输出边界；再把文件 demo 改为逐帧验证，最后检查
+                        OpenVINO 设备。</dd>
+                    <dt>适用与限制</dt>
+                    <dd>单麦远端单讲与双讲对照；文件示例不证明持续流式，也不能把多个独立实例称为联合多麦模型。</dd>
+                </dl>
+                <p class="small">出处：<a
+                        href="https://github.com/microsoft/AEC-Challenge/tree/f72bce1fbde4c0de466f26dbf2b8c81538b87877/baseline/icassp2022">Microsoft
+                        固定版模型与脚本</a></p>
+            </article>
+            <article id="dtln-aec">
+                <h3>DTLN-AEC · 加入远端参考的两级分离网络</h3>
+                <dl>
+                    <dt>思路</dt>
+                    <dd>与 DTLN 类似使用傅里叶和可学习基底两级增强，但两个阶段都能利用远端参考线索来区分回声与近端。</dd>
+                    <dt>怎么执行</dt>
+                    <dd>同步 16 kHz 麦克风和播放参考 → 用官方配套两张子图、固定分块和循环状态顺序逐步推理 → 重叠合成 → 对齐输出。</dd>
+                    <dt>适用与限制</dt>
+                    <dd>1×1 低复杂度模型对照。大小不同的 checkpoint 分开测；参考延迟／时钟偏差可能降低性能，代码许可和模型资产要分别核对。</dd>
+                </dl>
+                <p class="small">出处：<a href="https://github.com/breizhn/DTLN-aec">作者仓库</a> · <a
+                        href="https://arxiv.org/abs/2010.14337">DTLN-AEC 论文</a></p>
+                <figure class="flow">
+                    <figcaption>DTLN-AEC：两级网络都可利用远端参考（简化示意）</figcaption>
+                    <ol>
+                        <li>同时输入麦克风信号和播放参考</li>
+                        <li>以两路频域特征估计第一级输出</li>
+                        <li>结合播放参考，在学习到的基底进一步分离</li>
+                        <li>重叠相加，输出尽量保留近端的语音</li>
+                    </ol>
+                    <p class="small">原图：<a href="https://arxiv.org/html/2010.14337#S2.F2">DTLN-AEC 论文图 2：双输入架构</a>。</p>
+                </figure>
+            </article>
+            <article id="nkf">
+                <h3>NKF-AEC · 用神经网络学习 Kalman 更新</h3>
+                <dl>
+                    <dt>思路</dt>
+                    <dd>保留可解释的回声路径与减法，用小模型预测类似 Kalman 增益的更新量，决定何时多学习、何时避免被近端话音带偏。</dd>
+                    <dt>怎么执行</dt>
+                    <dd>对齐麦与参考并分帧 → 频域估计当前回声和误差 → 根据参考、误差与滤波状态预测更新 → 更新路径并重建残差。沿原作者脚本核对初始状态与时延。</dd>
+                    <dt>适用与限制</dt>
+                    <dd>单麦自适应与神经更新的研究对照，关注换路径和双讲；公开资产和许可需锁定，不能外推为多麦联合实现。</dd>
+                </dl>
+                <p class="small">出处：<a href="https://github.com/fjiang9/NKF-AEC">NKF-AEC 原作者代码</a></p>
+            </article>
+            <article id="aec-chain">
+                <h3>线性 MC-AEC → BF → DF3 · 可组装的混合对照</h3>
+                <dl>
+                    <dt>思路</dt>
+                    <dd>每麦先消主要回声；然后空间合成突出近端；最后 DF3 压残留背景。DF3 不看播放参考，所以这不是专门的回声感知 RES。</dd>
+                    <dt>怎么执行</dt>
+                    <dd>M 路 capture 与 R 路 render → 逐麦 AEC → 固定或自适应 BF → 48 kHz 单路 DF3。逐级保存输出；同时做关 DF3、关 AEC
+                        等对照，并固定比较时的波束权重。</dd>
+                    <dt>适用与限制</dt>
+                    <dd>调研稿的 W7 组装对照。不把最终单路降噪／衰减当逐麦 ERLE，也不视为补齐 echo-aware RES 资产。若先 BF 再 AEC，只按等语义单路输出比较。</dd>
+                </dl>
+                <p class="small">出处：<a href="Algorithm_Survey_Report.md">项目 §4、§8</a> · <a
+                        href="https://github.com/Rikorose/DeepFilterNet">DF3 参考</a></p>
+                <figure class="flow">
+                    <figcaption>MC-AEC → BF → DF3：三步处理必须分开看效果（简化示意）</figcaption>
+                    <ol>
+                        <li>输入多路麦克风和同步播放参考</li>
+                        <li>逐麦 AEC 后仍保留多路</li>
+                        <li>BF 突出目标方向并合成一路</li>
+                        <li>DF3 压低单路背景噪声</li>
+                    </ol>
+                    <p class="small">DF3 不接收播放参考；末端的总体衰减不能都算作 AEC 收益。</p>
+                </figure>
+            </article>
+            <article id="res">
+                <h3>线性 AEC + Deep RES 与 WebRTC 神经估计器接口</h3>
+                <dl>
+                    <dt>思路</dt>
+                    <dd>线性滤波之后还会剩扬声器失真或估计误差。Deep RES 利用参考、预估回声或残差判断哪里仍有回声；WebRTC 注入接口只说明可以替换某类估计器，不自带可用模型。</dd>
+                    <dt>怎么执行</dt>
+                    <dd>先固定线性消除器与输出拓扑，再核对网络吃的是原参考、估计回声、残差还是它们的谱；由模型估增益或残余回声功率，按实际接口接入，做有／无 RES 对照。</dd>
+                    <dt>适用与限制</dt>
+                    <dd>有非线性回声和双讲的补充研究；须明确中间信号物理含义、因果性、权重和许可，保留近端语音比多压一点声音更重要。</dd>
+                </dl>
+                <p class="small">出处：<a
+                        href="https://webrtc.googlesource.com/src/+/b8f77ebd4857fd0ac8879672869a573eaab480d9/modules/audio_processing/aec3/">WebRTC
+                        AEC3 固定版</a> · <a href="Algorithm_Survey_Report.md">项目 §4、§9</a></p>
+            </article>
+            <article id="research-aec">
+                <h3>GFTNN 与 Integrated_AEC_NR · 两个研究方向</h3>
+                <dl>
+                    <dt>思路</dt>
+                    <dd>GFTNN 把线性 AEC 与回声感知的神经后滤波相连；Integrated_AEC_NR 则是在传统处理框架中把回声和噪声压制结合，避免把不同处理段误当成独立同分布的干扰。</dd>
+                    <dt>怎么执行</dt>
+                    <dd>GFTNN 按论文/样例理解线性输出和网络训练损失，不把样例或 loss 当可运行推理。Integrated_AEC_NR 按源码验证输入、状态和输出，拆成只开 AEC、只开
+                        NR、同时开启三组对照。</dd>
+                    <dt>适用与限制</dt>
+                    <dd>用于理解回声与噪声共存的处理。调研稿未找到 GFTNN 可直接运行的推理代码、权重或明确许可；Integrated_AEC_NR 是 DSP 原型候选，需要核对通道和稳定性，不列为已证明的联合
+                        AEC。</dd>
+                </dl>
+                <p class="small">出处：<a href="https://arxiv.org/abs/2202.06850">GFTNN 论文</a> · <a
+                        href="https://github.com/echocatzh/GFTNN">GFTNN 示例／训练损失</a> · <a
+                        href="https://github.com/Arnout-Roebben/Integrated_AEC_NR">Integrated_AEC_NR 原型</a> · <a
+                        href="https://arxiv.org/abs/2412.04267">集成 AEC 与 NR 论文</a></p>
+            </article>
+        </section>
+
+        <section aria-labelledby="choose">
+            <h2 id="choose">6. 怎么选、怎么验</h2>
+            <div class="table-wrap">
+                <table>
+                    <thead>
+                        <tr>
+                            <th scope="col">问题</th>
+                            <th scope="col">第一步</th>
+                            <th scope="col">怎样知道真的有帮助</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>单麦风扇声太大</td>
+                            <td><a href="#spectral">Wiener</a>／<a href="#classic-ns">WebRTC NS</a> 作基线；16 kHz 加 <a
+                                    href="#gtcrn">GTCRN</a>，48 kHz 加 <a href="#fullband">DF3</a>。</td>
+                            <td>有对齐目标用 SI-SDR 等；有转写看 WER；听耳语是否被误删。DNSMOS 是模型估计，不是唯一结论。</td>
+                        </tr>
+                        <tr>
+                            <td>人往哪边走</td>
+                            <td><a href="#gcc">GCC-PHAT</a>、<a href="#srp">SRP-PHAT</a>，再加跟踪。</td>
+                            <td>用 LOCATA 真值，报角度误差、漏检、跟踪滞后；保留静态、移动和多源分组。</td>
+                        </tr>
+                        <tr>
+                            <td>突出某个方向的人</td>
+                            <td><a href="#das">DAS</a> 检验通道和坐标，再跑 <a href="#mvdr">MVDR</a>。</td>
+                            <td>同一阵列上比较真值方向、估计方向、误差注入。有真实参考才算波形分数；混响不是降噪的同义词。</td>
+                        </tr>
+                        <tr>
+                            <td>免提把远端声音传回去</td>
+                            <td><a href="#mdf">MC-MDF</a> 检查 6×1；<a href="#aec3">AEC3</a> 对标；完整双讲用项目可控合成。</td>
+                            <td>ERLE 只在远端单讲解释；双讲另看近端保持和剩余回声，测路径切换重收敛。单麦真实集不证明六麦。</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+            <p>执行顺序：先固定上游版本、许可证、模型、权重哈希、输入形状、初始化与采样率；再用简短样本对齐上游输出；最后用相同数据跑离线精度和持续流式，分开登记输入等待、设备处理、队列与拷贝。效果差时保留前后音频和失败片段，方便定位原因。
+            </p>
+            <p>工具分工：pyroomacoustics、nara_wpe、pb_bss 是离线参照；ESPnet 和 Asteroid 是模型／配方框架；Intel IPP/oneMKL 加速 CPU 的 FFT
+                等算子；OpenVINO CPU/NPU 是运行时，而非增强算法。先用 CPU 对齐，再测试显式 NPU 及 p95/p99、首帧、稳定流、复位、实际设备和资源占用；不要把 Python 参考耗时、作者自报
+                RTF 或 NPU 编译成功当成验收。</p>
+            <p class="warn callout">项目优先级是执行顺序，不是质量排名。权重未锁定、仅有研究代码、板级能力未实测应明确写成相应状态。</p>
+        </section>
+
+        <footer class="small"><a href="#top">返回顶部</a> · <a href="Algorithm_Survey_Report.md">算法选型最终报告</a> · <a
+                href="PTL358H_Mic_Array_PoC_Research_Report.html">PoC 调研报告</a> · <a
+                href="PTL358H_Mic_Array_PoC_Dataset_Guide.html">数据集调研手册</a></footer>
+    </main>
+    <script>
+        (() => {
+            const toc = document.getElementById('contents').cloneNode(true);
+            toc.id = 'floating-contents';
+            toc.classList.add('floating');
+            toc.querySelector('h2').id = 'floating-title';
+            toc.setAttribute('aria-labelledby', 'floating-title');
+
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.className = 'toggle';
+            button.setAttribute('aria-controls', toc.id);
+            const narrow = matchMedia('(max-width:1600px)');
+
+            function setOpen(open) {
+                toc.classList.toggle('open', open);
+                button.setAttribute('aria-expanded', String(open));
+                button.textContent = open ? '关闭目录' : '目录';
+            }
+
+            document.body.append(toc, button);
+            setOpen(false);
+            button.addEventListener('click', () => {
+                const open = !toc.classList.contains('open');
+                setOpen(open);
+                if (open) toc.querySelector('a').focus();
+            });
+            document.addEventListener('keydown', (event) => {
+                if (event.key === 'Escape' && narrow.matches && toc.classList.contains('open')) {
+                    setOpen(false);
+                    button.focus();
+                }
+            });
+            toc.addEventListener('click', (event) => {
+                const link = event.target.closest('a');
+                if (!link || !narrow.matches || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+                const target = document.getElementById(link.hash.slice(1));
+                setOpen(false);
+                target.setAttribute('tabindex', '-1');
+                target.focus({ preventScroll: true });
+            });
+
+            function markLocation() {
+                for (const link of toc.querySelectorAll('a')) {
+                    if (link.hash === location.hash) link.setAttribute('aria-current', 'location');
+                    else link.removeAttribute('aria-current');
+                }
+            }
+
+            markLocation();
+            addEventListener('hashchange', markLocation);
+        })();
+    </script>
+</body>
+
+</html>

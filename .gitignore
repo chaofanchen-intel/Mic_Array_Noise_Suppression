@@ -6,3 +6,4 @@ data/
 results/
 *.egg-info/
 .pytest_cache/
+external/*

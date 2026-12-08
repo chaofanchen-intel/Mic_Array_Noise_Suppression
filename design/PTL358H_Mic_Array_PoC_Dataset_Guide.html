@@ -1,0 +1,1219 @@
+<!doctype html>
+<html lang="zh-CN">
+
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <title>PTL 358H Mic Array PoC — 数据集调研手册</title>
+    <style>
+        :root {
+            --ink: #182230;
+            --muted: #596579;
+            --line: #d9e0e8;
+            --bg: #f4f6f9;
+            --blue: #2457a7;
+            --pale: #eaf1fc
+        }
+
+        * {
+            box-sizing: border-box
+        }
+
+        body {
+            margin: 0;
+            background: var(--bg);
+            color: var(--ink);
+            font: 15px/1.72 -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", sans-serif
+        }
+
+        main {
+            max-width: 1180px;
+            margin: 28px auto;
+            padding: 0 22px 60px
+        }
+
+        header {
+            background: #172b49;
+            color: white;
+            padding: 34px 40px;
+            border-radius: 8px
+        }
+
+        h1 {
+            font-size: 30px;
+            line-height: 1.3;
+            margin: 6px 0 12px
+        }
+
+        header p {
+            color: #dbe5f5
+        }
+
+        h2 {
+            font-size: 23px;
+            margin: 36px 0 14px;
+            border-bottom: 1px solid var(--line);
+            padding-bottom: 8px
+        }
+
+        h3 {
+            font-size: 18px;
+            margin: 0 0 6px
+        }
+
+        p {
+            margin: 7px 0
+        }
+
+        a {
+            color: var(--blue);
+            overflow-wrap: anywhere
+        }
+
+        code {
+            background: #eef1f5;
+            padding: 1px 4px;
+            border-radius: 4px;
+            overflow-wrap: anywhere
+        }
+
+        .small {
+            font-size: 13px;
+            color: var(--muted)
+        }
+
+        header .small {
+            color: #c6d5eb
+        }
+
+        .callout,
+        .warn {
+            background: var(--pale);
+            border-left: 4px solid var(--blue);
+            border-radius: 6px;
+            padding: 12px 16px;
+            margin: 14px 0
+        }
+
+        .warn {
+            background: #fff7e7;
+            border-color: #c58a22
+        }
+
+        .toc {
+            background: #fff;
+            border: 1px solid var(--line);
+            border-radius: 8px;
+            padding: 12px 18px;
+            margin: 16px 0
+        }
+
+        .toc h2 {
+            margin: 0 0 8px
+        }
+
+        .toc ol {
+            margin: 0;
+            padding-left: 24px
+        }
+
+        .toc li {
+            margin: 4px 0
+        }
+
+        .toc a {
+            text-decoration: none
+        }
+
+        .toc a:hover {
+            text-decoration: underline
+        }
+
+        .toc ul {
+            list-style: none;
+            padding: 0;
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0 14px
+        }
+
+        .floating-toc {
+            position: fixed;
+            top: 56px;
+            left: max(12px, calc((100% - 1180px) / 2 - 236px));
+            width: 220px;
+            max-height: calc(100dvh - 80px);
+            overflow: auto;
+            margin: 0;
+            font-size: 13px;
+            box-shadow: 0 2px 10px rgba(20, 35, 60, .08);
+            z-index: 10
+        }
+
+        .floating-toc ul {
+            display: block;
+            padding-left: 10px
+        }
+
+        .floating-toc a {
+            display: block;
+            overflow-wrap: anywhere
+        }
+
+        .floating-toc a[aria-current="location"] {
+            font-weight: 700;
+            background: var(--pale)
+        }
+
+        .floating-toc h2 {
+            font-size: 18px
+        }
+
+        .toc-toggle {
+            display: none
+        }
+
+        @media (max-width: 1650px) {
+            .floating-toc {
+                display: none;
+                inset: auto 16px 68px auto;
+                width: min(320px, calc(100% - 32px));
+                max-height: min(70dvh, calc(100dvh - 84px))
+            }
+
+            .floating-toc.is-open {
+                display: block
+            }
+
+            .toc-toggle {
+                display: block;
+                position: fixed;
+                right: 16px;
+                bottom: 16px;
+                z-index: 11;
+                background: #172b49;
+                color: #fff;
+                border: 0;
+                border-radius: 8px;
+                padding: 10px 16px;
+                font: inherit;
+                cursor: pointer
+            }
+        }
+
+        .table-wrap {
+            overflow-x: auto
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            background: #fff;
+            margin: 8px 0;
+            font-size: 14px
+        }
+
+        th,
+        td {
+            border: 1px solid var(--line);
+            padding: 8px 10px;
+            text-align: left;
+            vertical-align: top
+        }
+
+        th {
+            background: #edf1f6
+        }
+
+        article {
+            background: white;
+            border: 1px solid var(--line);
+            border-radius: 8px;
+            padding: 16px 20px;
+            margin: 12px 0
+        }
+
+        article header {
+            background: none;
+            color: inherit;
+            padding: 0
+        }
+
+        .tag {
+            display: inline-block;
+            font-size: 12px;
+            background: var(--pale);
+            color: #1d4789;
+            padding: 1px 8px;
+            border-radius: 12px
+        }
+
+        .tag.limited {
+            background: #fff0d4;
+            color: #7a5208
+        }
+
+        dl {
+            display: grid;
+            grid-template-columns: 8em minmax(0, 1fr);
+            gap: 5px 12px;
+            margin: 12px 0
+        }
+
+        dt {
+            font-weight: 650
+        }
+
+        dd {
+            margin: 0;
+            overflow-wrap: anywhere
+        }
+
+        footer {
+            border-top: 1px solid var(--line);
+            margin-top: 32px;
+            padding-top: 12px
+        }
+
+        @media (max-width: 600px) {
+            main {
+                margin: 12px auto;
+                padding: 0 12px 32px
+            }
+
+            header,
+            article {
+                padding: 14px
+            }
+
+            h1 {
+                font-size: 24px
+            }
+
+            dl {
+                display: block
+            }
+
+            dd {
+                margin-bottom: 8px
+            }
+        }
+
+        @media print {
+
+            .floating-toc,
+            .toc-toggle {
+                display: none !important
+            }
+
+            body,
+            main {
+                margin: 0;
+                padding: 0;
+                background: #fff
+            }
+
+            header,
+            header p,
+            header .small {
+                background: #fff;
+                color: var(--ink)
+            }
+
+            h2,
+            h3 {
+                break-after: avoid
+            }
+
+            article {
+                break-inside: avoid
+            }
+        }
+    </style>
+</head>
+
+<body>
+    <main id="top">
+        <header>
+            <p class="small">MIC ARRAY NOISE SUPPRESSION PoC · PTL 358H · DATASET GUIDE</p>
+            <h1>麦克风阵列音频处理：数据集调研手册</h1>
+            <p>从一段录音里能知道什么？把哪些数据交给算法，才能判断它真的变好了？</p>
+            <p class="small">项目本地状态采用 2026-12-06 W1 快照；官方发布规模与本地持有量分开记录。</p>
+        </header>
+
+        <nav class="toc" aria-labelledby="contents">
+            <h2 id="contents">2. 目录</h2>
+            <ol>
+                <li><a href="#primer">入门：音频和答案是两回事</a></li>
+                <li value="3"><a href="#speech">多通道语音</a>
+                    <ul>
+                        <li><a href="#realman">RealMAN</a></li>
+                        <li><a href="#dipco">DiPCo</a></li>
+                        <li><a href="#ami">AMI</a></li>
+                        <li><a href="#easycom">EasyCom</a></li>
+                        <li><a href="#chime3">CHiME-3</a></li>
+                        <li><a href="#chime4">CHiME-4</a></li>
+                        <li><a href="#chime48">CHiME-3 原始 48 kHz</a></li>
+                        <li><a href="#chime6">CHiME-6</a></li>
+                        <li><a href="#reverb">REVERB</a></li>
+                        <li><a href="#libricss">LibriCSS</a></li>
+                        <li><a href="#spear">SPEAR</a></li>
+                        <li><a href="#conferencing">ConferencingSpeech 2021</a></li>
+                    </ul>
+                </li>
+                <li><a href="#localization">声源定位</a>
+                    <ul>
+                        <li><a href="#locata">LOCATA</a></li>
+                        <li><a href="#starss23">STARSS23</a></li>
+                        <li><a href="#tau-nigens">TAU-NIGENS</a></li>
+                    </ul>
+                </li>
+                <li><a href="#enhancement">回声消除与单通道降噪</a>
+                    <ul>
+                        <li><a href="#aec">AEC Challenge</a></li>
+                        <li><a href="#smard">SMARD</a></li>
+                        <li><a href="#dns">DNS 5</a></li>
+                        <li><a href="#ears">EARS</a></li>
+                    </ul>
+                </li>
+                <li><a href="#materials">干净语音、噪声和房间响应</a>
+                    <ul>
+                        <li><a href="#librispeech">LibriSpeech</a></li>
+                        <li><a href="#vctk">VCTK</a></li>
+                        <li><a href="#wsj0">WSJ0</a></li>
+                        <li><a href="#musan">MUSAN</a></li>
+                        <li><a href="#chime-noise">CHiME-3 背景噪声</a></li>
+                        <li><a href="#demand">DEMAND</a></li>
+                        <li><a href="#wham">WHAM!</a></li>
+                        <li><a href="#fsd50k">FSD50K</a></li>
+                        <li><a href="#mird">MIRD</a></li>
+                        <li><a href="#dechorate">dEchorate</a></li>
+                        <li><a href="#ace">ACE</a></li>
+                        <li><a href="#tau-snoise">TAU-SNoise</a></li>
+                        <li><a href="#tau-srir">TAU-SRIR</a></li>
+                        <li><a href="#myriad">MYRiAD</a></li>
+                        <li><a href="#but">BUT ReverbDB</a></li>
+                    </ul>
+                </li>
+                <li><a href="#project-track">项目测试设计与选型</a>
+                    <ul>
+                        <li><a href="#syn">项目 SYN 轨</a></li>
+                        <li><a href="#selection">按任务选数据</a></li>
+                        <li><a href="#readiness">正式评分前检查</a></li>
+                    </ul>
+                </li>
+            </ol>
+        </nav>
+
+        <h2 id="primer">1. 入门：音频和答案是两回事</h2>
+        <p>想象你在开视频会议：房间里有风扇、有人走动、屏幕里的同事正在说话。设备上几颗麦克风同时听到这些声音。数据集可能给你这些录音，也可能额外告诉你发声者的位置、说了什么、扬声器播放了什么，或提供一份干净的目标声音。<b>这些不同的答案决定了这份数据能测什么。</b>
+        </p>
+        <div class="table-wrap">
+            <table>
+                <thead>
+                    <tr>
+                        <th scope="col">任务</th>
+                        <th scope="col">通俗解释</th>
+                        <th scope="col">怎样才有可评分的证据</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <th scope="row">NS · 降噪</th>
+                        <td>压低风扇、街道等噪声，尽量保留讲话。</td>
+                        <td>有对齐的干净目标，可比较波形（如 SI-SDR）；只有转写，则测识别字错率 WER；没有参照时用听测或模型估分（如 DNSMOS）。</td>
+                    </tr>
+                    <tr>
+                        <th scope="row">BF · 波束形成</th>
+                        <td>利用多支麦克风的声音差异，突出某个方向或说话人。</td>
+                        <td>需要真实多路同步输入和明确的目标，可用对齐的目标波形或转写评分；若算法要用方向，还需坐标或自行估计方向，两类结果分开。</td>
+                    </tr>
+                    <tr>
+                        <th scope="row">DoA · 声源方向</th>
+                        <td>判断声音从正前、左边还是上方来。</td>
+                        <td>需要麦克风位置、时间对齐的真实声源方向或位置及发声时段；可测角度误差、漏检和误检。</td>
+                    </tr>
+                    <tr>
+                        <th scope="row">AEC · 回声消除</th>
+                        <td>把对方声音从本机扬声器绕回麦克风的那部分去掉。</td>
+                        <td>通常要有同步的播放参考（loopback）；只有远端说话时可看回声衰减 ERLE，双方同时说话时还要看本地语音是否被误伤。</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+        <div class="callout"><b>几个容易混淆的词：</b>通道是独立录音信号，复制一路不等于多一支麦；采样率 48 kHz 表示每通道每秒 48,000 个样点，16 kHz
+            上采样不会产生原本没录到的高频。<b>近讲麦</b>录到的是嘴边声音，不是阵列位置的干净波形；<b>转写</b>是文字，不是音频。<b>RIR</b>（房间脉冲响应）描述一个短声从某个位置传到麦克风后如何衰减和反射；把干净语音通过它，可以生成一段带房间声的语音。
+        </div>
+        <div class="warn"><b>怎么读测试范围：</b>train 用来训练，dev 用来开发或选参数，test/eval 用来报告最终结果；dev 有时还包含出版方固定的 dev-test。blind
+            指测试时答案被隐藏或未随输入发放，不代表声学参考一定存在。“已落盘”只表示 W1 下载状态，不表示已解包、已逐样本对齐、已进评测或已获商业授权。</div>
+
+        <section aria-labelledby="speech">
+            <h2 id="speech">3. 多通道语音：降噪、波束形成与会议识别</h2>
+            <article id="realman">
+                <h3>3.1 RealMAN · 多环境普通话与移动声源</h3>
+                <span class="tag">48 kHz · 32 麦 · 语音增强 / 定位</span>
+                <p>把播放普通话的扬声器当成说话人，带着它走进不同真实环境，同时用阵列录音并记录它在什么位置。</p>
+                <dl>
+                    <dt>规模与场景</dt>
+                    <dd>官方全量为 32 种场景的 83.7 小时语音录音（静态 48.3 h、移动 35.4 h），另有 31 种场景的 144.5 小时背景噪声；含室内、室外、半室外和交通场景。原始播放语料约
+                        35 h，不等于录制总时长。</dd>
+                    <dt>音频与标注</dt>
+                    <dd>阵列音频按通道存 FLAC；有转写、场景信息和静态／移动位置 CSV（方位、俯仰、距离），位置由鱼眼影像跟踪扬声器得到。增强目标 <code>dp_speech</code>
+                        是用估计的直达路径得到的参考麦 CH0 目标，不是无响室原声或 32 路干净目标。</dd>
+                    <dt>官方测试集</dt>
+                    <dd><code>test</code> 有已混合的 <code>ma_noisy_speech</code>、直达声目标和定位标注；<code>test_raw</code>
+                        是原始测试素材，含静态语音 6.8 h、移动语音 4.8 h、噪声 22.2 h。前者可做官方测试，后者自混应另列，不能把两者当作两套独立成绩。</dd>
+                    <dt>本地与许可</dt>
+                    <dd>W1 的 test/test_raw 和必要元数据共 68 个文件，约 140.6 GB；64 个音频归档通过上游 LFS SHA-256 核对，未取 train/val。CC BY 4.0。
+                    </dd>
+                    <dt>适用与限制</dt>
+                    <dd>可做静态／移动 DoA 和 48 kHz NS/BF；可固定真实 6 麦子阵做 48→16 kHz 配对评测。评分前核对 CH0 目标和所选子阵的关系。不提供通话近端双讲与同步播放参考的
+                        AEC 基准。</dd>
+                </dl>
+                <p class="small"><b>出处：</b>西湖大学 Audio Lab 的 RealMAN 项目团队。<a
+                        href="https://github.com/Audio-WestlakeU/RealMAN">官方 README、采集与测试文件结构</a> · <a
+                        href="https://huggingface.co/datasets/AISHELL/RealMAN">发布文件</a></p>
+            </article>
+            <article id="dipco">
+                <h3>3.2 DiPCo · 四个人的真实英语晚餐对话</h3>
+                <span class="tag">16 kHz · 每台 7 麦 · 远场识别</span>
+                <p>四个人坐在餐桌旁自然聊天，多台阵列从房间里的不同位置录下同一场谈话。</p>
+                <dl>
+                    <dt>规模与场景</dt>
+                    <dd>10 场，每场约 15–45 分钟；每场 4 人、5 台远场设备，每台 7 麦。日常住宅、自然轮流与重叠讲话，不是读稿或数字混音。</dd>
+                    <dt>音频与标注</dt>
+                    <dd>每位参与者有单通道近讲录音；提供人工转写，可按语句、说话人和会话组织评测。近讲与远场是不同拾音点，不是同一点的 clean/noisy 对。</dd>
+                    <dt>官方测试集</dt>
+                    <dd>官方语料为基准用途，使用发布的 dev/eval 会话划分（各 5 场）；不要把同一场的五台设备或多个片段切到不同划分。</dd>
+                    <dt>本地与许可</dt>
+                    <dd><code>DipCo.tgz</code> 约 13.4 GB，发布 MD5 已通过。CDLA-Permissive 1.0；历史隔离残片不用。</dd>
+                    <dt>适用与限制</dt>
+                    <dd>用单台设备的六个环上麦克风做 16 kHz BF/NS 后接 ASR，比较 WER；核对环上通道顺序，不拼接跨设备信号。没有逐帧 DoA 真值，也不把近讲信号当 SI-SDR 真值。</dd>
+                </dl>
+                <p class="small"><b>出处：</b>Amazon 研究团队与约翰斯·霍普金斯大学研究者。<a
+                        href="https://zenodo.org/records/8122551">官方发布与原论文</a></p>
+            </article>
+            <article id="ami">
+                <h3>3.3 AMI Meeting Corpus · 有耳麦与阵列的真实会议</h3>
+                <span class="tag">16 kHz · 8 麦圆阵 · 会议增强</span>
+                <p>想看一群人在会议室里如何轮流发言、抢话或讨论时，桌面阵列能录到什么。</p>
+                <dl>
+                    <dt>规模与场景</dt>
+                    <dd>全量约 100 小时；约三分之二为扮演产品设计团队的会议，其余为自然会议。原始项目同步采集远场、耳麦及多视角视频等。</dd>
+                    <dt>音频与标注</dt>
+                    <dd>项目所选阵列为两套各 8 麦的圆阵（半径约 10 cm）；公开标注有转写及部分词级时间、说话人活动、对话行为等信息，依标注版本确认。</dd>
+                    <dt>官方测试集</dt>
+                    <dd>正式对比须标明采用的 AMI 官方或基线 recipe 会话划分，按会议 ID 计数。单场 <code>ES2008a</code> 是本项目的小样本，不等同完整测试集，不凭此报告 AMI
+                        榜单成绩。</dd>
+                    <dt>本地与许可</dt>
+                    <dd>仅 ES2008a：两套阵列各 8 路，加 4 路耳麦共 20 个 WAV，另有公开标注包，无视频。官方对信号、转写和部分标注采用 CC BY 4.0。</dd>
+                    <dt>适用与限制</dt>
+                    <dd>适合 4/8 麦子阵的流程冒烟、会议 WER 和重叠段诊断；耳麦用于识别或说话人相关分析，不当作阵列参考麦的逐样本真值。</dd>
+                </dl>
+                <p class="small"><b>出处：</b>欧盟 AMI 联合研究项目；录制点包括爱丁堡大学、IDIAP 研究所、荷兰 TNO，资料由爱丁堡大学托管。<a
+                        href="https://groups.inf.ed.ac.uk/ami/corpus/">AMI 官方语料说明</a> · <a
+                        href="https://groups.inf.ed.ac.uk/ami/download/">下载与标注</a></p>
+            </article>
+            <article id="easycom">
+                <h3>3.4 EasyCom · 从眼镜佩戴者的视角听对话</h3>
+                <dl>
+                    <dt>规模与场景</dt>
+                    <dd>超过 5 小时的多模态数据；多人在嘈杂环境中交谈，佩戴者会转头，声源相对眼镜的方向随之改变。</dd>
+                    <dt>音频与标注</dt>
+                    <dd>48 kHz，6 路为 4 路眼镜麦加 2 路入耳麦；完整发布含同步视频、说话人位姿、语音活动、近讲麦、转写、说话目标和身份标记。</dd>
+                    <dt>官方测试集</dt>
+                    <dd>项目取原始 EasyCom sessions 10/11；不等于 SPEAR Eval，也不等于完整视听测试。</dd>
+                    <dt>本地与许可</dt>
+                    <dd>W1 仅音频，214 个对象约 4.6 GB；不默认有完整视频和标注。CC BY-NC 4.0。</dd>
+                    <dt>适用与限制</dt>
+                    <dd>验证穿戴式 BF/NS、运动条件下的语音保留；做 DoA 或 WER 需分别配齐位姿或转写。眼镜和双耳几何不是六麦平板。</dd>
+                </dl>
+                <p class="small"><b>出处：</b>Facebook Reality Labs Research（现 Meta Reality Labs）。<a
+                        href="https://arxiv.org/abs/2107.04174">原作者论文与数据入口</a></p>
+            </article>
+            <article id="chime3">
+                <h3>3.5 CHiME-3 · 在公交、咖啡馆、步行区和路口读新闻</h3>
+                <dl>
+                    <dt>规模与场景</dt>
+                    <dd>真人在四种环境读 WSJ 英语新闻；另以干净语音和现场噪声构造模拟条件。挑战按语句计：train 8,738、dev 3,280、test 2,640，和 LDC
+                        按录音小时计的发布规模不是同一个口径。</dd>
+                    <dt>音频与标注</dt>
+                    <dd>16 kHz / 16-bit，CH1–6 是平板阵列；实录另有 CH0 近讲麦。提供连续或已切语音、JSON 时间边界与场景、DOT/TRN 转写。</dd>
+                    <dt>官方测试集</dt>
+                    <dd><code>et05</code> 真实、模拟各 1,320 条（每类环境 330 条），应分开报告；<code>dt05</code> 用于开发。</dd>
+                    <dt>本地与许可</dt>
+                    <dd>W1 未取得受 LDC 条款约束的 LDC2017S24；公开背景噪声包不是语音主库。</dd>
+                    <dt>适用与限制</dt>
+                    <dd>用六麦 BF/NS 比较远场 WER；模拟部分核对参考定义后可做配对评分。实录 CH0 只近似对齐，且不是阵列麦处的干净目标。</dd>
+                </dl>
+                <p class="small"><b>出处：</b>CHiME-3 挑战组，由谢菲尔德大学、Inria、MERL、Fondazione Bruno Kessler 等机构的研究者组织；LDC
+                    发行主语料。<a href="https://www.chimechallenge.org/challenges/chime3/data">官方语句与文件清单</a> · <a
+                        href="https://catalog.ldc.upenn.edu/LDC2017S24">LDC 目录</a></p>
+            </article>
+            <article id="chime4">
+                <h3>3.6 CHiME-4 · 同一套平板录音，比一麦、二麦和六麦</h3>
+                <dl>
+                    <dt>规模与场景</dt>
+                    <dd>复用 CHiME-3 的四类噪声场景及真实／模拟池；真实录音涉及 12 位说话人，不是三套新语料。</dd>
+                    <dt>音频与标注</dt>
+                    <dd>16 kHz 发布，CH2 朝后、其余五麦朝前；平板通道样点同步，近讲 CH0 只约 ±20 ms 对齐。有转写和语音活动标注。</dd>
+                    <dt>官方测试集</dt>
+                    <dd>遵循各自 1ch/2ch/6ch 的 dev/eval 通道清单；1/2 麦开发和测试选路避开了失效麦，六麦协议则保留遮挡或故障通道。</dd>
+                    <dt>本地与许可</dt>
+                    <dd>W1 未下载；按官方说明取得主语料授权，再准备通道配置。</dd>
+                    <dt>适用与限制</dt>
+                    <dd>比较麦数、故障麦处理和 WER；自行挑选最优麦不能称为同协议结果，两届比赛也不是互相独立的泛化验证。</dd>
+                </dl>
+                <p class="small"><b>出处：</b>CHiME-4 挑战组制定协议，录音来自 CHiME-3 挑战组。<a
+                        href="https://www.chimechallenge.org/challenges/chime4/overview">录音设备与赛道</a> · <a
+                        href="https://www.chimechallenge.org/challenges/chime4/data">划分</a></p>
+            </article>
+            <article id="chime48">
+                <h3>3.7 CHiME-3 原始 48 kHz · 同一录音的高采样率来源</h3>
+                <dl>
+                    <dt>规模与场景</dt>
+                    <dd>非独立语料；官方确认平板原采 48 kHz / 24-bit，常规发行是 16 kHz / 16-bit。原始文件可提供的范围、容量未核实。</dd>
+                    <dt>音频与标注</dt>
+                    <dd>仍是六路平板麦与单独近讲；若获原文件，按会话映射转写与时间轴，不能直接复用 16 kHz 样点编号。</dd>
+                    <dt>官方测试集</dt>
+                    <dd>未核实独立 48 kHz 测试包，可在取得清单后检查是否能与 16 kHz et05 做配对。</dd>
+                    <dt>本地与许可</dt>
+                    <dd>W1 未获取、未提交原版申请；可提供文件及许可需向发布方确认。</dd>
+                    <dt>适用与限制</dt>
+                    <dd>适合原生带宽对照；16 kHz 上采样不能恢复原高频。RealMAN 可补原生 48 kHz 场景，但非同一阵列。</dd>
+                </dl>
+                <p class="small"><b>出处：</b>CHiME-3 挑战组原始采录；CHiME-4 主办方记录采录规格，未核实有独立公开发行。<a
+                        href="https://www.chimechallenge.org/challenges/chime4/overview">官方采录与发行规格</a>
+                </p>
+            </article>
+            <article id="chime6">
+                <h3>3.8 CHiME-6 · 多房间聚餐与连续多人讲话</h3>
+                <dl>
+                    <dt>规模与场景</dt>
+                    <dd>复用 CHiME-5 的 20 场家庭聚餐、约 50 小时录音，每场四人；6 台 Kinect 各有 4 麦，参与者另佩戴双耳近讲麦。</dd>
+                    <dt>音频与标注</dt>
+                    <dd>16 kHz，提供人工转写、说话人和语句起止。CHiME-6 修正了 CHiME-5 的通道时间对齐。</dd>
+                    <dt>官方测试集</dt>
+                    <dd>16 场 train、2 场 dev、2 场 eval；区分已给说话人分段和需自行分段的赛道。</dd>
+                    <dt>本地与许可</dt>
+                    <dd>官方页面及 Hugging Face 数据卡声明 CC BY 4.0。固定 HF commit 的 dev/eval 音频已下载并通过 SHA-256 与 gzip 完整性校验，不取
+                        train 音频；共享转写/floorplan 包含各 split 路径，本次只使用 dev/eval 条目。</dd>
+                    <dt>适用与限制</dt>
+                    <dd>四麦远场 BF、重叠语音、连续识别及说话人分段；多台设备不能当一台阵列，近讲不等于纯净阵列目标，也无播放参考用于 AEC。</dd>
+                </dl>
+                <p class="small"><b>出处：</b>CHiME-6 挑战组发布；原 CHiME-5 采录论文团队来自谢菲尔德大学、MERL、Inria 与约翰斯·霍普金斯大学。<a
+                        href="https://www.chimechallenge.org/datasets/chime6">发布与授权</a> · <a
+                        href="https://huggingface.co/datasets/chimechallenge/chime6">Hugging Face 数据卡</a> · <a
+                        href="https://www.isca-archive.org/interspeech_2018/barker18_interspeech.html">原采录论文</a></p>
+            </article>
+            <article id="reverb">
+                <h3>3.9 REVERB Challenge · 评估远场去混响</h3>
+                <dl>
+                    <dt>规模与场景</dt>
+                    <dd>SimData 用 WSJCAM0 语音与实测 RIR、噪声生成，覆盖三种房间条件和近／远距离；RealData 来自 MC-WSJ-AV 的房间内真人录音。</dd>
+                    <dt>音频与标注</dt>
+                    <dd>16 kHz，主要为 8 麦圆阵，另有 1/2 麦赛道。模拟部分有干净语音参考和转写；真实部分不能假设有同位置无混响波形。</dd>
+                    <dt>官方测试集</dt>
+                    <dd>各有 dev/eval 与 real/sim 条件，分房间和距离报告；文件数未独立复核，接入时以正式文件表为准。</dd>
+                    <dt>本地与许可</dt>
+                    <dd>W1 未获取；需确认官方访问和上游语料权限。WSJCAM0 或 MC-WSJ-AV 不等于 WSJ0。</dd>
+                    <dt>适用与限制</dt>
+                    <dd>比较去混响、BF 和远场识别，尤其是近／远距离差异；不是六麦定位或带播放参考的 AEC 基准。</dd>
+                </dl>
+                <p class="small"><b>出处：</b>REVERB Challenge 主办方，含 NTT、MERL 等机构的研究者。<a
+                        href="https://reverberation2014.dereverberation.com/">挑战主页</a> · <a
+                        href="https://doi.org/10.1109/WASPAA.2013.6701894">协议论文</a></p>
+            </article>
+            <article id="libricss">
+                <h3>3.10 LibriCSS · 可控制说话重叠比例的回放会议</h3>
+                <dl>
+                    <dt>规模与场景</dt>
+                    <dd>约 10 小时、10 场会话；在办公室用扬声器播放 LibriSpeech，再用 7 麦圆阵录下。重叠率为 0%（长短停顿两种）、10%、20%、30%、40%。</dd>
+                    <dt>音频与标注</dt>
+                    <dd>16 kHz，配合播放源、语句起止和转写；播放源不是房间里录到的逐麦目标。</dd>
+                    <dt>官方测试集</dt>
+                    <dd>按官方 recipe 脚本区分 7ch/1ch、连续输入或按语句切分的 WER 协议；不得跨协议直接比。</dd>
+                    <dt>本地与许可</dt>
+                    <dd>W1 原始录音获取受阻；示例增强输出不能替代输入。音频条款需与代码分开确认。</dd>
+                    <dt>适用与限制</dt>
+                    <dd>适合连续语音分离与 BF 加 ASR，观察重叠率对 WER 的影响。声学传播是真实的，讲话是播放的，不是自由讨论或通话 AEC。</dd>
+                </dl>
+                <p class="small"><b>出处：</b>Microsoft Research 的 LibriCSS 论文团队。<a
+                        href="https://github.com/chenzhuo1011/libri_css">原作者数据、评价脚本与示例</a></p>
+            </article>
+            <article id="spear">
+                <h3>3.11 SPEAR · 面向眼镜设备的真实与虚拟声场</h3>
+                <dl>
+                    <dt>规模与场景</dt>
+                    <dd>包含 EasyCom 实录及模拟变体；有 Core、Extra 和 TASCar 场景资源，Core Dev 约 24 GB 是开发归档，不是测试规模。</dd>
+                    <dt>音频与标注</dt>
+                    <dd>48 kHz、6 路输入；依子集提供双耳目标参考、位姿 CSV、转写及 ATF（方向到各麦的响应）。参考可能来自实录处理或模拟。</dd>
+                    <dt>官方测试集</dt>
+                    <dd>Train、Dev、Eval 有独立接口；Eval 按官方说明邮件申请，测试体量未确认。不要用 Dev 代替 Eval 后仍报正式成绩。</dd>
+                    <dt>本地与许可</dt>
+                    <dd>W1 未获取；需确认各发布包及派生素材的条款，不把 EasyCom 许可套给整套 SPEAR。</dd>
+                    <dt>适用与限制</dt>
+                    <dd>眼镜目标增强、双耳感知与方向信息验证；注意与 EasyCom 共用的素材不作为独立泛化证据。</dd>
+                </dl>
+                <p class="small"><b>出处：</b>SPEAR Challenge 主办团队，挑战网站由帝国理工学院项目团队维护；实录底层来源之一为 Meta 的 EasyCom。<a
+                        href="https://imperialcollegelondon.github.io/spear-challenge/downloads">官方归档与申请办法</a></p>
+            </article>
+            <article id="conferencing">
+                <h3>3.12 ConferencingSpeech 2021 · 面向视频会议的远场语音增强</h3>
+                <dl>
+                    <dt>规模与场景</dt>
+                    <dd>单阵列实时和分布式多阵列非实时两项任务；有模拟训练／开发和真人会议布置的实录评估。公开生成脚本支持圆阵、均匀／非均匀线阵。</dd>
+                    <dt>音频与标注</dt>
+                    <dd>模拟由干净语音、噪声、RIR 与信噪比配置生成；真实录音不默认有对齐干净目标。公开脚本含 PESQ/STOI/SI-SNR，挑战排名用主观听感评分。</dd>
+                    <dt>官方测试集</dt>
+                    <dd>正式 Eval 不在公开工具仓库；当前无法复核本地可用条数、时长及参考文件。</dd>
+                    <dt>本地与许可</dt>
+                    <dd>W1 未获取 Eval；代码可访问，不代表训练源、评估波形或派生数据许可已清。</dd>
+                    <dt>适用与限制</dt>
+                    <dd>会议前端增强、阵列拓扑与实时性对照；公开 Dev 可复现开发流程，不能替代官方听测，也不是 AEC 测试。</dd>
+                </dl>
+                <p class="small"><b>出处：</b>INTERSPEECH 2021 ConferencingSpeech 挑战组，论文由腾讯、希尔贝壳、西北工业大学等机构研究者合作。<a
+                        href="https://github.com/ConferencingSpeech/ConferencingSpeech2021">官方工具与数据准备</a>
+                    · <a href="https://arxiv.org/abs/2104.00960">任务论文</a></p>
+            </article>
+        </section>
+
+        <section aria-labelledby="localization">
+            <h2 id="localization">4. 声源定位：声音在哪里，怎样移动</h2>
+            <article id="locata">
+                <h3>4.1 LOCATA v1 · 用光学跟踪给声源定位</h3>
+                <dl>
+                    <dt>规模与场景</dt>
+                    <dd>在室内用六类任务逐级增加难度：静态阵列听单／多静态扬声器、单／多移动说话人，最后移动阵列听单／多移动说话人。</dd>
+                    <dt>音频与标注</dt>
+                    <dd>48 kHz；15 麦 DICIT 平面阵、32 麦 Eigenmike 球阵、12 麦 NAO 机器人头，以及左右 2 麦助听器。光学位姿、时间戳和发声活动可把世界坐标换算成阵列角度。
+                    </dd>
+                    <dt>官方测试集</dt>
+                    <dd>最终版 <code>dev.zip</code> 约 6.2 GB，<code>eval.zip</code> 约 13.0 GB；按任务与阵列分别评估，不能把同一会话的多阵列视作独立场景。
+                    </dd>
+                    <dt>本地与许可</dt>
+                    <dd>W1 两包已校验；正式接入须核验解包、通道顺序和坐标。ODC-By 1.0，保留署名与上游权利信息。</dd>
+                    <dt>适用与限制</dt>
+                    <dd>项目 DoA／跟踪主线，先静态单源，再移动／多源；也可用真值方向验证 BF。位姿不等于干净语音波形。</dd>
+                </dl>
+                <p class="small"><b>出处：</b>LOCATA 挑战组，由帝国理工学院、欧登堡大学等机构研究者合作。<a
+                        href="https://zenodo.org/records/3630471">官方最终版、任务和评分软件</a></p>
+            </article>
+            <article id="starss23">
+                <h3>4.2 STARSS23 v1.2.0 · 同时识别“是什么声音”和“在哪儿”</h3>
+                <dl>
+                    <dt>规模与场景</dt>
+                    <dd>东京与坦佩雷 23 个房间，247 段、约 11 小时的真实多声源音景；标注 13 类目标事件。</dd>
+                    <dt>音频与标注</dt>
+                    <dd>24 kHz / 16-bit，四面体物理麦 MIC 与一阶空间编码 FOA 都是四路，但每路含义不同。标签每 100 ms 记录活动类别、角度及距离（cm）；未标不表示场景里没有其他声音。
+                    </dd>
+                    <dt>官方测试集</dt>
+                    <dd>dev 共 168 段（90 train、78 test）；正式 eval 79 段、约 3.5 小时。v1.2.0 有答案和测试文件名映射。</dd>
+                    <dt>本地与许可</dt>
+                    <dd>W1 获取 MIC dev/eval、元数据与映射，无 FOA；发布记录为 MIT，仍应保留许可文件。</dd>
+                    <dt>适用与限制</dt>
+                    <dd>真实 SELD（声事件检测与定位）、距离与多源验证；可抽人声类别，但没有说话内容和干净目标，不能与 48 kHz 六麦 DoA 直接合榜。</dd>
+                </dl>
+                <p class="small"><b>出处：</b>Sony 研究团队与坦佩雷大学合作，为 DCASE 2023 声事件定位任务发布。<a
+                        href="https://zenodo.org/records/23735039">固定版本、元数据与文件清单</a></p>
+            </article>
+            <article id="tau-nigens">
+                <h3>4.3 TAU-NIGENS 2020 · 用实测房间响应合成的音景</h3>
+                <dl>
+                    <dt>规模与场景</dt>
+                    <dd>600 段 dev、200 段 eval，各一分钟；14 类声音、15 个实测场所，最多两个事件重叠，加入现场采集的环境噪声。</dd>
+                    <dt>音频与标注</dt>
+                    <dd>24 kHz、四路 MIC 或 FOA；类别、起止和时变方向由声源和 RIR 合成流程确定，不是视频逐帧测量。</dd>
+                    <dt>官方测试集</dt>
+                    <dd>v1.1 的 200 段 eval 只有输入；v1.2 另发 <code>metadata_eval.zip</code> 和分组信息，可用于正式评分。</dd>
+                    <dt>本地与许可</dt>
+                    <dd>W1 取 v1.1 MIC eval 约 1.70 GB，未记为已持有 v1.2 标签；CC BY-NC 4.0。</dd>
+                    <dt>适用与限制</dt>
+                    <dd>补充受控 DoA/SELD，分析重叠或移动条件。必须先配标签，且与 STARSS23 的真实音景分列。</dd>
+                </dl>
+                <p class="small"><b>出处：</b>坦佩雷大学负责空间测量与场景合成，事件素材来自柏林工业大学团队的 NIGENS。<a
+                        href="https://zenodo.org/records/3870859">v1.1 音频</a> · <a
+                        href="https://zenodo.org/records/4064792">v1.2 标签</a></p>
+            </article>
+        </section>
+
+        <section aria-labelledby="enhancement">
+            <h2 id="enhancement">5. 回声消除与单通道降噪</h2>
+            <article id="aec">
+                <h3>5.1 Microsoft AEC Challenge · 真实通话设备的回声</h3>
+                <dl>
+                    <dt>规模与场景</dt>
+                    <dd>系列真实录制覆盖逾一万台设备，不是测试条数；含远端单讲、近端单讲、双方同时讲话，以及部分回声路径变化条件。另有合成训练集。</dd>
+                    <dt>音频与标注</dt>
+                    <dd>以麦克风混合信号和同场扬声器播放参考配对；多届频带不同，2023 有全频轨。真实盲测不默认公开纯回声或近端干净波形。</dd>
+                    <dt>官方测试集</dt>
+                    <dd>分届使用 test/blind-test 及各自评价协议，不能与合成 train 混并，也不能把同一场景的多路文件数当独立录音数。</dd>
+                    <dt>本地与许可</dt>
+                    <dd>W1 的 test/blind-test 为 12,384 个对象、约 19.4 GB，未取合成训练集；仓库代码与音频许可分开，按上游核权。</dd>
+                    <dt>适用与限制</dt>
+                    <dd>单麦 AEC 对标。远端单讲可检查回声压制，双讲要同时评价残余回声和近端保留（如 AECMOS）；不能用单麦分数验证六麦联合 AEC。</dd>
+                </dl>
+                <p class="small"><b>出处：</b>Microsoft 的 AEC Challenge 主办团队。<a
+                        href="https://github.com/microsoft/AEC-Challenge">官方各届目录、评价工具与条款</a></p>
+            </article>
+            <article id="smard">
+                <h3>5.2 SMARD · 带播放参考的多麦实验室录音</h3>
+                <dl>
+                    <dt>规模与场景</dt>
+                    <dd>官方约 18 GB，在 Aalborg 一间 60 m²、混响时间约 0.15 s 的听音室。每种配置播放 20 段，开头有静音；节目包括测试信号、语音或音乐。</dd>
+                    <dt>音频与标注</dt>
+                    <dd>48 kHz / 24-bit，配置最多 22 麦；含各麦录音、对应扬声器 loopback、估计 IR、设备位置，项目关注双六麦圆阵。</dd>
+                    <dt>官方测试集</dt>
+                    <dd>不是固定比赛榜；按配置、扬声器位置和片段冻结项目测试，把同一配置的关联文件放在同一划分。</dd>
+                    <dt>本地与许可</dt>
+                    <dd>W1 有 12 个配置的 raw 与 estimated IR，共 24 文件、约 4 GB；发布页未声明明确许可，使用前确认。</dd>
+                    <dt>适用与限制</dt>
+                    <dd>适合多麦远端单讲、时延和回声收敛检查。估计 IR 不等于纯回声真值；没有真实独立近端参与的双讲，另加近端只能称半合成。</dd>
+                </dl>
+                <p class="small"><b>出处：</b>丹麦奥尔堡大学音频分析实验室。<a
+                        href="https://www.es.aau.dk/research/audio-analysis-lab/smard">Aalborg
+                        官方采录和下载说明</a></p>
+            </article>
+            <article id="dns">
+                <h3>5.3 DNS Challenge 5 · 耳机和免提通话的单麦语音增强</h3>
+                <dl>
+                    <dt>规模与场景</dt>
+                    <dd>ICASSP 2023 分耳机、免提两个轨道，考察噪声、混响和旁人讲话；完整训练／素材约 550 GB，不是测试规模。</dd>
+                    <dt>音频与标注</dt>
+                    <dd>开发输入每条约 10 s，另给 30 s 注册音频用于认人，不是同一句的干净目标。免提有参考转写；耳机提示词或 ASR 输出不能等价视作人工真值。</dd>
+                    <dt>官方测试集</dt>
+                    <dd><code>V5_dev_testset</code> 包含两轨的开发测试，另有正式 blind test。按轨道、采样率和可用参考分别评分。</dd>
+                    <dt>本地与许可</dt>
+                    <dd>W1 有约 3.24 GB 的 dev-test ZIP，未取正式盲测或训练大包；音频许可随上游变化，不沿用代码 MIT。</dd>
+                    <dt>适用与限制</dt>
+                    <dd>单麦 NS、去混响和目标说话人保留，听测可分别评价语音、背景、总体；有转写可算字词正确率，不能默认有 SI-SDR 参考或空间信息。</dd>
+                </dl>
+                <p class="small"><b>出处：</b>Microsoft 的 DNS Challenge 主办团队发布挑战数据与流程；汇编的上游语料来自不同机构。<a
+                        href="https://github.com/microsoft/DNS-Challenge">官方数据、轨道及评分说明</a></p>
+            </article>
+            <article id="ears">
+                <h3>5.4 EARS · 耳语、喊叫和情绪语音的全频测试</h3>
+                <dl>
+                    <dt>规模与场景</dt>
+                    <dd>主库 107 位说话人、约 100 小时、48 kHz 无响录音，有自由表达、7 种朗读风格和 22 种情绪任务。盲测用另 6 位说话人和专门录的噪声，共 743 条约 2 小时。</dd>
+                    <dt>音频与标注</dt>
+                    <dd>主库有朗读转写及说话人资料；盲测只发布带噪音频。EARS-WHAM 是配对混噪基准，EARS-Reverb 是用实测 RIR 合成的去混响基准。</dd>
+                    <dt>官方测试集</dt>
+                    <dd>blind、EARS-WHAM 与 EARS-Reverb 不混用；EARS-WHAM v2 的 886 条参考转写不适用于 743 条盲测。</dd>
+                    <dt>本地与许可</dt>
+                    <dd>W1 仅 1.38 GB 的盲测 ZIP；CC BY-NC 4.0，派生基准另核其他来源。</dd>
+                    <dt>适用与限制</dt>
+                    <dd>听测或无参考估分，关注是否误删耳语、笑声或改变发声风格；无公开干净目标，不能直接算 SI-SDR。</dd>
+                </dl>
+                <p class="small"><b>出处：</b>汉堡大学信号处理团队与 Meta Reality Labs 等合作，数据由 Meta 仓库发布。<a
+                        href="https://sp-uhh.github.io/ears_dataset/">官方规模、样例、测试区别</a> · <a
+                        href="https://github.com/facebookresearch/ears_dataset">数据和许可</a></p>
+            </article>
+        </section>
+
+        <section aria-labelledby="materials">
+            <h2 id="materials">6. 做测试用的素材：干净语音、噪声和房间响应</h2>
+            <p>模拟一段“有人在房间里说话，旁边有噪声”的录音，需要三样东西：说了什么（干净语音）、房间怎么改变声音（RIR）、周围还有什么声音（噪声）。大多数素材不包含全部三项，也不会直接给出增强算法的测试答案。个别素材的官方
+                eval 是为原任务定义的，不是本项目的增强榜。</p>
+            <article id="librispeech">
+                <h3>6.1 LibriSpeech · 有文字对照的有声书朗读</h3>
+                <dl>
+                    <dt>规模与场景</dt>
+                    <dd>约 1,000 小时的英语有声书朗读，来源是 LibriVox，不是自然谈话或设备通话。</dd>
+                    <dt>音频与标注</dt>
+                    <dd>16 kHz 单通道 FLAC；有语句文本、说话人和章节 ID。</dd>
+                    <dt>官方测试集</dt>
+                    <dd>ASR <code>test-clean</code> 共 2,620 条、约 5.4 小时；<code>test-other</code> 是独立的较难子集。</dd>
+                    <dt>本地与许可</dt>
+                    <dd>W1 已有 <code>test-clean</code>，不是全部约 1,000 小时；CC BY 4.0。</dd>
+                    <dt>适用与限制</dt>
+                    <dd>作为 16 kHz SYN 的干净源，配噪后同时有源波形和文字。不要把其中语句用于调参后又测正式结果；升到 48 kHz 不增加有效带宽。</dd>
+                </dl>
+                <p class="small"><b>出处：</b>Vassil Panayotov、Daniel Povey 等研究者（包括约翰斯·霍普金斯大学团队）整理 LibriVox 志愿者录音，OpenSLR
+                    托管。<a href="https://www.openslr.org/12/">OpenSLR SLR12</a></p>
+            </article>
+            <article id="vctk">
+                <h3>6.2 VCTK 0.92 · 带口音差异的 48 kHz 朗读</h3>
+                <dl>
+                    <dt>规模与场景</dt>
+                    <dd>110 位英语说话人，每人约 400 句；半无响环境内采集，有不同地区口音。</dd>
+                    <dt>音频与标注</dt>
+                    <dd>原始 96 kHz / 24-bit，发行 48 kHz / 16-bit；两个麦型号分别录制，带逐句文字。官方说明部分说话人缺麦或文本，不假设可完整配对。</dd>
+                    <dt>官方测试集</dt>
+                    <dd>完整归档无统一正式划分；项目若选用，按说话人冻结素材集合，训练、调参和测试隔离。</dd>
+                    <dt>本地与许可</dt>
+                    <dd>W1 有完整 ZIP。DataShare v0.92 标 CC BY 4.0，DNS 清单的 VCTK 条目列 ODC-By 1.0，其对应版本待核，沿用 W1 保守审查。</dd>
+                    <dt>适用与限制</dt>
+                    <dd>原生 48 kHz 干净源、口音和说话人泛化；两支麦的文件不是目标设备双麦阵列，也不是实地噪声测试。</dd>
+                </dl>
+                <p class="small"><b>出处：</b>爱丁堡大学语音技术研究中心（CSTR）团队，0.92 版由爱丁堡大学 DataShare 发布。<a
+                        href="https://datashare.ed.ac.uk/handle/10283/3443">爱丁堡 DataShare 0.92</a> · <a
+                        href="https://github.com/microsoft/DNS-Challenge">DNS 上游来源清单</a></p>
+            </article>
+            <article id="wsj0">
+                <h3>6.3 WSJ0 Complete · 经典英语新闻朗读原料</h3>
+                <dl>
+                    <dt>规模与场景</dt>
+                    <dd>LDC 完整条目约 141 小时、123 位说话人，比算法常用的 5k 词汇或分离配方覆盖更广。</dd>
+                    <dt>音频与标注</dt>
+                    <dd>16 kHz，LDC 提供主／辅麦录音文件、转写和语言模型资源；不同录音条件不能无区别作为干净源。</dd>
+                    <dt>官方测试集</dt>
+                    <dd>原始识别评估清单、5k 赛道和 <code>wsj0-2mix</code> 的说话人划分是不同口径；复现时使用目标配方的清单。</dd>
+                    <dt>本地与许可</dt>
+                    <dd>W1 未获得 LDC93S6A 权限或音频。</dd>
+                    <dt>适用与限制</dt>
+                    <dd>复现传统 ASR 或合成分离基准；不是 REVERB 实录或 WSJCAM0，也不能用已下 WHAM! 噪声替代新闻语音。</dd>
+                </dl>
+                <p class="small"><b>出处：</b>美国 NIST 等机构参与的 CSR-I 项目；宾夕法尼亚大学的语言数据联盟（LDC）发行。<a
+                        href="https://catalog.ldc.upenn.edu/LDC93S6A">LDC 主语料目录</a></p>
+            </article>
+            <article id="musan">
+                <h3>6.4 MUSAN · 单通道音乐、语音和噪声的素材库</h3>
+                <dl>
+                    <dt>规模与场景</dt>
+                    <dd>合计约 109 小时，分 speech/music/noise；包含音乐、厨房／机械等干扰及可作旁人的语音。</dd>
+                    <dt>音频与标注</dt>
+                    <dd>16 kHz 单声道 WAV；有类别和来源等元数据，不含阵列几何、目标讲话轨迹或逐帧干净目标。</dd>
+                    <dt>官方测试集</dt>
+                    <dd>无统一测试切分；按原始文件和来源切分，不把同一段的裁剪同时放进调参与测试。</dd>
+                    <dt>本地与许可</dt>
+                    <dd>W1 有完整约 11 GB 归档，按项目只当可选评估素材；OpenSLR 标 CC BY 4.0，保留来源署名。</dd>
+                    <dt>适用与限制</dt>
+                    <dd>16 kHz NS/SYN 加入多种干扰；拷贝单通道到所有麦不等于真实空间噪声，要通过几何和 RIR 单独建模。</dd>
+                </dl>
+                <p class="small"><b>出处：</b>David Snyder、Guoguo Chen、Daniel Povey（约翰斯·霍普金斯大学），OpenSLR 托管。<a
+                        href="https://www.openslr.org/17/">OpenSLR SLR17</a> · <a
+                        href="https://arxiv.org/abs/1510.08484">规模与采集论文</a></p>
+            </article>
+            <article id="chime-noise">
+                <h3>6.5 CHiME-3 Background Noise · 公交与街头的六麦背景</h3>
+                <dl>
+                    <dt>规模与场景</dt>
+                    <dd>17 个连续噪声会话约 8.42 小时、102 个通道 WAV；公交、咖啡馆、步行区、路口。</dd>
+                    <dt>音频与标注</dt>
+                    <dd>16 kHz / 16-bit，六路是相同时间段不同麦，并非 102 条独立场景；有会话／环境身份，没有目标读句和转写。</dd>
+                    <dt>官方测试集</dt>
+                    <dd>源录音可追溯挑战背景分组，但六个压缩分卷不是独立 NS 测试，没有标准“带噪／干净”成对输入。</dd>
+                    <dt>本地与许可</dt>
+                    <dd>W1 六卷完整；公开噪声包为 CC BY 4.0，不覆盖 CHiME-3/4 LDC 主语料。</dd>
+                    <dt>适用与限制</dt>
+                    <dd>16 kHz 六麦的真实相关背景，可用于模拟叠加或听噪声误抑制；换成不同几何时不能当作同一设备实录。</dd>
+                </dl>
+                <p class="small"><b>出处：</b>CHiME-3 挑战组采集，CHiME 项目另行公开发行背景噪声。<a
+                        href="https://zenodo.org/records/23571516">公开噪声发行</a> · <a
+                        href="https://www.chimechallenge.org/challenges/chime3/data">主办方会话说明</a></p>
+            </article>
+            <article id="demand">
+                <h3>6.6 DEMAND · 同一时间用 16 支麦记录环境噪声</h3>
+                <dl>
+                    <dt>规模与场景</dt>
+                    <dd>最初语料论文描述 15 段，发布档案含多种地点及扩展录音；包括厨房、办公室、公园、公共交通等。16 麦间距约 5–21.8 cm。</dd>
+                    <dt>音频与标注</dt>
+                    <dd>同一段噪声的 16 路同步 WAV，16 kHz 与 48 kHz 发行可能是同源两种编码；标签主要是环境和录音编号。</dd>
+                    <dt>官方测试集</dt>
+                    <dd>无增强测试集或目标语音；不同采样率的同源会话不要放入不同划分。</dd>
+                    <dt>本地与许可</dt>
+                    <dd>W1 有 35 个归档约 6.9 GB；Zenodo 元数据列 CC BY 4.0，描述及 DNS 清单列 CC BY-SA 3.0，项目按未澄清处理。</dd>
+                    <dt>适用与限制</dt>
+                    <dd>测试背景的多麦相关性、SYN 叠加噪声。选通道要看真实阵列几何；归档数不等于场景数，不能直接跑有参考增强评分。</dd>
+                </dl>
+                <p class="small"><b>出处：</b>Joachim Thiemann、Nobutaka Ito、Emmanuel Vincent（Inria Nancy – Grand Est）。<a
+                        href="https://zenodo.org/records/1227121">官方档案、描述与许可元数据</a></p>
+            </article>
+            <article id="wham">
+                <h3>6.7 WHAM! · 双人分离里的真实餐饮场所噪声</h3>
+                <dl>
+                    <dt>规模与场景</dt>
+                    <dd>完整分离基准把 <code>wsj0-2mix</code> 的两个说话人与旧金山湾区咖啡馆、餐馆、酒吧的实际噪声混合。</dd>
+                    <dt>音频与标注</dt>
+                    <dd>原始高采样率噪声为双通道；按配方才生成单通道混合、两路语音目标和噪声分量，原始噪声 WAV 不含这些分量。</dd>
+                    <dt>官方测试集</dt>
+                    <dd>WHAM! 有训练、验证、测试的混合清单；高采样率 test-noise 是该测试的噪声来源清单，不是测试混合语句。</dd>
+                    <dt>本地与许可</dt>
+                    <dd>W1 仅 160 条 48 kHz 立体声测试噪声，约 7.1 GB；按非商用审核，语音仍需 WSJ0 权利。</dd>
+                    <dt>适用与限制</dt>
+                    <dd>适合嘈杂人群背景压力测试；可作 EARS-WHAM 类受控混噪源，不是 6 麦真实背景或直接的双人分离输入。</dd>
+                </dl>
+                <p class="small"><b>出处：</b>MERL 与 Whisper.ai 等机构研究者共同制作。<a href="https://wham.whisper.ai/">作者数据与许可</a> ·
+                    <a href="https://arxiv.org/abs/1907.01160">WHAM! 论文</a>
+                </p>
+            </article>
+            <article id="fsd50k">
+                <h3>6.8 FSD50K · 按声音类别找干扰</h3>
+                <dl>
+                    <dt>规模与场景</dt>
+                    <dd>51,197 个 Freesound 片段、108.3 小时、200 类，适合找警报、机械、乐器等长尾干扰。</dd>
+                    <dt>音频与标注</dt>
+                    <dd>44.1 kHz / 16-bit 单声道，约 0.3–30 s，片段级多标签，不标精确起止、方向或干净目标。</dd>
+                    <dt>官方测试集</dt>
+                    <dd>声事件分类用 dev 40,966 条、eval 10,231 条（27.9 小时），划分避免同上传者跨集；非语音增强榜。</dd>
+                    <dt>本地与许可</dt>
+                    <dd>W1 只取 eval。逐文件为 4,914 CC0、3,489 CC BY、1,425 CC BY-NC、403 Sampling+；以
+                        <code>eval_clips_info_FSD50K.json</code> 核验，库的整体许可不替代单文件许可。
+                    </dd>
+                    <dt>适用与限制</dt>
+                    <dd>可挑类别做测试时干扰，或保留其原任务做分类。不能当六麦录音，也不能把所有 eval 音频一并商用或再分发。</dd>
+                </dl>
+                <p class="small"><b>出处：</b>Eduardo Fonseca 等作者（庞培法布拉大学 Music Technology Group、Google Research 等）整理；原始音频由
+                    Freesound 用户上传。<a href="https://zenodo.org/records/4060432">官方数据卡及逐文件元数据</a></p>
+            </article>
+            <article id="mird">
+                <h3>6.9 MIRD · 按角度、距离和麦距选择房间响应</h3>
+                <dl>
+                    <dt>规模与场景</dt>
+                    <dd>8 麦线阵，三种麦距 × 三档混响（约 160/360/610 ms）的九组归档；声源方位 −90° 至 90°，每 15° 一档，距离 1 或 2 m。</dd>
+                    <dt>音频与标注</dt>
+                    <dd>48 kHz 实测多通道 RIR，以 MAT 等形式提供；条件由阵列、角度、距离和混响的命名／说明指定，不含说话人转写。</dd>
+                    <dt>官方测试集</dt>
+                    <dd>没有统一 train/eval；可冻结角度、距离和混响配置作为加工后压力测试。</dd>
+                    <dt>本地与许可</dt>
+                    <dd>W1 的九个官方 ZIP 因 TLS 证书链失败未获得；数据许可未见声明。</dd>
+                    <dt>适用与限制</dt>
+                    <dd>线阵 BF 指向性、混响敏感性，卷积干净语音可生成测试输入；线阵不是圆阵，响应不是实录通话，当前不可用本地数据跑分。</dd>
+                </dl>
+                <p class="small"><b>出处：</b>德国亚琛工业大学（RWTH Aachen）通信工程研究所。<a
+                        href="https://www.iks.rwth-aachen.de/en/research/tools-downloads/databases/multi-channel-impulse-response-database/">RWTH
+                        官方测量设置与归档</a></p>
+            </article>
+            <article id="dechorate">
+                <h3>6.10 dEchorate · 标出声音撞墙后何时返回</h3>
+                <dl>
+                    <dt>规模与场景</dt>
+                    <dd>在长方体房间改变墙面吸声条件，使用六组各五麦，共 30 麦；发布有不同打包格式，还含并非本地全取的素材。</dd>
+                    <dt>音频与标注</dt>
+                    <dd>48 kHz 实测 RIR，标注早期反射到达时间、麦克风与真实／镜像声源三维坐标；可从 HDF5 与 CSV 交叉核对。</dd>
+                    <dt>官方测试集</dt>
+                    <dd>没有统一语音增强 eval；建议按墙面配置、声源、阵列保留测试条件，避免近邻响应泄漏。</dd>
+                    <dt>本地与许可</dt>
+                    <dd>W1 选取 HDF5、元数据和回声标注等三项，约 4 GB；不是整个发布。数据记录为 CC BY 4.0。</dd>
+                    <dt>适用与限制</dt>
+                    <dd>早期反射、混响、几何／时延与阵列校准；这里的“回声”是房间反射，不等于录齐播放参考和近端讲话的通话 AEC 测试。</dd>
+                </dl>
+                <p class="small"><b>出处：</b>雷恩大学、Inria/CNRS、巴伊兰大学、Cerema、古斯塔夫·埃菲尔大学及洛林大学等联合团队。<a
+                        href="https://zenodo.org/records/6576203">HDF5 发布</a> · <a
+                        href="https://github.com/Chutlhu/dEchorate">示例与测量说明</a></p>
+            </article>
+            <article id="ace">
+                <h3>6.11 ACE Corpus · 有混响时间答案的房间测量</h3>
+                <dl>
+                    <dt>规模与场景</dt>
+                    <dd>7 个室内房间，6 种几何（1/2/3/5/8/32 麦），另采风扇、多人嘈杂声和环境底噪。</dd>
+                    <dt>音频与标注</dt>
+                    <dd>48 kHz / 16-bit，RIR、噪声和无响语音分发；有 T60（声能衰减所需时间）和 DRR（直达声相对混响的强度）参考。</dd>
+                    <dt>官方测试集</dt>
+                    <dd>无响语音 Dev 为 4 人各 2 句、Eval 为 10 人各 5 句；原挑战评价 T60/DRR，需按规定配方构造混合，不能把音频 ZIP 自身当成输入与答案对。</dd>
+                    <dt>本地与许可</dt>
+                    <dd>W1 有约 23 GB 的配置素材、真值与语音包；包内同时有 Dev/Eval，项目评测只取 Eval 语句。CC BY 4.0。</dd>
+                    <dt>适用与限制</dt>
+                    <dd>混响估计、去混响对照及多麦 SYN；如报告增强分数，应另外定义目标是干声还是某麦直达声。</dd>
+                </dl>
+                <p class="small"><b>出处：</b>ACE Challenge 主办团队，由帝国理工学院的声学研究人员组织。<a
+                        href="https://zenodo.org/records/6257551">官方挑战数据、真值与说明</a></p>
+            </article>
+            <article id="tau-snoise">
+                <h3>6.12 TAU-SNoise · 多个校园空间的底噪</h3>
+                <dl>
+                    <dt>规模与场景</dt>
+                    <dd>与 TAU-SRIR 同一发布覆盖 9 个校园空间，记录各房间的实际环境底声。</dd>
+                    <dt>音频与标注</dt>
+                    <dd>24 kHz、四通道 MIC 或 FOA，利用房间和录音位置标识与 SRIR 对应；不含目标语音或逐帧事件标签。</dd>
+                    <dt>官方测试集</dt>
+                    <dd>无固定 test split；应按空间和原始录音去重后切分，避免同源 MIC/FOA 跨集。</dd>
+                    <dt>本地与许可</dt>
+                    <dd>W1 分卷和说明已取；Zenodo 标定制非商用（<code>other-nc</code>），不视为可商用或再分发。</dd>
+                    <dt>适用与限制</dt>
+                    <dd>给 24 kHz 空间仿真加入与 RIR 匹配的背景；不要拿来当 TAU-NIGENS 测试音景或原生六麦背景。</dd>
+                </dl>
+                <p class="small"><b>出处：</b>坦佩雷大学空间音频团队采集并发布。<a href="https://zenodo.org/records/6408611">官方
+                        TAU-SRIR/SNoise 发布</a></p>
+            </article>
+            <article id="tau-srir">
+                <h3>6.13 TAU-SRIR · 让虚拟声源沿路径移动的房间响应</h3>
+                <dl>
+                    <dt>规模与场景</dt>
+                    <dd>同一发布的 9 个校园空间；接收器固定，声源按线形、圆形轨迹及不同高度、距离测量。</dd>
+                    <dt>音频与标注</dt>
+                    <dd>测量设备是 Eigenmike，但公开为 24 kHz 的 4 路 FOA/MIC 响应，不是 32 路。MAT 中的 <code>rirdata.mat</code>
+                        含估计直达方向，<code>measinfo.mat</code> 描述测量配置。</dd>
+                    <dt>官方测试集</dt>
+                    <dd>无官方 test，建议按房间或连续轨迹留出；逐点随机划分容易把邻近位置的相似 RIR 分到两边。</dd>
+                    <dt>本地与许可</dt>
+                    <dd>W1 已取分卷和说明；遵守自定义非商用许可。</dd>
+                    <dt>适用与限制</dt>
+                    <dd>用于可控移动声源和空间去混响；应配同口径的 TAU-SNoise。该发布不是已经合成好的 TAU-NIGENS 2020。</dd>
+                </dl>
+                <p class="small"><b>出处：</b>坦佩雷大学空间音频团队采集并发布。<a href="https://zenodo.org/records/6408611">官方响应、轨迹和 MAT
+                        字段</a></p>
+            </article>
+            <article id="myriad">
+                <h3>6.14 MYRiAD v2 · 假人、助听器与分布式麦克风</h3>
+                <dl>
+                    <dt>规模与场景</dt>
+                    <dd>1,214 条 RIR、两间房（混响约 2.1/0.5 s）。完整包约 31.3 GB，另有音乐、噪声、语音和真人社交场景。</dd>
+                    <dt>音频与标注</dt>
+                    <dd>假人头、耳背助听器、外部麦及双环设备；按房间、声源和设备配置组织源信号和响应。economy 不提供完整现场音频。</dd>
+                    <dt>官方测试集</dt>
+                    <dd>无独立 test split；只用 economy 可按房间／声源／设备划分项目仿真条件。</dd>
+                    <dt>本地与许可</dt>
+                    <dd>W1 仅 economy 201.7 MB，源信号与 RIR 已校验；CC BY-NC-SA 4.0。</dd>
+                    <dt>适用与限制</dt>
+                    <dd>测试助听设备、分布式和不同混响环境；不能从 economy 得出真实社交场景或产品设备的现场成绩。</dd>
+                </dl>
+                <p class="small"><b>出处：</b>比利时鲁汶大学（KU Leuven，ESAT-STADIUS）与 Microsoft 研究者合作。<a
+                        href="https://zenodo.org/records/7389996">v2 全量／经济版和许可</a></p>
+            </article>
+            <article id="but">
+                <h3>6.15 BUT ReverbDB · 房间噪声、响应以及真实回放录音</h3>
+                <dl>
+                    <dt>规模与场景</dt>
+                    <dd>9 个房间、31 支麦克风。官方另有约 8.7 GB RIR／噪声／元数据，以及约 117 GB 的 LibriSpeech 回放录音。</dd>
+                    <dt>音频与标注</dt>
+                    <dd>实测响应、噪声、设备与位置元数据；把原始语音从扬声器播放后重录，与自然对话不同。RTTM 是时间／说话人标注格式，本身无声音。</dd>
+                    <dt>官方测试集</dt>
+                    <dd>以房间与麦位划分研究对照；未核实与本 PoC 相符的独立增强 test，不能把 RTTM 包当评测音频。</dd>
+                    <dt>本地与许可</dt>
+                    <dd>W1 核验的 Zenodo 小包只有 RTTM，未取官方音频。项目页明确有 CC BY 4.0 的开放材料，其他 NIST 回放需其 LDC 权利。</dd>
+                    <dt>适用与限制</dt>
+                    <dd>适合比较同场地实测 RIR 模拟与真实回放、远场 ASR 和去混响；接入前应按官方清单选包并确认许可及配对关系。</dd>
+                </dl>
+                <p class="small"><b>出处：</b>捷克布尔诺理工大学（Brno University of Technology）Speech@FIT 团队。<a
+                        href="https://speech.fit.vut.cz/software/but-speech-fit-reverb-database">Brno
+                        官方下载及授权说明</a></p>
+            </article>
+        </section>
+
+        <section aria-labelledby="project-track">
+            <h2 id="project-track">7. 项目测试设计与选型</h2>
+            <article id="syn">
+                <h3>7.1 SYN 轨 · 用可追溯的素材生成项目自己的测试</h3>
+                <dl>
+                    <dt>规模与场景</dt>
+                    <dd>这是项目定义，不是外部公共语料，也不是已生成的数据。覆盖 4/6/8/12 麦圆阵及线阵，按几何、距离、混响、信噪比、重叠和单／双讲登记。AEC
+                        主线用一路播放参考（R=1），预留两路（R=2）；R 数的是算法实际收到的参考信号，不是扬声器的数量。</dd>
+                    <dt>音频与标注</dt>
+                    <dd>每段保留目标、背景、播放、回声、方向或轨迹等可用分量；记录目标是干声还是参考麦直达声，同时记录源 ID、许可、随机种子、采样率、通道和时间对齐。</dd>
+                    <dt>官方测试集</dt>
+                    <dd>无。先用小样跑通，再冻结正式测试 manifest，按说话人、原噪声、房间或 RIR 隔离。16 kHz 与原生 48 kHz 单列；24 kHz 素材也不冒充 48 kHz。</dd>
+                    <dt>本地与许可</dt>
+                    <dd>素材状态按 W1；本文未生成任何混合音频。限制跟随源素材。若用 SMARD 实录回声再叠加近端（可选 C 轨），标半合成且先确认授权，不并入纯合成或真实双讲主结果。</dd>
+                    <dt>适用与限制</dt>
+                    <dd>适合隔离原因：例如固定句子与阵列，只增大噪声；或保留双讲的近端和回声真值。不能代替有佩戴变化、现场噪声和设备非线性的真实测试。</dd>
+                </dl>
+                <p class="small"><b>出处：</b>PTL358H 麦克风阵列 PoC 项目自定义，并非外部机构发布的数据集。<a
+                        href="PTL358H_Mic_Array_PoC_Research_Report.html">项目 PoC 调研报告</a> · <a
+                        href="../docs/W1_Data_Audit_and_Authorization.md">W1 数据审查</a></p>
+            </article>
+            <h3 id="selection">7.2 按要回答的问题来选</h3>
+            <div class="table-wrap">
+                <table>
+                    <thead>
+                        <tr>
+                            <th scope="col">要回答的问题</th>
+                            <th scope="col">先看什么</th>
+                            <th scope="col">怎样防止得出错误结论</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>多麦让远处的人更清楚吗？</td>
+                            <td><a href="#realman">RealMAN</a> 测 48 kHz；<a href="#dipco">DiPCo</a> 或 <a
+                                    href="#ami">AMI</a> 看会议，后者本地只有一个片段。需公开 16 kHz 平板协议时再申请 <a
+                                    href="#chime3">CHiME-3</a>。</td>
+                            <td>对齐目标后才比 SI-SDR；远场转写可比 WER，近讲不冒充目标。</td>
+                        </tr>
+                        <tr>
+                            <td>能找到、跟住走动的人吗？</td>
+                            <td><a href="#locata">LOCATA</a> 主测；<a href="#starss23">STARSS23</a> 补真实多人多事件；<a
+                                    href="#tau-nigens">TAU-NIGENS</a> 配好标签后补受控验证。</td>
+                            <td>核阵列坐标、通道、声源活动区间，分任务报角度误差和漏检。</td>
+                        </tr>
+                        <tr>
+                            <td>免提时，对方的声音会被自己设备再次传回去吗？</td>
+                            <td><a href="#aec">AEC Challenge</a> 做单麦通话；<a href="#smard">SMARD</a> 做多麦单讲诊断；<a
+                                    href="#syn">SYN</a> 补有真值的双讲。</td>
+                            <td>核对麦克风和播放参考配对；分别报告单讲压制和双讲近端保留。</td>
+                        </tr>
+                        <tr>
+                            <td>降噪会不会连耳语一块删掉？</td>
+                            <td><a href="#dns">DNS 5</a> dev-test 联合 <a href="#ears">EARS 盲测</a>，补耳语、情绪与免提用例。</td>
+                            <td>用听测、无参考估分或有可用转写的识别评价；盲测不给干净波形。</td>
+                        </tr>
+                        <tr>
+                            <td>变差究竟是混响、噪声，还是阵列几何？</td>
+                            <td>用 <a href="#syn">SYN</a> 固定其他变量，一次改变一项；RIR 可选 <a href="#ace">ACE</a> 或 <a
+                                    href="#dechorate">dEchorate</a>。</td>
+                            <td>同源素材不能跨开发／正式测试；仿真结论用另一套真实基准复核。</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+            <h3 id="readiness">7.3 正式评分前检查</h3>
+            <ol>
+                <li>先锁定版本、划分、文件清单和许可。下载校验通过不等于已解包、可以训练或可以商用。</li>
+                <li>抽查音频头、位深、原生采样率、声道顺序和几何；用少量文件核对时间戳、标签、参考和坐标。</li>
+                <li>示例：若 STARSS23 输入是 24 kHz MIC、eval 有 100 ms 方向标签，就可以评价定位；但没有说话文字或干净语音，不能顺便算 WER 或 SI-SDR。</li>
+                <li>分别登记实录／回放／合成、官方 eval／项目自建、通道数与有效带宽；未拿到音频或答案时明确标记，不用其他子集代填。</li>
+            </ol>
+        </section>
+
+        <footer class="small">
+            <a href="#top">返回顶部</a> · <a href="PTL358H_Mic_Array_PoC_Research_Report.html">PoC 调研报告</a> · <a
+                href="../docs/W1_Data_Audit_and_Authorization.md">W1 下载与授权审查</a>
+        </footer>
+    </main>
+    <script>
+        (() => {
+            const toc = document.querySelector('.toc').cloneNode(true);
+            toc.id = 'floating-toc';
+            toc.classList.add('floating-toc');
+            toc.querySelector('h2').id = 'floating-contents';
+            toc.setAttribute('aria-labelledby', 'floating-contents');
+
+            const toggle = document.createElement('button');
+            toggle.type = 'button';
+            toggle.className = 'toc-toggle';
+            toggle.setAttribute('aria-controls', toc.id);
+            const narrow = window.matchMedia('(max-width: 1650px)');
+
+            function setOpen(open) {
+                toc.classList.toggle('is-open', open);
+                toggle.setAttribute('aria-expanded', String(open));
+                toggle.textContent = open ? '关闭目录' : '目录';
+            }
+
+            setOpen(false);
+            document.body.append(toc, toggle);
+            toggle.addEventListener('click', () => {
+                const open = !toc.classList.contains('is-open');
+                setOpen(open);
+                if (open) toc.querySelector('a').focus();
+            });
+            document.addEventListener('keydown', (event) => {
+                if (event.key === 'Escape' && narrow.matches && toc.classList.contains('is-open')) {
+                    setOpen(false);
+                    toggle.focus();
+                }
+            });
+            toc.addEventListener('click', (event) => {
+                const link = event.target.closest('a');
+                if (!link || !narrow.matches || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+                const target = document.getElementById(link.hash.slice(1));
+                setOpen(false);
+                target.setAttribute('tabindex', '-1');
+                target.focus({ preventScroll: true });
+            });
+
+            function markLocation() {
+                for (const link of toc.querySelectorAll('a')) {
+                    if (link.hash === location.hash) link.setAttribute('aria-current', 'location');
+                    else link.removeAttribute('aria-current');
+                }
+            }
+
+            markLocation();
+            window.addEventListener('hashchange', markLocation);
+        })();
+    </script>
+</body>
+
+</html>

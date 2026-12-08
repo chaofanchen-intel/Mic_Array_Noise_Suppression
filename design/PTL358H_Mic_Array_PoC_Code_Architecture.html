@@ -616,7 +616,17 @@
                 <td>素材许可决定 <code>license_class</code>；VCTK、DEMAND 许可冲突时整体按 unknown</td>
             </tr>
             <tr>
-                <td>CHiME-3/4、CHiME-6、REVERB、LibriCSS、MIRD</td>
+                <td>CHiME-6 dev/eval</td>
+                <td>—</td>
+                <td>ns / bf（每设备 4 麦）</td>
+                <td>16 kHz；6 台 Kinect 各 4 麦，设备独立</td>
+                <td>佩戴式近讲参考、转写、floorplan</td>
+                <td><b>commercial_ok</b><br>CC BY 4.0，须署名</td>
+                <td><span class="tag t-md">已下载·子集</span></td>
+                <td>HF 固定 commit；只取 dev/eval 音频，不取 train 音频。共享转写/floorplan 含 train 路径，本次只用 dev/eval；不拼接成 24 麦阵列</td>
+            </tr>
+            <tr>
+                <td>CHiME-3/4、REVERB、LibriCSS、MIRD</td>
                 <td>—</td>
                 <td>—</td>
                 <td>—</td>
@@ -1026,7 +1036,8 @@ class OvModel {
             </li>
             <li>DF3 论文配置总延迟 40 ms（20 ms 窗、10 ms hop、2 帧 look-ahead），模块 <code>latency_samples()</code> 须含
                 look-ahead；runner 档位按实际额外等待实测。显式指定并记录 DF3 权重（固定版 README/help 文字写 DF2，而 <code>df/enhance.py</code> 的
-                <code>DEFAULT_MODEL</code> 为 DeepFilterNet3，不依赖默认值）。</li>
+                <code>DEFAULT_MODEL</code> 为 DeepFilterNet3，不依赖默认值）。
+            </li>
             <li>计时分三项：前后处理（CPU）、拷贝、<code>infer()</code>；写入 perf 输出。</li>
             <li>默认禁止隐式 fallback，避免把 CPU 结果误记为 NPU。</li>
         </ul>

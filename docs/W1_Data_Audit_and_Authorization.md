@@ -1,8 +1,8 @@
 # W1 数据审查与授权状态
 
-- 日期：2026-12-06
+- 日期：2026-12-08
 - 范围：依据 `design/PTL358H_Mic_Array_PoC_Design_Review_v1.md` §2.1–2.3、§4.6，以及 `design/PTL358H_Mic_Array_PoC_Research_Report.html` §4、§11 的 W1 exit criteria。
-- 状态：**W1 核心公开数据下载完成**。Zenodo 主队列 49 项、扩展评测队列 23 项、MYRiAD economy 1 项及 RealMAN test-only 镜像队列 68 项均报告 `failed=0` 并完成校验。MIRD 仍受 TLS 代理证书限制；SPEAR Eval、ConferencingSpeech 和 LDC 数据仍需申请或权限。
+- 状态：**W1 核心公开数据下载完成**。Zenodo 主队列 49 项、扩展评测队列 23 项、MYRiAD economy 1 项及 RealMAN test-only 镜像队列 68 项均报告 `failed=0` 并完成校验。CHiME-6 官方页面确认 Hugging Face 发布可公开下载并声明 CC BY 4.0；新增队列只取 dev/eval 音频，排除 train 音频包，6 项已全部完成（`complete=6 failed=0`），六项 SHA-256 与固定 HF commit 的预期值一致，dev/eval gzip 完整性检查通过。共享转写/floorplan 包含按 split 分目录的 train 元数据，但仅保留供审计，不用于本次评测。MIRD 仍受 TLS 代理证书限制；SPEAR Eval、ConferencingSpeech、CHiME-3/4、REVERB/WSJ0 等仍需申请或权限。
 
 ## 结论与边界
 
@@ -11,12 +11,12 @@
 3. 用户明确授权：公开可访问的非商用、许可未声明或许可冲突子集可先下载并单独标注，之后由用户核验。该授权仅允许本次获取，不改变上游许可，也不代表可商用、再分发或用于产品化。
 4. VCTK 0.92 的 DataShare 文本写 CC BY 4.0，Microsoft DNS Challenge 对同一语料写 ODC-By 1.0；完整语料 ZIP 已下载，许可冲突仍未解决。DEMAND 的 Zenodo metadata 写 CC BY 4.0、记录描述及 DNS 清单写 CC BY-SA 3.0；35 个队列文件已完成，许可冲突仍未解决。
 5. 已完成：EasyCom test sessions 10/11 音频-only（214 个 LFS 对象，4,613,855,300 B）、AEC Challenge test/blind-test（12,384 个对象，19,375,114,760 B）、AMI ES2008a 选定音频（20 WAV + manifest/license）、WHAM 48 kHz test-noise（160 WAV）、EARS blind testset、TAU-NIGENS MIC eval、FSD50K eval（10,231 clips）、TAU-SNoise、TAU-SRIR、ACE、MYRiAD economy、SMARD 24 个文件、DNS dev-test、MUSAN、dEchorate 和 LibriSpeech。EasyCom/EARS/TAU-NIGENS/FSD50K 部分音频、TAU-SNoise/SRIR 与 MYRiAD 有非商用或逐文件许可限制；SMARD 许可未声明；DNS 子集许可来自多个上游。
-6. Zenodo 主队列、原 follow-up、扩展评测、MYRiAD 及 RealMAN HF 镜像 test-only 队列均已退出并报告成功；当前没有活动下载 worker。队列清单与逐文件状态见 `data/downloads/*.json`、`data/downloads/*.status.jsonl`。剩余 `.partial` 均为隔离、失效来源或无效样本，不得作为评测数据读取。
-7. 旧的 DiPCo/LOCATA `.overlap-unsafe.partial` 文件已隔离，不复用于续传；当前 DiPCo/LOCATA 正常归档已由 Zenodo 主队列完成。隔离文件仍保留，不可解包、校验或续传。
-8. RealMAN 官方 GitHub README 确认 test（39.3 GiB）与 test_raw（91.6 GiB）均为 CC BY 4.0 测试划分。HF 镜像 API 现可访问；新队列仅下载 `test/`、`test_raw/` 和必要场景元数据，共 68 个文件、140,560,771,272 B，其中 64 个归档按 LFS SHA-256 校验；不取 train/val。旧 MyAirBridge `test.rar.partial`（1,090,621,440 B）保留但不与镜像文件混合；新目标写入 `data/raw/realman-test-*`。
+6. Zenodo 主队列、原 follow-up、扩展评测、MYRiAD 及 RealMAN HF 镜像 test-only 队列均已退出并报告成功。2026-12-08 新增 CHiME-6 evaluation-only 队列，6 项均报告完成（`complete=6 failed=0`）且通过 SHA-256 校验；当前无活动下载 worker，`data/raw/chime6/` 无 `.partial`。2026-12-07 清理时 `data/` 下没有残片。队列清单与逐文件状态见 `data/downloads/*.json`、`data/downloads/*.status.jsonl`。
+7. 旧的 DiPCo/LOCATA `.overlap-unsafe.partial` 文件曾因重复 writer 隔离；对应正常归档校验完成后，2026-12-07 已删除这些隔离残片。无效 STARSS Range 样本也已删除。
+8. RealMAN 官方 GitHub README 确认 test（39.3 GiB）与 test_raw（91.6 GiB）均为 CC BY 4.0 测试划分。HF 镜像队列只下载 `test/`、`test_raw/` 和必要场景元数据，共 68 个文件、140,560,771,272 B；64 个音频归档按 LFS SHA-256 校验，全部完成；不取 train/val。旧 MyAirBridge `test.rar.partial`（1,090,621,440 B）因链接失效已删除；HF 镜像文件单独保存，不与旧 partial 混合。
 9. 本表是工程审查，不是法务意见。`commercial_candidate` 仅代表所选数据的公开许可文本初步看似允许商业再利用，仍须遵守署名/分享条件并由法务确认。`non_commercial`、`unknown`、`conflict` 子集按用户授权仅用于内部研究/评测，不进入产品化或商业验收结论，直至权利范围另行确认。
 
-## 续作快照（2026-12-06）
+## 续作快照（2026-12-08）
 
 本节为当前下载状态的权威快照；下方原始 W1 矩阵和队列表保留了较早的审查记录，尚未逐行重写时以本节及 `data/downloads/*.status.jsonl` 为准。
 
@@ -28,13 +28,16 @@
 | 新增扩展队列 | `data/downloads/w1-evaluation-extensions.json`：23 项、54,179,124,169 B，全部完成；含 FSD50K eval、TAU-SNoise/SRIR 与 ACE 评测素材。各文件官方 MD5 校验通过，runner 摘要 `complete=23 failed=0`；当前无活动 worker。 |
 | MYRiAD economy | `data/downloads/w1-evaluation-source-additions.json`：官方 economy 版 201,729,915 B 已完成；MD5 `643ed3bec3e14a59494bb7d09301e29a` 通过，`unzip -t` 无错误。许可 CC BY-NC-SA 4.0；仅 source signals/RIRs，没有独立 test split，作为测试时素材、不用于训练。 |
 | RealMAN HF test-only 队列 | `data/downloads/realman-hf-test-only.json`：test + test_raw + 两份场景元数据，共 68 项、140,560,771,272 B，CC BY 4.0；68 项全部完成，runner 摘要 `complete=68 failed=0`。所有文件均计算 SHA-256，64 个音频归档与原始 LFS SHA-256 一致。只含 test/test_raw，不含 train/val；当前无活动 worker。 |
+| CHiME-6 HF evaluation-only 队列 | 官方 CHiME 页面指向 Hugging Face 并声明 CC BY 4.0。`data/downloads/chime6-evaluation-only.json` 固定到 HF commit `efe5ac217c6d630ecd9cb94786baa8cd355cce4b`，仅取 16 kHz dev（11,252,817,655 B）、eval（12,519,388,151 B）音频，以及共享转写/floorplan、README/LICENSE；不取 97 GB 的 train 音频归档。共享辅助包也含按 split 分目录的 train 元数据，本次只使用 dev/eval 条目。6 项全部完成（`complete=6 failed=0`）；SHA-256 与固定 commit 的预期值一致，dev/eval gzip 完整性检查通过。dev 用于调试/调参，eval 保留作最终评测。 |
+| RealMAN 目录映射 | 六个 `data/raw/realman-test-*` 目录共同组成 test-only 数据：`dp-speech`（direct-path 参考）、`ma-noisy-speech`（阵列混合语音）、`labels`（移动/静态声源位置）、`metadata`（scene/speaker）、`raw-ma-noise` 和 `raw-ma-speech`（test_raw 原始噪声/语音）。六组均是唯一测试资产，不是重复副本；旧 `data/raw/realman/` 仅为失效链接目录，已移除。 |
+| 清理状态（2026-12-07） | 删除 5 个无效/失败残片：DiPCo/LOCATA 3 个 overlap-unsafe 文件、RealMAN 旧 MyAirBridge partial、STARSS 无效 Range sample；共回收 6,888,218,624 B（约 6.42 GiB）。移除变空的 RealMAN 与 STARSS sample 目录；全 `data/` 不再有 `.partial`。完整数据、下载清单和状态日志均保留。 |
 | SPEAR Challenge | 官方 Evaluation split 需邮件申请（spear.challenge@gmail.com）；公开 Train/Dev 不在本次仅测试集范围，未下载。EasyCom 原始 test sessions 已另行下载。 |
 | ConferencingSpeech 2021 | 官方 GitHub 仓库只有脚本和 source-file lists，没有 challenge Eval 音频；未找到可用直接下载，需向组织方申请访问和授权。 |
 | 排除的候选 | BUT ReverbDB 命中的公开 Zenodo 小包已抽查并通过 MD5，但只含 RTTM 标注、不含音频。LDC 语料仍需机构权限/协议。 |
 | FSD50K 权利风险 | 仅取官方 eval split（10,231 clips，27.9 小时）。eval 音频中 4,914 个 CC0、3,489 个 CC BY、1,425 个 CC BY-NC、403 个 CC Sampling+；须保留 `eval_clips_info_FSD50K.json` 做逐文件署名/限制核验，整体许可声明不替代单个音频许可。 |
 | TAU-SNoise / TAU-SRIR | Zenodo `other-nc`，按用户授权作为非商用测试时噪声/RIR 素材；数据本身没有官方 test split，不用于训练。本次下载各分卷及 README/LICENSE，不代表可商用或再分发。 |
 | ACE Corpus | Zenodo CC BY 4.0；下载各麦克风配置的 RIR/noise、ground-truth 数据、说明及 anechoic speech 包。Speech 包含 Dev/Eval，实际评测只使用官方 Eval utterances。 |
-| 暂不可得 / 遗留 partials | MIRD 9 个官方 ZIP 因 curl 60/TLS 证书链失败；CMU LibriCSS 官方端点也有 TLS 错误，当前没有可信代理 CA，不绕过校验。Zenodo 上的 LibriCSS 分离输出不等同于原始 7 麦录音。RealMAN MyAirBridge 链接在约 1.09 GB 后返回 404，旧 `test.rar.partial`（1,090,621,440 B）保留且未与 HF 镜像混合；RealMAN test/test_raw 已从 HF 镜像完成下载。旧 DiPCo/LOCATA `.overlap-unsafe.partial` 仍隔离，STARSS sample 的 786,432 B partial 无效。 |
+| 仍不可得 | MIRD 9 个官方 ZIP 因 curl 60/TLS 证书链失败；CMU LibriCSS 官方端点也有 TLS 错误，当前没有可信代理 CA，不绕过校验。Zenodo 上的 LibriCSS 分离输出不等同于原始 7 麦录音。RealMAN test/test_raw 已从 HF 镜像完成下载；旧 MyAirBridge partial、DiPCo/LOCATA overlap-unsafe 文件和 STARSS 无效 sample 均已删除。全 `data/` 当前没有 `.partial`。 |
 
 官方记录：[FSD50K](https://zenodo.org/records/4060432)、[TAU-SRIR/SNoise](https://zenodo.org/records/6408611)、[ACE Corpus](https://zenodo.org/records/6257551)、[MYRiAD](https://zenodo.org/records/7389996)、[SPEAR Challenge downloads](https://imperialcollegelondon.github.io/spear-challenge/downloads)、[ConferencingSpeech 2021](https://github.com/ConferencingSpeech/ConferencingSpeech2021)。
 
@@ -59,7 +62,8 @@
 | DEMAND v1.0 | 16/48 kHz、16 麦真实噪声；SYN 轨噪声来源 | Zenodo metadata CC BY 4.0；描述及 DNS 清单 CC BY-SA 3.0，**冲突**；用户授权下载 | 目标文件已进入 Zenodo 主队列；保留两种声明，许可澄清前仅作为非商用研究素材 |
 | MIRD | 48 kHz 实测多通道 RIR；BF 几何诊断 | **未见数据许可声明**，`unknown`；用户授权公开数据下载 | 官方 RWTH ZIP 已加入 follow-up；当前下载尝试中，主机/代理曾超时，暂无完整归档 |
 | LibriCSS | 16 kHz、7 麦；回放会议/分离对照 | **数据许可未声明**，`unknown` | 官网/相关入口待核；W1 合规确认前不下载 |
-| CHiME-6 / REVERB / WSJ0 | CHiME-6 4 麦真实会议；REVERB 8 麦混响；WSJ0 为语音源 | CHiME-6 有官方许可协议；REVERB、WSJ0 走 LDC | 按 LDC/官方数据协议获取；先确认公司已有授权。未下载 |
+| CHiME-6 | 16 kHz；6 台 Kinect、每台 4 麦，另有佩戴式双耳近讲麦；20 场会议含 16 train、2 dev、2 eval | 官方发布页及 HF 数据卡声明 CC BY 4.0；商业使用候选，保留署名并由法务确认 | 官方 HF 固定版本；只下载 dev/eval 音频，不取 train 音频。共享转写/floorplan 包含 train 元数据，仅使用 dev/eval 条目；下载及 SHA-256/gzip 校验已完成 |
+| REVERB / WSJ0 | REVERB 8 麦混响；WSJ0 为语音源 | LDC User Agreement；非公开直下，具体企业用途受协议约束 | 需核实公司 LDC 会员/内部数据仓权限；本环境没有凭据或内部授权证明，未下载 |
 | EasyCom | 48 kHz、6 通道（眼镜 4 麦 + 入耳 2 麦），内部研究对照 | CC BY-NC 4.0；`non_commercial` | test sessions 10/11 音频-only 已完成，214 个 LFS 对象、约 4.3 GB；不含视频。仅内部研究，不作商业验收 |
 | SPEAR | 48 kHz、6 通道设备音频/ATF，对照 | 设计审核标“推测与 EasyCom 相同”；**未独立核实**，`unknown` | 未下载；先向官方条款/维护者确认 |
 | EARS blind noisy-speech testset | 官方盲测 noisy-speech 音频；语音增强评测 | CC BY-NC 4.0；`non_commercial` | 官方 GitHub release `blind_testset.zip` 已排队，下载 partial 正在增长；不下载其余 EARS 全集 |
@@ -69,7 +73,9 @@
 | ConferencingSpeech 2021 | 可选会议/语音数据 | 设计审核记录为**未声明**，`unknown` | 合规确认前不下载 |
 | MUSAN / SLR17 | SYN 轨备用 speech/music/noise；11 GB | CC BY 4.0；候选许可 | 官方 OpenSLR 包已加入 follow-up；下载 partial 正在增长，完成后须按官方内容校验 |
 
-## 本地文件与完整性
+## 本地文件与完整性（初始快照，2026-12-04）
+
+本表用于保留 W1 初始下载阶段的审计轨迹；其中列出的旧 `.partial` 和队列进度已于 2026-12-07 清理/完成，不代表当前文件状态。当前目录和队列状态以“续作快照（2026-12-08）”及 `data/downloads/*.status.jsonl` 为准。
 
 | 路径 | 状态 / 校验 |
 |---|---|
@@ -139,6 +145,7 @@ W1 文档交付已完成（兼容矩阵、授权状态表、数据缺口及申�
 ## 官方来源
 
 - [CHiME-3 LDC 条目](https://catalog.ldc.upenn.edu/LDC2017S24)；[CHiME-3 背景噪声 Zenodo](https://zenodo.org/records/23571516)
+- [CHiME-6 官方数据页](https://www.chimechallenge.org/datasets/chime6)；[CHiME-6 Hugging Face 数据卡与分卷](https://huggingface.co/datasets/chimechallenge/chime6)
 - [DiPCo Zenodo](https://zenodo.org/records/8122551)；[AMI 下载页](https://groups.inf.ed.ac.uk/ami/download)
 - [LibriSpeech SLR12](https://www.openslr.org/12/)；[MUSAN SLR17](https://www.openslr.org/17/)
 - [VCTK DataShare v0.92](https://datashare.ed.ac.uk/handle/10283/3443)；[RealMAN 官方说明](https://github.com/Audio-WestlakeU/RealMAN)；[RealMAN HF 数据页](https://huggingface.co/datasets/AISHELL/RealMAN)

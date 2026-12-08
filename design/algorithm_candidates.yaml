@@ -1,0 +1,2037 @@
+# Final PoC candidate registry. Report: Algorithm_Survey_Report.md.
+# Source snapshot: 2026-12-06; inherited citations as of 2026-12-04 where not rechecked.
+# version is a proposed reproducibility pin, not a tested build. last_maintained is the
+# latest observed repository HEAD commit date (UTC), not model publication or release date.
+# Numeric fs_native rates are Hz. Frame, hop and delay are ms. UNVERIFIED is an explicit
+# missing value; null means not applicable. No checked source implies target hardware validation.
+# priority indicates evaluation order, not approval to ship. See the report for release gates.
+
+- id: ns_mmse_lsa_imcra
+  name: MMSE-LSA / OM-LSA with MCRA or IMCRA
+  function: ns
+  category: traditional
+  priority: P0
+  repo: UNVERIFIED
+  version: UNVERIFIED
+  last_maintained: UNVERIFIED
+  license: UNVERIFIED (new project code license to assign)
+  weights_license: null
+  patent_risk: UNVERIFIED; no freedom-to-operate determination
+  language: C/C++ portable implementation planned; reference may be Python
+  channels: {mics: 1 mono, refs: '0', variable: false, geometry_bound: false}
+  fs_native: [16000, 48000]
+  frame_ms: UNVERIFIED
+  hop_ms: UNVERIFIED
+  lookahead_ms: UNVERIFIED
+  algo_latency_ms: UNVERIFIED
+  latency_class: UNVERIFIED
+  streaming: true
+  compute: UNVERIFIED
+  pretrained: null
+  training_data: null
+  openvino_path: null
+  npu_feasibility: n/a
+  npu_note: null
+  integration: c_kernel_rewrite
+  module: NoiseSuppressor
+  implementation_status: planned
+  sof_dsp: UNVERIFIED; no PTL SOF port or performance measured
+  published_accuracy: []
+  risks: [Noise tracker/VAD tuning is dataset-sensitive; freeze estimator parameters and attack/release behavior.]
+  sources: ['https://doi.org/10.1109/TASSP.1985.1164550', 'https://doi.org/10.1016/S0165-1684(01)00128-1', 'https://doi.org/10.1109/TSA.2003.811544']
+  verified: partial
+
+- id: ns_wiener
+  name: wiener
+  function: ns
+  category: traditional
+  priority: P0
+  repo: UNVERIFIED
+  version: UNVERIFIED
+  last_maintained: UNVERIFIED
+  license: UNVERIFIED (new project code license to assign)
+  weights_license: null
+  patent_risk: UNVERIFIED; no freedom-to-operate determination
+  language: C/C++ portable implementation planned; reference may be Python
+  channels: {mics: 1 mono, refs: '0', variable: false, geometry_bound: false}
+  fs_native: [16000, 48000]
+  frame_ms: UNVERIFIED
+  hop_ms: UNVERIFIED
+  lookahead_ms: UNVERIFIED
+  algo_latency_ms: UNVERIFIED
+  latency_class: UNVERIFIED
+  streaming: true
+  compute: UNVERIFIED
+  pretrained: null
+  training_data: null
+  openvino_path: null
+  npu_feasibility: n/a
+  npu_note: null
+  integration: c_kernel_rewrite
+  module: NoiseSuppressor
+  implementation_status: planned
+  sof_dsp: UNVERIFIED; no PTL SOF port or performance measured
+  published_accuracy: []
+  risks: [Requires a noise PSD estimate; compare with identical PSD estimator and latency settings.]
+  sources: ['https://doi.org/10.1109/TASSP.1979.1163209']
+  verified: partial
+
+- id: ns_webrtc_ns
+  name: webrtc ns
+  function: ns
+  category: traditional
+  priority: P0
+  repo: https://webrtc.googlesource.com/src
+  version: b8f77ebd4857fd0ac8879672869a573eaab480d9
+  last_maintained: '2026-12-06'
+  license: BSD-3-Clause
+  weights_license: null
+  patent_risk: WebRTC PATENTS grant and termination terms; audit dependencies and FTO separately.
+  language: C++
+  channels: {mics: 'Start after BF with 1 channel; APM accepts configured channels, not an array-aware NS', refs: '0', variable: true, geometry_bound: false}
+  fs_native: [16000, 32000, 48000]
+  frame_ms: 10
+  hop_ms: 10
+  lookahead_ms: UNVERIFIED
+  algo_latency_ms: UNVERIFIED
+  latency_class: UNVERIFIED
+  streaming: true
+  compute: UNVERIFIED
+  pretrained: null
+  training_data: null
+  openvino_path: null
+  npu_feasibility: n/a
+  npu_note: null
+  integration: cpp_module
+  module: NoiseSuppressor
+  implementation_status: upstream_reference
+  sof_dsp: UNVERIFIED; no PTL SOF port or performance measured
+  published_accuracy: []
+  risks: [Pin immutable commit; separate NS from AEC3 and verify 10 ms API/channel semantics.]
+  sources: ['https://webrtc.googlesource.com/src/+/refs/heads/main/modules/audio_processing/', 'https://webrtc.googlesource.com/src/+/refs/heads/main/modules/audio_processing/include/audio_processing.h', 'https://webrtc.googlesource.com/src/+/b8f77ebd4857fd0ac8879672869a573eaab480d9', 'https://webrtc.googlesource.com/src/+/b8f77ebd4857fd0ac8879672869a573eaab480d9/PATENTS']
+  verified: partial
+
+- id: ns_speex_preprocess
+  name: speex preprocess
+  function: ns
+  category: traditional
+  priority: P1
+  repo: https://gitlab.xiph.org/xiph/speexdsp
+  version: SpeexDSP-1.2.1
+  last_maintained: '2025-07-05'
+  license: BSD-3-Clause
+  weights_license: null
+  patent_risk: UNVERIFIED; no freedom-to-operate determination
+  language: C
+  channels: {mics: 1 mono per state, refs: '0', variable: false, geometry_bound: false}
+  fs_native: [8000, 16000, 32000, 48000]
+  frame_ms: UNVERIFIED
+  hop_ms: UNVERIFIED
+  lookahead_ms: UNVERIFIED
+  algo_latency_ms: UNVERIFIED
+  latency_class: UNVERIFIED
+  streaming: true
+  compute: UNVERIFIED
+  pretrained: null
+  training_data: null
+  openvino_path: null
+  npu_feasibility: n/a
+  npu_note: null
+  integration: cpp_module
+  module: NoiseSuppressor
+  implementation_status: upstream_reference
+  sof_dsp: UNVERIFIED; no PTL SOF port or performance measured
+  published_accuracy: []
+  risks: [Preprocess denoiser differs from echo canceller; verify frame/rate behavior in pinned build.]
+  sources: ['https://github.com/xiph/speexdsp/blob/SpeexDSP-1.2.1/include/speex/speex_preprocess.h', 'https://github.com/xiph/speexdsp/commit/7a158783df74efe7c2d1c6ee8363c1e695c71226']
+  verified: partial
+
+- id: ns_mvdr_mwf
+  name: mvdr mwf
+  function: ns
+  category: traditional
+  priority: P1
+  repo: https://github.com/LCAV/pyroomacoustics
+  version: 91ec5c870ca89015a322faa410a78213d06813ae
+  last_maintained: '2026-12-05'
+  license: MIT reference; project implementation license to assign
+  weights_license: null
+  patent_risk: UNVERIFIED; no freedom-to-operate determination
+  language: C/C++ portable implementation planned; reference may be Python
+  channels: {mics: M=4..12; geometry and calibration required, refs: '0', variable: true, geometry_bound: true}
+  fs_native: [16000, 48000]
+  frame_ms: UNVERIFIED
+  hop_ms: UNVERIFIED
+  lookahead_ms: UNVERIFIED
+  algo_latency_ms: UNVERIFIED
+  latency_class: UNVERIFIED
+  streaming: true
+  compute: Covariance update and linear solve scale with M
+  pretrained: null
+  training_data: null
+  openvino_path: null
+  npu_feasibility: n/a
+  npu_note: null
+  integration: cpp_module
+  module: Beamformer + NoiseSuppressor
+  implementation_status: upstream_reference
+  sof_dsp: UNVERIFIED; no PTL SOF port or performance measured
+  published_accuracy: []
+  risks: ['Covariance conditioning, diagonal loading, steering mismatch and near-end target preservation; oracle masks only diagnostic.']
+  sources: ['https://github.com/LCAV/pyroomacoustics', 'https://github.com/fgnt/pb_bss']
+  verified: partial
+
+- id: ns_wpe
+  name: wpe
+  function: ns
+  category: traditional
+  priority: P1
+  repo: https://github.com/fgnt/nara_wpe
+  version: 5fbfc3639274e5a70dffcf08e20615a38c372ebb
+  last_maintained: '2025-03-19'
+  license: MIT
+  weights_license: null
+  patent_risk: UNVERIFIED; no freedom-to-operate determination
+  language: Python/NumPy; port needed
+  channels: {mics: multichannel; no fixed geometry, refs: '0', variable: true, geometry_bound: true}
+  fs_native: UNVERIFIED
+  frame_ms: UNVERIFIED
+  hop_ms: UNVERIFIED
+  lookahead_ms: UNVERIFIED
+  algo_latency_ms: UNVERIFIED
+  latency_class: UNVERIFIED
+  streaming: UNVERIFIED
+  compute: UNVERIFIED
+  pretrained: null
+  training_data: null
+  openvino_path: null
+  npu_feasibility: n/a
+  npu_note: null
+  integration: python_proto_only
+  module: NoiseSuppressor
+  implementation_status: research_reference
+  sof_dsp: UNVERIFIED; no PTL SOF port or performance measured
+  published_accuracy: []
+  risks: [Python online/offline references are not evidence of C++ hard-realtime behavior.]
+  sources: ['https://github.com/fgnt/nara_wpe', 'https://github.com/fgnt/nara_wpe/commit/5fbfc3639274e5a70dffcf08e20615a38c372ebb']
+  verified: partial
+
+- id: ns_rnnoise
+  name: RNNoise
+  function: ns
+  category: ai
+  priority: P1
+  repo: https://github.com/xiph/rnnoise
+  version: 70f1d256acd4b34a572f999a05c87bf00b67730d
+  last_maintained: '2025-02-22'
+  license: BSD-3-Clause code
+  weights_license: UNVERIFIED for weights
+  patent_risk: UNVERIFIED; no freedom-to-operate determination
+  language: C
+  channels: {mics: 1 mono, refs: '0', variable: false, geometry_bound: false}
+  fs_native: [48000]
+  frame_ms: 20
+  hop_ms: 10
+  lookahead_ms: 0
+  algo_latency_ms: 10
+  latency_class: UNVERIFIED
+  streaming: true
+  compute: 87,503 weights; ~40 MFLOPS total; 1.3% of one Haswell core (paper, original model; current shipped model size UNVERIFIED)
+  pretrained: true
+  training_data: README states shipped models are trained only on public datasets listed in datasets.txt; model files are fetched by autogen.sh from Xiph servers with sha256 check
+  openvino_path: UNVERIFIED
+  npu_feasibility: unknown
+  npu_note: No verified Intel NPU run; see report section 6 and candidate risks.
+  integration: cpp_module
+  module: NoiseSuppressor
+  implementation_status: upstream_reference
+  sof_dsp: UNVERIFIED; no PTL SOF port or performance measured
+  published_accuracy: []
+  risks: [480 samples is the 48 kHz API hop rather than the STFT window or full delay; preserve analysis and recurrent state., Keep external model asset terms separate., 'algo_latency_ms 10 is derived (source: paper 20 ms Vorbis window, 50% overlap), not measured; latency_class stays UNVERIFIED until the runner impulse/alignment test.']
+  sources: ['https://github.com/xiph/rnnoise/blob/70f1d256acd4b34a572f999a05c87bf00b67730d/src/denoise.c', 'https://github.com/xiph/rnnoise/commit/70f1d256acd4b34a572f999a05c87bf00b67730d', 'https://arxiv.org/abs/1709.08243']
+  verified: partial
+
+- id: ns_deepfilternet
+  name: DeepFilterNet3
+  function: ns
+  category: ai
+  priority: P0
+  repo: https://github.com/Rikorose/DeepFilterNet
+  version: 7b14b895fe7fc42cab72b4a4c1e49c982bd6404b
+  last_maintained: '2026-11-06'
+  license: MIT OR Apache-2.0
+  weights_license: MIT OR Apache-2.0 for repository weights per pinned README; external packages UNVERIFIED
+  patent_risk: UNVERIFIED; no freedom-to-operate determination
+  language: Rust/Python; C API
+  channels: {mics: 1 mono, refs: '0', variable: false, geometry_bound: false}
+  fs_native: [48000]
+  frame_ms: 20
+  hop_ms: 10
+  lookahead_ms: 20
+  algo_latency_ms: 40
+  latency_class: le40
+  streaming: true
+  compute: Single-thread RTF 0.19 on i5-8250U (paper); params/MACs UNVERIFIED for the pinned checkpoint
+  pretrained: true
+  training_data: Full multilingual DNS4 with PTDB/VCTK oversampled x10 (paper); VCTK/DEMAND test overlap must be excluded from blind evaluation
+  openvino_path: Use repository DF3 ONNX archive or df/scripts/export.py for encoder and ERB/DF decoder; keep STFT/synthesis on host and check state parity.
+  npu_feasibility: unknown
+  npu_note: No verified Intel NPU run; see report section 6 and candidate risks.
+  integration: cpp_module
+  module: NoiseSuppressor
+  implementation_status: upstream_reference
+  sof_dsp: UNVERIFIED; no PTL SOF port or performance measured
+  published_accuracy: []
+  risks: ['Specify and record the DF3 checkpoint explicitly: pinned README/help text says DeepFilterNet2 is the default while df/enhance.py DEFAULT_MODEL is DeepFilterNet3. Audit archive hash, look-ahead, STFT delay and Rust/C dependencies.', 'latency_class le40 reflects the paper configuration only (source: paper; 20 ms window, 10 ms hop, 2-frame look-ahead = 40 ms). Runner class is pending measurement; only actual added waiting beyond the paper configuration moves it out of le40.', 'Local-SNR gating can disable ERB/DF decoders per frame; measure worst-case, not average, cycles.']
+  sources: ['https://github.com/Rikorose/DeepFilterNet/blob/7b14b895fe7fc42cab72b4a4c1e49c982bd6404b/README.md', 'https://github.com/Rikorose/DeepFilterNet/commit/7b14b895fe7fc42cab72b4a4c1e49c982bd6404b', 'https://arxiv.org/abs/2305.08227']
+  verified: partial
+
+- id: ns_deepfilternet2
+  name: DeepFilterNet2
+  function: ns
+  category: ai
+  priority: P1
+  repo: https://github.com/Rikorose/DeepFilterNet
+  version: 7b14b895fe7fc42cab72b4a4c1e49c982bd6404b
+  last_maintained: '2026-11-06'
+  license: MIT OR Apache-2.0
+  weights_license: MIT OR Apache-2.0 for repository weights per pinned README; external packages UNVERIFIED
+  patent_risk: UNVERIFIED; no freedom-to-operate determination
+  language: Rust/Python; C API
+  channels: {mics: '1', refs: '0', variable: false, geometry_bound: false}
+  fs_native: [48000]
+  frame_ms: UNVERIFIED
+  hop_ms: UNVERIFIED
+  lookahead_ms: UNVERIFIED
+  algo_latency_ms: UNVERIFIED
+  latency_class: UNVERIFIED
+  streaming: true
+  compute: UNVERIFIED for the pinned checkpoint and target conditions
+  pretrained: true
+  training_data: UNVERIFIED at checkpoint/split level
+  openvino_path: Use the versioned DF2 ONNX archive or df/scripts/export.py; validate subgraph state parity on CPU before NPU.
+  npu_feasibility: unknown
+  npu_note: Fixed batch-1 encoder and real-valued decoder graphs; host FFT and state-copy overhead need measurement.
+  integration: cpp_module
+  module: NoiseSuppressor
+  implementation_status: upstream_reference
+  sof_dsp: UNVERIFIED; no PTL firmware port or memory/compute measurement
+  published_accuracy: []
+  risks: [Select standard or low-latency archive explicitly; verify model config and group delay rather than reusing DF3 values.]
+  sources: ['https://github.com/Rikorose/DeepFilterNet/blob/7b14b895fe7fc42cab72b4a4c1e49c982bd6404b/README.md', 'https://github.com/Rikorose/DeepFilterNet/tree/7b14b895fe7fc42cab72b4a4c1e49c982bd6404b/models', 'https://arxiv.org/abs/2205.05474']
+  verified: partial
+
+- id: ns_dtln
+  name: dtln
+  function: ns
+  category: ai
+  priority: P1
+  repo: https://github.com/breizhn/DTLN
+  version: 1de1f15a8b5b7e1c44905618ff2ef70ca8277fbc
+  last_maintained: '2022-04-26'
+  license: MIT
+  weights_license: UNVERIFIED per checkpoint
+  patent_risk: UNVERIFIED; no freedom-to-operate determination
+  language: Python/TFLite/ONNX
+  channels: {mics: 1 mono, refs: '0', variable: false, geometry_bound: false}
+  fs_native: [16000]
+  frame_ms: 32
+  hop_ms: 8
+  lookahead_ms: 0
+  algo_latency_ms: 32
+  latency_class: UNVERIFIED
+  streaming: true
+  compute: UNVERIFIED per exported model
+  pretrained: true
+  training_data: UNVERIFIED exact model provenance
+  openvino_path: ONNX conversion; OpenVINO operator parity UNVERIFIED
+  npu_feasibility: unknown
+  npu_note: No verified Intel NPU run; see report section 6 and candidate risks.
+  integration: cpp_module
+  module: NoiseSuppressor
+  implementation_status: upstream_reference
+  sof_dsp: UNVERIFIED; no PTL SOF port or performance measured
+  published_accuracy: []
+  risks: [Official path reports 32 ms input-output latency (source: author README); mono only and above ≤20 ms target. latency_class UNVERIFIED until runner measurement.]
+  sources: ['https://github.com/breizhn/DTLN', 'https://github.com/breizhn/DTLN/commit/1de1f15a8b5b7e1c44905618ff2ef70ca8277fbc']
+  verified: partial
+
+- id: ns_omz_denseunet
+  name: noise-suppression-denseunet-ll-0001
+  function: ns
+  category: ai
+  priority: P0
+  repo: https://github.com/openvinotoolkit/open_model_zoo/tree/master/models/intel/noise-suppression-denseunet-ll-0001
+  version: 32fec02fc17604536d0b3081b0d36db8d7981725
+  last_maintained: '2026-12-04'
+  license: Apache-2.0 OMZ; verify model notices
+  weights_license: Apache-2.0 per pinned OMZ model.yml; verify downloaded artifact checksum and notices
+  patent_risk: UNVERIFIED; no freedom-to-operate determination
+  language: OpenVINO IR; C++ demo/Python
+  channels: {mics: 1 mono, refs: '0', variable: false, geometry_bound: false}
+  fs_native: [16000]
+  frame_ms: 8
+  hop_ms: 8
+  lookahead_ms: UNVERIFIED
+  algo_latency_ms: 24
+  latency_class: UNVERIFIED
+  streaming: true
+  compute: 4.2M params; 0.2 GOps per 8 ms patch (model card)
+  pretrained: true
+  training_data: DNS-Challenge per model card; exact training split UNVERIFIED
+  openvino_path: Official OpenVINO IR/demo
+  npu_feasibility: unknown
+  npu_note: First NPU smoke test; verify full IR compile and binding/copy overhead for 39 state input/output pairs at batch 1.
+  integration: cpp_module
+  module: NoiseSuppressor
+  implementation_status: upstream_reference
+  sof_dsp: UNVERIFIED; no PTL SOF port or performance measured
+  published_accuracy: [{dataset: 'DNS synthetic dev, 100 clips (model card)', metric: SI-SDR, value: 11.7→20.0 dB (+8.3 dB), source: 'https://github.com/openvinotoolkit/open_model_zoo/blob/master/models/intel/noise-suppression-denseunet-ll-0001/README.md', self_reported: true}]
+  risks: [24 ms is documented sample alignment shift; measure runner output availability with the non-integer 8-to-10 ms adapter. Zero all streaming state inputs on reset., 'Open Model Zoo README states the repo is in maintenance mode as a model source; mirror IR/checksums internally and verify IR loads on the pinned OpenVINO release instead of relying on omz_downloader.']
+  sources: ['https://github.com/openvinotoolkit/open_model_zoo/blob/32fec02fc17604536d0b3081b0d36db8d7981725/models/intel/noise-suppression-denseunet-ll-0001/README.md', 'https://github.com/openvinotoolkit/open_model_zoo/tree/32fec02fc17604536d0b3081b0d36db8d7981725/demos/noise_suppression_demo', 'https://github.com/openvinotoolkit/open_model_zoo/blob/32fec02fc17604536d0b3081b0d36db8d7981725/models/intel/noise-suppression-denseunet-ll-0001/model.yml']
+  verified: partial
+
+- id: ns_omz_poconetlike
+  name: noise-suppression-poconetlike-0001
+  function: ns
+  category: ai
+  priority: P2
+  repo: https://github.com/openvinotoolkit/open_model_zoo/tree/master/models/intel/noise-suppression-poconetlike-0001
+  version: 32fec02fc17604536d0b3081b0d36db8d7981725
+  last_maintained: '2026-12-04'
+  license: Apache-2.0 OMZ; verify model notices
+  weights_license: Apache-2.0 per pinned OMZ model.yml; verify downloaded artifact checksum and notices
+  patent_risk: UNVERIFIED; no freedom-to-operate determination
+  language: OpenVINO IR; C++ demo/Python
+  channels: {mics: 1 mono, refs: '0', variable: false, geometry_bound: false}
+  fs_native: [16000]
+  frame_ms: 128
+  hop_ms: 128
+  lookahead_ms: UNVERIFIED
+  algo_latency_ms: 40
+  latency_class: gt40
+  streaming: true
+  compute: 7.22M params; 1.2 GOps per 128 ms patch (model card)
+  pretrained: true
+  training_data: DNS-Challenge per model card; 2021 synthetic dev is evaluation data; exact training split UNVERIFIED.
+  openvino_path: Official OpenVINO IR
+  npu_feasibility: unknown
+  npu_note: Graph-coverage check only; 50 state input/output pairs and a 128 ms patch.
+  integration: cpp_module
+  module: NoiseSuppressor
+  implementation_status: upstream_reference
+  sof_dsp: UNVERIFIED; no PTL SOF port or performance measured
+  published_accuracy: [{dataset: 'DNS 2021 synthetic dev, 100 clips (model card)', metric: SI-SDRi, value: +8.81 dB, source: 'https://github.com/openvinotoolkit/open_model_zoo/blob/master/models/intel/noise-suppression-poconetlike-0001/README.md', self_reported: true}]
+  risks: [2048-sample patch=128 ms; unsuitable for ≤40 ms even though model-card output shift is 40 ms., 'Open Model Zoo is in maintenance mode as a model source; mirror IR/checksums internally.']
+  sources: ['https://github.com/openvinotoolkit/open_model_zoo/blob/master/models/intel/noise-suppression-poconetlike-0001/README.md', 'https://github.com/openvinotoolkit/open_model_zoo/blob/32fec02fc17604536d0b3081b0d36db8d7981725/models/intel/noise-suppression-poconetlike-0001/model.yml']
+  verified: partial
+
+- id: ns_gtcrn
+  name: GTCRN
+  function: ns
+  category: ai
+  priority: P0
+  repo: https://github.com/Xiaobin-Rong/gtcrn
+  version: 502ebfab64da7c4a9af78dcb9c6ceef1ebb01c73
+  last_maintained: '2026-08-03'
+  license: MIT
+  weights_license: UNVERIFIED per checkpoint
+  patent_risk: UNVERIFIED; no freedom-to-operate determination
+  language: Python/PyTorch
+  channels: {mics: 1 mono, refs: '0', variable: false, geometry_bound: false}
+  fs_native: [16000]
+  frame_ms: 32
+  hop_ms: 16
+  lookahead_ms: UNVERIFIED
+  algo_latency_ms: UNVERIFIED
+  latency_class: UNVERIFIED
+  streaming: true
+  compute: 48.2K params / 33 MMAC/s; streaming RTF 0.07 on i5-12400 (author report).
+  pretrained: true
+  training_data: Separate DNS3 and VCTK-DEMAND checkpoints per README; exact split hashes UNVERIFIED.
+  openvino_path: stream/gtcrn_stream.py exports stateful ONNX; reproduce upstream sqrt-Hann STFT/iSTFT outside the graph.
+  npu_feasibility: unknown
+  npu_note: No verified Intel NPU run; see report section 6 and candidate risks.
+  integration: cpp_module
+  module: NoiseSuppressor
+  implementation_status: upstream_reference
+  sof_dsp: UNVERIFIED; no PTL SOF port or performance measured
+  published_accuracy: [{dataset: VCTK-DEMAND test, metric: SI-SNR / PESQ / STOI, value: 18.83 / 2.87 / 0.940, source: 'https://github.com/Xiaobin-Rong/gtcrn/blob/502ebfab64da7c4a9af78dcb9c6ceef1ebb01c73/README.md', self_reported: true}, {dataset: DNS3 blind test, metric: DNSMOS P.808 OVRL, value: 2.70, source: 'https://github.com/Xiaobin-Rong/gtcrn/blob/502ebfab64da7c4a9af78dcb9c6ceef1ebb01c73/README.md', self_reported: true}]
+  risks: [16 ms native hop needs a FIFO; verify centering and full delay before classifying. No native 48 kHz model., 'Third-party sherpa-onnx (C/C++ ONNX runtime) and a community LADSPA/PipeWire plugin exist; useful as cross-check only, pin separately and do not treat as upstream-maintained.']
+  sources: ['https://github.com/Xiaobin-Rong/gtcrn/blob/502ebfab64da7c4a9af78dcb9c6ceef1ebb01c73/stream/gtcrn_stream.py', 'https://github.com/Xiaobin-Rong/gtcrn/commit/502ebfab64da7c4a9af78dcb9c6ceef1ebb01c73']
+  verified: partial
+
+- id: ns_fast_ulcnet
+  name: fast ulcnet
+  function: ns
+  category: ai
+  priority: P2
+  repo: https://github.com/narrietal/Fast-ULCNet
+  version: f1dcfb48df4aed05812c590696d306fb221bd52a
+  last_maintained: '2026-06-17'
+  license: MIT
+  weights_license: null
+  patent_risk: UNVERIFIED; no freedom-to-operate determination
+  language: Python/PyTorch
+  channels: {mics: 1 mono, refs: '0', variable: false, geometry_bound: false}
+  fs_native: UNVERIFIED
+  frame_ms: UNVERIFIED
+  hop_ms: UNVERIFIED
+  lookahead_ms: UNVERIFIED
+  algo_latency_ms: UNVERIFIED
+  latency_class: UNVERIFIED
+  streaming: UNVERIFIED
+  compute: UNVERIFIED
+  pretrained: false
+  training_data: Requires reproduction/training; no verified checkpoint
+  openvino_path: UNVERIFIED
+  npu_feasibility: unknown
+  npu_note: No verified Intel NPU run; see report section 6 and candidate risks.
+  integration: python_proto_only
+  module: NoiseSuppressor
+  implementation_status: research_reference
+  sof_dsp: UNVERIFIED; no PTL SOF port or performance measured
+  published_accuracy: []
+  risks: [No reusable pretrained checkpoint verified; architecture/research code alone is not runnable baseline.]
+  sources: ['https://github.com/narrietal/Fast-ULCNet', 'https://github.com/narrietal/Fast-ULCNet/commit/f1dcfb48df4aed05812c590696d306fb221bd52a']
+  verified: partial
+
+- id: ns_ul_unas
+  name: UL-UNAS
+  function: ns
+  category: ai
+  priority: P2
+  repo: https://github.com/Xiaobin-Rong/ul-unas
+  version: 00f7c700da43d38347f30a6ccebd86fcbc798e07
+  last_maintained: '2026-06-17'
+  license: MIT
+  weights_license: UNVERIFIED per artifact
+  patent_risk: UNVERIFIED; no freedom-to-operate determination
+  language: Python/PyTorch and ONNX
+  channels: {mics: '1', refs: '0', variable: false, geometry_bound: false}
+  fs_native: [16000]
+  frame_ms: 32
+  hop_ms: 16
+  lookahead_ms: UNVERIFIED
+  algo_latency_ms: UNVERIFIED
+  latency_class: UNVERIFIED
+  streaming: true
+  compute: UNVERIFIED for released ONNX variant and platform
+  pretrained: true
+  training_data: DNS3 checkpoint named by inference.py; exact split/hash UNVERIFIED.
+  openvino_path: Convert pinned ulunas_onnx graph with OpenVINO; verify waveform pre/post-processing and persistent state against CPU.
+  npu_feasibility: unknown
+  npu_note: Fixed batch-1 streaming graph exists; operator placement, recurrent cache and copy overhead UNVERIFIED.
+  integration: cpp_module
+  module: NoiseSuppressor
+  implementation_status: upstream_reference
+  sof_dsp: UNVERIFIED; no PTL firmware port or memory/compute measurement
+  published_accuracy: []
+  risks: [Not GTCRN or ULCNet; align exact checkpoint variant and keep DNS3 training overlap out of the blind split.]
+  sources: ['https://github.com/Xiaobin-Rong/ul-unas/tree/00f7c700da43d38347f30a6ccebd86fcbc798e07', 'https://github.com/Xiaobin-Rong/ul-unas/blob/00f7c700da43d38347f30a6ccebd86fcbc798e07/ulunas_onnx/README.md', 'https://doi.org/10.1109/TASLPRO.2026.3661271']
+  verified: partial
+
+- id: ns_h_gtcrn
+  name: H-GTCRN (WPE + AuxIVA + neural mask)
+  function: ns
+  category: hybrid
+  priority: P2
+  repo: https://github.com/Max1Wz/H-GTCRN
+  version: 36dde1b90a0acf97d17826454363d841ed7ad046
+  last_maintained: '2026-09-18'
+  license: MIT
+  weights_license: UNVERIFIED per artifact
+  patent_risk: UNVERIFIED; no freedom-to-operate determination
+  language: Python/PyTorch/pyroomacoustics
+  channels: {mics: '2; published checkpoint is dual-channel', refs: '0', variable: false, geometry_bound: UNVERIFIED}
+  fs_native: [16000]
+  frame_ms: UNVERIFIED
+  hop_ms: UNVERIFIED
+  lookahead_ms: UNVERIFIED
+  algo_latency_ms: UNVERIFIED
+  latency_class: offline
+  streaming: false
+  compute: UNVERIFIED for full WPE + iterative AuxIVA + neural graph
+  pretrained: true
+  training_data: UNVERIFIED at checkpoint/split level
+  openvino_path: UNVERIFIED; keep WPE/AuxIVA on host and consider exporting only the network.
+  npu_feasibility: unknown
+  npu_note: Only neural subgraph is a candidate; iterative offline front end remains on CPU.
+  integration: python_proto_only
+  module: NoiseSuppressor
+  implementation_status: research_reference
+  sof_dsp: UNVERIFIED; no PTL firmware port or memory/compute measurement
+  published_accuracy: []
+  risks: [Use checkpoint folder names masking_on_iva or masking_on_noisy; paper figure and table labels are swapped per README., Not a 4–12 mic candidate and not a streaming path.]
+  sources: ['https://github.com/Max1Wz/H-GTCRN/tree/36dde1b90a0acf97d17826454363d841ed7ad046', 'https://www.isca-archive.org/interspeech_2025/wang25h_interspeech.html']
+  verified: partial
+
+- id: ns_fasnet_tac
+  name: fasnet tac
+  function: ns
+  category: ai
+  priority: P2
+  repo: https://github.com/asteroid-team/asteroid
+  version: eebbc76c731bfeeee355344c97a3d462bf795d7b
+  last_maintained: '2026-11-03'
+  license: MIT repository; verify dependencies
+  weights_license: UNVERIFIED per checkpoint
+  patent_risk: UNVERIFIED; no freedom-to-operate determination
+  language: Python/PyTorch
+  channels: {mics: 'multichannel; channel permutation/number invariance intent, geometry transfer not guaranteed', refs: '0', variable: true, geometry_bound: true}
+  fs_native: UNVERIFIED
+  frame_ms: UNVERIFIED
+  hop_ms: UNVERIFIED
+  lookahead_ms: UNVERIFIED
+  algo_latency_ms: UNVERIFIED
+  latency_class: UNVERIFIED
+  streaming: UNVERIFIED
+  compute: UNVERIFIED
+  pretrained: UNVERIFIED
+  training_data: UNVERIFIED
+  openvino_path: UNVERIFIED
+  npu_feasibility: unknown
+  npu_note: No verified Intel NPU run; see report section 6 and candidate risks.
+  integration: python_proto_only
+  module: NoiseSuppressor
+  implementation_status: research_reference
+  sof_dsp: UNVERIFIED; no PTL SOF port or performance measured
+  published_accuracy: []
+  risks: [Research separator; variable channel count does not establish causal low-latency operation.]
+  sources: ['https://github.com/asteroid-team/asteroid/blob/master/asteroid/models/fasnet.py', 'https://www.microsoft.com/en-us/research/publication/end-to-end-microphone-permutation-and-number-invariant-multi-channel-speech-separation/', 'https://github.com/asteroid-team/asteroid/commit/eebbc76c731bfeeee355344c97a3d462bf795d7b']
+  verified: partial
+
+- id: ns_spatialnet
+  name: spatialnet
+  function: ns
+  category: ai
+  priority: P2
+  repo: https://github.com/Audio-WestlakeU/NBSS
+  version: cc42fc8ad2e6642c09b8f4169a85b4766dc22b7e
+  last_maintained: '2025-01-01'
+  license: MIT
+  weights_license: UNVERIFIED per checkpoint
+  patent_risk: UNVERIFIED; no freedom-to-operate determination
+  language: Python/PyTorch
+  channels: {mics: multichannel; exact M/geometry depends on config, refs: '0', variable: true, geometry_bound: true}
+  fs_native: UNVERIFIED
+  frame_ms: UNVERIFIED
+  hop_ms: UNVERIFIED
+  lookahead_ms: UNVERIFIED
+  algo_latency_ms: UNVERIFIED
+  latency_class: UNVERIFIED
+  streaming: UNVERIFIED
+  compute: UNVERIFIED
+  pretrained: UNVERIFIED
+  training_data: UNVERIFIED
+  openvino_path: UNVERIFIED
+  npu_feasibility: unknown
+  npu_note: No verified Intel NPU run; see report section 6 and candidate risks.
+  integration: python_proto_only
+  module: NoiseSuppressor
+  implementation_status: research_reference
+  sof_dsp: UNVERIFIED; no PTL SOF port or performance measured
+  published_accuracy: []
+  risks: ['Python/PyTorch research system; verify checkpoint, channel mapping, causal path and weights license.']
+  sources: ['https://github.com/Audio-WestlakeU/NBSS', 'https://github.com/Audio-WestlakeU/NBSS/commit/cc42fc8ad2e6642c09b8f4169a85b4766dc22b7e']
+  verified: partial
+
+- id: ns_mcnet
+  name: mcnet
+  function: ns
+  category: ai
+  priority: P2
+  repo: https://github.com/Audio-WestlakeU/McNet
+  version: 9c194032659a3047a4b4c244a9f541f4d34b1682
+  last_maintained: '2023-03-24'
+  license: No LICENSE file in repository (default all rights reserved); research reference only
+  weights_license: No license declared for model_checkpoints
+  patent_risk: UNVERIFIED; no freedom-to-operate determination
+  language: Python/PyTorch
+  channels: {mics: multichannel; verify config, refs: '0', variable: true, geometry_bound: true}
+  fs_native: UNVERIFIED
+  frame_ms: UNVERIFIED
+  hop_ms: UNVERIFIED
+  lookahead_ms: UNVERIFIED
+  algo_latency_ms: UNVERIFIED
+  latency_class: UNVERIFIED
+  streaming: UNVERIFIED
+  compute: UNVERIFIED
+  pretrained: UNVERIFIED
+  training_data: UNVERIFIED
+  openvino_path: UNVERIFIED
+  npu_feasibility: unknown
+  npu_note: No verified Intel NPU run; see report section 6 and candidate risks.
+  integration: python_proto_only
+  module: NoiseSuppressor
+  implementation_status: research_reference
+  sof_dsp: UNVERIFIED; no PTL SOF port or performance measured
+  published_accuracy: []
+  risks: ['No repository license; only an offline checkpoint is published (online results are paper-only). Research only.']
+  sources: ['https://github.com/Audio-WestlakeU/McNet', 'https://arxiv.org/abs/2211.08872', 'https://github.com/Audio-WestlakeU/McNet/commit/9c194032659a3047a4b4c244a9f541f4d34b1682']
+  verified: partial
+
+- id: ns_espnet_se_multichannel
+  name: espnet se multichannel
+  function: ns
+  category: ai
+  priority: P2
+  repo: https://github.com/espnet/espnet
+  version: 9e1a40d1554eb9460d04d252fe5f422a73880e32
+  last_maintained: '2026-12-05'
+  license: Apache-2.0 ESPnet; inspect recipe dependencies
+  weights_license: UNVERIFIED per model
+  patent_risk: UNVERIFIED; no freedom-to-operate determination
+  language: Python/PyTorch
+  channels: {mics: recipe-dependent multichannel; often geometry/config-bound, refs: '0', variable: true, geometry_bound: true}
+  fs_native: UNVERIFIED
+  frame_ms: UNVERIFIED
+  hop_ms: UNVERIFIED
+  lookahead_ms: UNVERIFIED
+  algo_latency_ms: UNVERIFIED
+  latency_class: UNVERIFIED
+  streaming: UNVERIFIED
+  compute: UNVERIFIED
+  pretrained: UNVERIFIED
+  training_data: recipe-specific
+  openvino_path: UNVERIFIED
+  npu_feasibility: unknown
+  npu_note: No verified Intel NPU run; see report section 6 and candidate risks.
+  integration: python_proto_only
+  module: NoiseSuppressor
+  implementation_status: research_reference
+  sof_dsp: UNVERIFIED; no PTL SOF port or performance measured
+  published_accuracy: []
+  risks: [Recipe benchmark does not prove generic M=4..12 or 10 ms streaming support.]
+  sources: ['https://github.com/espnet/espnet', 'https://github.com/espnet/espnet/commit/9e1a40d1554eb9460d04d252fe5f422a73880e32']
+  verified: partial
+
+- id: ns_mask_mvdr_gev
+  name: mask mvdr gev
+  function: ns
+  category: hybrid
+  priority: P0
+  repo: https://github.com/fgnt/pb_bss
+  version: ef4611c764e78005618dda63a4f74562338804c2
+  last_maintained: '2026-11-23'
+  license: MIT reference; project integration license to assign
+  weights_license: UNVERIFIED for selected mask model
+  patent_risk: UNVERIFIED; no freedom-to-operate determination
+  language: C/C++ DSP core + candidate-specific neural runtime
+  channels: {mics: M=4..12; calibrated geometry, refs: '0', variable: true, geometry_bound: true}
+  fs_native: [16000, 48000]
+  frame_ms: UNVERIFIED
+  hop_ms: UNVERIFIED
+  lookahead_ms: UNVERIFIED
+  algo_latency_ms: UNVERIFIED
+  latency_class: UNVERIFIED
+  streaming: true
+  compute: UNVERIFIED
+  pretrained: UNVERIFIED
+  training_data: Model-specific
+  openvino_path: Mask ONNX/OpenVINO path model-specific
+  npu_feasibility: unknown
+  npu_note: No verified Intel NPU run; see report section 6 and candidate risks.
+  integration: c_kernel_rewrite
+  module: Beamformer + NoiseSuppressor
+  implementation_status: upstream_reference
+  sof_dsp: UNVERIFIED; no PTL SOF port or performance measured
+  published_accuracy: []
+  risks: ['Separate mask, covariance and beamformer contributions; oracle mask is diagnostic only.', 'Same spatial kernel as bf_mask_mvdr_gev; score NS and BF views from one run configuration.']
+  sources: ['https://github.com/fgnt/pb_bss', 'https://github.com/LCAV/pyroomacoustics']
+  verified: partial
+
+- id: doa_gcc_phat
+  name: gcc phat
+  function: doa
+  category: traditional
+  priority: P0
+  repo: https://github.com/LCAV/pyroomacoustics
+  version: 91ec5c870ca89015a322faa410a78213d06813ae
+  last_maintained: '2026-12-05'
+  license: MIT reference; project code license to assign
+  weights_license: null
+  patent_risk: UNVERIFIED; no freedom-to-operate determination
+  language: C/C++ portable implementation planned; reference may be Python
+  channels: {mics: M=2..12; pair geometry required, refs: '0', variable: true, geometry_bound: true}
+  fs_native: [16000, 48000]
+  frame_ms: UNVERIFIED
+  hop_ms: UNVERIFIED
+  lookahead_ms: UNVERIFIED
+  algo_latency_ms: UNVERIFIED
+  latency_class: UNVERIFIED
+  streaming: true
+  compute: Pairwise GCC/FFT; unmeasured
+  pretrained: null
+  training_data: null
+  openvino_path: null
+  npu_feasibility: n/a
+  npu_note: null
+  integration: cpp_module
+  module: DoaEstimator
+  implementation_status: upstream_reference
+  sof_dsp: UNVERIFIED; no PTL SOF port or performance measured
+  published_accuracy: []
+  risks: ['Reverberation, spatial aliasing, front/back ambiguity and calibration bias.']
+  sources: ['https://github.com/LCAV/pyroomacoustics']
+  verified: partial
+
+- id: doa_srp_phat
+  name: srp phat
+  function: doa
+  category: traditional
+  priority: P0
+  repo: https://github.com/LCAV/pyroomacoustics
+  version: 91ec5c870ca89015a322faa410a78213d06813ae
+  last_maintained: '2026-12-05'
+  license: MIT
+  weights_license: null
+  patent_risk: UNVERIFIED; no freedom-to-operate determination
+  language: C/C++ portable implementation planned; reference may be Python
+  channels: {mics: M=4..12; geometry-bound scan grid, refs: '0', variable: true, geometry_bound: true}
+  fs_native: [16000, 48000]
+  frame_ms: UNVERIFIED
+  hop_ms: UNVERIFIED
+  lookahead_ms: UNVERIFIED
+  algo_latency_ms: UNVERIFIED
+  latency_class: UNVERIFIED
+  streaming: true
+  compute: Grid × frequency bins × microphone pairs; unmeasured
+  pretrained: null
+  training_data: null
+  openvino_path: null
+  npu_feasibility: n/a
+  npu_note: null
+  integration: cpp_module
+  module: DoaEstimator
+  implementation_status: upstream_reference
+  sof_dsp: UNVERIFIED; no PTL SOF port or performance measured
+  published_accuracy: []
+  risks: ['Grid resolution, room reverberation and array mismatch; freeze coordinate convention.']
+  sources: ['https://github.com/LCAV/pyroomacoustics', 'https://github.com/LCAV/pyroomacoustics/commit/91ec5c870ca89015a322faa410a78213d06813ae']
+  verified: partial
+
+- id: doa_music
+  name: music
+  function: doa
+  category: traditional
+  priority: P1
+  repo: https://github.com/LCAV/pyroomacoustics
+  version: 91ec5c870ca89015a322faa410a78213d06813ae
+  last_maintained: '2026-12-05'
+  license: MIT
+  weights_license: null
+  patent_risk: UNVERIFIED; no freedom-to-operate determination
+  language: C/C++ portable implementation planned; reference may be Python
+  channels: {mics: M=4..12; geometry-bound, refs: '0', variable: true, geometry_bound: true}
+  fs_native: [16000, 48000]
+  frame_ms: UNVERIFIED
+  hop_ms: UNVERIFIED
+  lookahead_ms: UNVERIFIED
+  algo_latency_ms: UNVERIFIED
+  latency_class: UNVERIFIED
+  streaming: true
+  compute: Eigensolve plus scan; unmeasured
+  pretrained: null
+  training_data: null
+  openvino_path: null
+  npu_feasibility: n/a
+  npu_note: null
+  integration: cpp_module
+  module: DoaEstimator
+  implementation_status: upstream_reference
+  sof_dsp: UNVERIFIED; no PTL SOF port or performance measured
+  published_accuracy: []
+  risks: [Source-count/covariance assumptions; coherent multipath degrades subspace estimate.]
+  sources: ['https://github.com/LCAV/pyroomacoustics', 'https://github.com/LCAV/pyroomacoustics/commit/91ec5c870ca89015a322faa410a78213d06813ae']
+  verified: partial
+
+- id: doa_normmusic
+  name: normmusic
+  function: doa
+  category: traditional
+  priority: P1
+  repo: https://github.com/LCAV/pyroomacoustics
+  version: 91ec5c870ca89015a322faa410a78213d06813ae
+  last_maintained: '2026-12-05'
+  license: MIT
+  weights_license: null
+  patent_risk: UNVERIFIED; no freedom-to-operate determination
+  language: C/C++ portable implementation planned; reference may be Python
+  channels: {mics: M=4..12; geometry-bound, refs: '0', variable: true, geometry_bound: true}
+  fs_native: [16000, 48000]
+  frame_ms: UNVERIFIED
+  hop_ms: UNVERIFIED
+  lookahead_ms: UNVERIFIED
+  algo_latency_ms: UNVERIFIED
+  latency_class: UNVERIFIED
+  streaming: true
+  compute: UNVERIFIED
+  pretrained: null
+  training_data: null
+  openvino_path: null
+  npu_feasibility: n/a
+  npu_note: null
+  integration: cpp_module
+  module: DoaEstimator
+  implementation_status: upstream_reference
+  sof_dsp: UNVERIFIED; no PTL SOF port or performance measured
+  published_accuracy: []
+  risks: [Frequency-bin selection and normalization are configuration-dependent.]
+  sources: ['https://github.com/LCAV/pyroomacoustics', 'https://github.com/LCAV/pyroomacoustics/commit/91ec5c870ca89015a322faa410a78213d06813ae']
+  verified: partial
+
+- id: doa_tops
+  name: tops
+  function: doa
+  category: traditional
+  priority: P1
+  repo: https://github.com/LCAV/pyroomacoustics
+  version: 91ec5c870ca89015a322faa410a78213d06813ae
+  last_maintained: '2026-12-05'
+  license: MIT
+  weights_license: null
+  patent_risk: UNVERIFIED; no freedom-to-operate determination
+  language: C/C++ portable implementation planned; reference may be Python
+  channels: {mics: M=4..12; geometry-bound, refs: '0', variable: true, geometry_bound: true}
+  fs_native: [16000, 48000]
+  frame_ms: UNVERIFIED
+  hop_ms: UNVERIFIED
+  lookahead_ms: UNVERIFIED
+  algo_latency_ms: UNVERIFIED
+  latency_class: UNVERIFIED
+  streaming: true
+  compute: UNVERIFIED
+  pretrained: null
+  training_data: null
+  openvino_path: null
+  npu_feasibility: n/a
+  npu_note: null
+  integration: cpp_module
+  module: DoaEstimator
+  implementation_status: upstream_reference
+  sof_dsp: UNVERIFIED; no PTL SOF port or performance measured
+  published_accuracy: []
+  risks: [Validate space-time assumptions and calibration; reference is not target benchmark evidence.]
+  sources: ['https://github.com/LCAV/pyroomacoustics', 'https://github.com/LCAV/pyroomacoustics/commit/91ec5c870ca89015a322faa410a78213d06813ae']
+  verified: partial
+
+- id: doa_cssm
+  name: cssm
+  function: doa
+  category: traditional
+  priority: P1
+  repo: https://github.com/LCAV/pyroomacoustics
+  version: 91ec5c870ca89015a322faa410a78213d06813ae
+  last_maintained: '2026-12-05'
+  license: MIT
+  weights_license: null
+  patent_risk: UNVERIFIED; no freedom-to-operate determination
+  language: C/C++ portable implementation planned; reference may be Python
+  channels: {mics: M=4..12; geometry-bound, refs: '0', variable: true, geometry_bound: true}
+  fs_native: [16000, 48000]
+  frame_ms: UNVERIFIED
+  hop_ms: UNVERIFIED
+  lookahead_ms: UNVERIFIED
+  algo_latency_ms: UNVERIFIED
+  latency_class: UNVERIFIED
+  streaming: true
+  compute: UNVERIFIED
+  pretrained: null
+  training_data: null
+  openvino_path: null
+  npu_feasibility: n/a
+  npu_note: null
+  integration: cpp_module
+  module: DoaEstimator
+  implementation_status: upstream_reference
+  sof_dsp: UNVERIFIED; no PTL SOF port or performance measured
+  published_accuracy: []
+  risks: [Wideband focusing/reference-frequency choices affect accuracy.]
+  sources: ['https://github.com/LCAV/pyroomacoustics', 'https://github.com/LCAV/pyroomacoustics/commit/91ec5c870ca89015a322faa410a78213d06813ae']
+  verified: partial
+
+- id: doa_waves
+  name: waves
+  function: doa
+  category: traditional
+  priority: P1
+  repo: https://github.com/LCAV/pyroomacoustics
+  version: 91ec5c870ca89015a322faa410a78213d06813ae
+  last_maintained: '2026-12-05'
+  license: MIT
+  weights_license: null
+  patent_risk: UNVERIFIED; no freedom-to-operate determination
+  language: C/C++ portable implementation planned; reference may be Python
+  channels: {mics: M=4..12; geometry-bound, refs: '0', variable: true, geometry_bound: true}
+  fs_native: [16000, 48000]
+  frame_ms: UNVERIFIED
+  hop_ms: UNVERIFIED
+  lookahead_ms: UNVERIFIED
+  algo_latency_ms: UNVERIFIED
+  latency_class: UNVERIFIED
+  streaming: true
+  compute: UNVERIFIED
+  pretrained: null
+  training_data: null
+  openvino_path: null
+  npu_feasibility: n/a
+  npu_note: null
+  integration: cpp_module
+  module: DoaEstimator
+  implementation_status: upstream_reference
+  sof_dsp: UNVERIFIED; no PTL SOF port or performance measured
+  published_accuracy: []
+  risks: ['Numerical conditioning, coherent sources and model mismatch require stress tests.']
+  sources: ['https://github.com/LCAV/pyroomacoustics', 'https://github.com/LCAV/pyroomacoustics/commit/91ec5c870ca89015a322faa410a78213d06813ae']
+  verified: partial
+
+- id: doa_odas
+  name: odas
+  function: doa
+  category: traditional
+  priority: P1
+  repo: https://github.com/introlab/odas
+  version: 004cb824c6073771cb23cf9139f01e9d8581025b
+  last_maintained: '2026-10-26'
+  license: MIT
+  weights_license: null
+  patent_risk: UNVERIFIED; no freedom-to-operate determination
+  language: C
+  channels: {mics: configurable array channels; geometry-bound, refs: '0', variable: true, geometry_bound: true}
+  fs_native: [16000, 48000]
+  frame_ms: UNVERIFIED
+  hop_ms: UNVERIFIED
+  lookahead_ms: UNVERIFIED
+  algo_latency_ms: UNVERIFIED
+  latency_class: UNVERIFIED
+  streaming: true
+  compute: UNVERIFIED; profile target CPU
+  pretrained: null
+  training_data: null
+  openvino_path: null
+  npu_feasibility: n/a
+  npu_note: null
+  integration: cpp_module
+  module: DoaEstimator
+  implementation_status: upstream_reference
+  sof_dsp: UNVERIFIED; no PTL SOF port or performance measured
+  published_accuracy: []
+  risks: [Pipeline bundles localization/tracking/BF; isolate DoA for algorithm accuracy and pin config.]
+  sources: ['https://github.com/introlab/odas', 'https://github.com/introlab/odas/commit/004cb824c6073771cb23cf9139f01e9d8581025b']
+  verified: partial
+
+- id: doa_kalman
+  name: kalman
+  function: doa
+  category: traditional
+  priority: P1
+  repo: UNVERIFIED
+  version: UNVERIFIED
+  last_maintained: UNVERIFIED
+  license: UNVERIFIED (new project code license to assign)
+  weights_license: null
+  patent_risk: UNVERIFIED; no freedom-to-operate determination
+  language: C/C++ portable implementation planned; reference may be Python
+  channels: {mics: Consumes DoA estimates; geometry inherited, refs: '0', variable: false, geometry_bound: true}
+  fs_native: UNVERIFIED
+  frame_ms: UNVERIFIED
+  hop_ms: UNVERIFIED
+  lookahead_ms: UNVERIFIED
+  algo_latency_ms: UNVERIFIED
+  latency_class: UNVERIFIED
+  streaming: true
+  compute: Low-dimensional update; target profile unmeasured
+  pretrained: null
+  training_data: null
+  openvino_path: null
+  npu_feasibility: n/a
+  npu_note: null
+  integration: c_kernel_rewrite
+  module: DoaEstimator
+  implementation_status: planned
+  sof_dsp: UNVERIFIED; no PTL SOF port or performance measured
+  published_accuracy: []
+  risks: [Motion-model mismatch adds smoothing lag; score raw estimator and track output separately.]
+  sources: ['https://github.com/introlab/odas']
+  verified: partial
+
+- id: doa_particle
+  name: particle
+  function: doa
+  category: traditional
+  priority: P1
+  repo: UNVERIFIED
+  version: UNVERIFIED
+  last_maintained: UNVERIFIED
+  license: UNVERIFIED (new project code license to assign)
+  weights_license: null
+  patent_risk: UNVERIFIED; no freedom-to-operate determination
+  language: C/C++ portable implementation planned; reference may be Python
+  channels: {mics: Consumes spatial likelihood; geometry inherited, refs: '0', variable: false, geometry_bound: true}
+  fs_native: UNVERIFIED
+  frame_ms: UNVERIFIED
+  hop_ms: UNVERIFIED
+  lookahead_ms: UNVERIFIED
+  algo_latency_ms: UNVERIFIED
+  latency_class: UNVERIFIED
+  streaming: true
+  compute: Particle-count dependent; unmeasured
+  pretrained: null
+  training_data: null
+  openvino_path: null
+  npu_feasibility: n/a
+  npu_note: null
+  integration: c_kernel_rewrite
+  module: DoaEstimator
+  implementation_status: planned
+  sof_dsp: UNVERIFIED; no PTL SOF port or performance measured
+  published_accuracy: []
+  risks: [Particle count trades compute for ambiguity handling; distinguish tracker output from raw DoA.]
+  sources: ['https://github.com/introlab/odas']
+  verified: partial
+
+- id: doa_starss23
+  name: starss23
+  function: doa
+  category: ai
+  priority: P1
+  repo: https://github.com/sharathadavanne/seld-dcase2023
+  version: 24d14c9ebe6878062dc3b68eb07dd0100722f530
+  last_maintained: '2023-03-13'
+  license: MIT (repository)
+  weights_license: null
+  patent_risk: UNVERIFIED; no freedom-to-operate determination
+  language: Python/PyTorch
+  channels: {mics: 4ch FOA or tetra MIC; not target 6ch raw array, refs: '0', variable: false, geometry_bound: true}
+  fs_native: [24000]
+  frame_ms: UNVERIFIED
+  hop_ms: UNVERIFIED
+  lookahead_ms: UNVERIFIED
+  algo_latency_ms: UNVERIFIED
+  latency_class: UNVERIFIED
+  streaming: UNVERIFIED
+  compute: UNVERIFIED
+  pretrained: false
+  training_data: STARSS23 official dev split; official recipe also used supplemental synthetic training mixtures (optional; not evaluation data)
+  openvino_path: UNVERIFIED
+  npu_feasibility: unknown
+  npu_note: No verified Intel NPU run; see report section 6 and candidate risks.
+  integration: python_proto_only
+  module: DoaEstimator
+  implementation_status: research_reference
+  sof_dsp: UNVERIFIED; no PTL SOF port or performance measured
+  published_accuracy: [{dataset: 'DCASE 2023 STARSS23 dev-test, MIC-GCC baseline', metric: ER20 / F20 / LE_CD / LR_CD, value: 0.62 / 27.8% / 27.0 degrees / 44.3%, source: 'https://dcase.community/challenge2023/task-sound-event-localization-and-detection-evaluated-in-real-spatial-sound-scenes', self_reported: true}]
+  risks: [SELD event localization is not single-source speech DoA; preserve format and split., 'STARSS23 has multiple Zenodo versions (7880637 = v1.1.0, 23735039 = v1.2.0 per cross-review; Zenodo was unreachable for independent confirmation). Pin the version and split matching the DCASE 2023 baseline and record the archive checksum.']
+  sources: ['https://github.com/sharathadavanne/seld-dcase2023', 'https://dcase.community/challenge2023/task-sound-event-localization-and-detection-evaluated-in-real-spatial-sound-scenes', 'https://doi.org/10.5281/zenodo.7880637', 'https://zenodo.org/records/23735039', 'https://github.com/sharathadavanne/seld-dcase2023/commit/24d14c9ebe6878062dc3b68eb07dd0100722f530']
+  verified: partial
+
+- id: doa_cross3d
+  name: cross3d
+  function: doa
+  category: hybrid
+  priority: P2
+  repo: https://github.com/DavidDiazGuerra/Cross3D
+  version: 2532cf57160aef67f7fdedccc7452aa422ea7a24
+  last_maintained: '2023-03-13'
+  license: AGPL-3.0
+  weights_license: UNVERIFIED
+  patent_risk: UNVERIFIED; no freedom-to-operate determination
+  language: Python/PyTorch
+  channels: {mics: SRP-map input; geometry/config-bound, refs: '0', variable: false, geometry_bound: true}
+  fs_native: UNVERIFIED
+  frame_ms: UNVERIFIED
+  hop_ms: UNVERIFIED
+  lookahead_ms: UNVERIFIED
+  algo_latency_ms: UNVERIFIED
+  latency_class: UNVERIFIED
+  streaming: UNVERIFIED
+  compute: UNVERIFIED
+  pretrained: true
+  training_data: Simulated LibriSpeech trajectories (gpuRIR) for the paper array; GitHub Release v1.0 'Pretrained models'; LOCATA used for real-recording test
+  openvino_path: UNVERIFIED
+  npu_feasibility: unknown
+  npu_note: No verified Intel NPU run; see report section 6 and candidate risks.
+  integration: python_proto_only
+  module: DoaEstimator
+  implementation_status: research_reference
+  sof_dsp: UNVERIFIED; no PTL SOF port or performance measured
+  published_accuracy: []
+  risks: [AGPL-3.0 is not default for closed-product integration; retain research comparison unless licensed., Released weights are bound to the paper array/SRP grid; target geometry requires retraining.]
+  sources: ['https://arxiv.org/abs/2006.09006', 'https://github.com/DavidDiazGuerra/Cross3D/releases/tag/v1.0', 'https://github.com/DavidDiazGuerra/Cross3D', 'https://github.com/DavidDiazGuerra/Cross3D/commit/2532cf57160aef67f7fdedccc7452aa422ea7a24']
+  verified: partial
+
+- id: doa_mask_weighted_srp
+  name: mask weighted srp
+  function: doa
+  category: hybrid
+  priority: P1
+  repo: https://github.com/LCAV/pyroomacoustics
+  version: 91ec5c870ca89015a322faa410a78213d06813ae
+  last_maintained: '2026-12-05'
+  license: MIT reference; project code license to assign
+  weights_license: UNVERIFIED per model
+  patent_risk: UNVERIFIED; no freedom-to-operate determination
+  language: C/C++ spatial kernel + optional Python/OpenVINO mask model
+  channels: {mics: M=4..12; geometry-bound, refs: '0', variable: true, geometry_bound: true}
+  fs_native: [16000, 48000]
+  frame_ms: UNVERIFIED
+  hop_ms: UNVERIFIED
+  lookahead_ms: UNVERIFIED
+  algo_latency_ms: UNVERIFIED
+  latency_class: UNVERIFIED
+  streaming: true
+  compute: UNVERIFIED
+  pretrained: UNVERIFIED
+  training_data: Model-specific
+  openvino_path: UNVERIFIED
+  npu_feasibility: unknown
+  npu_note: No verified Intel NPU run; see report section 6 and candidate risks.
+  integration: c_kernel_rewrite
+  module: DoaEstimator
+  implementation_status: upstream_reference
+  sof_dsp: UNVERIFIED; no PTL SOF port or performance measured
+  published_accuracy: []
+  risks: [Mask errors remove weak target bins; compare unweighted SRP and oracle-mask diagnostic.]
+  sources: ['https://github.com/LCAV/pyroomacoustics']
+  verified: partial
+
+- id: bf_das
+  name: das
+  function: bf
+  category: traditional
+  priority: P0
+  repo: https://github.com/LCAV/pyroomacoustics
+  version: UNVERIFIED
+  last_maintained: UNVERIFIED
+  license: MIT reference; project code license to assign
+  weights_license: null
+  patent_risk: UNVERIFIED; no freedom-to-operate determination
+  language: C/C++ portable implementation planned; reference may be Python
+  channels: {mics: M=4..12; geometry/steering bound, refs: '0', variable: true, geometry_bound: true}
+  fs_native: [16000, 48000]
+  frame_ms: UNVERIFIED
+  hop_ms: UNVERIFIED
+  lookahead_ms: UNVERIFIED
+  algo_latency_ms: UNVERIFIED
+  latency_class: UNVERIFIED
+  streaming: true
+  compute: O(M) per sample/bin; target timing unmeasured
+  pretrained: null
+  training_data: null
+  openvino_path: null
+  npu_feasibility: n/a
+  npu_note: null
+  integration: cpp_module
+  module: Beamformer
+  implementation_status: upstream_reference
+  sof_dsp: UNVERIFIED; no PTL SOF port or performance measured
+  published_accuracy: []
+  risks: ['Record gain normalization, fractional-delay implementation and calibration error.']
+  sources: ['https://github.com/LCAV/pyroomacoustics']
+  verified: partial
+
+- id: bf_superdirective
+  name: superdirective
+  function: bf
+  category: traditional
+  priority: P1
+  repo: https://github.com/LCAV/pyroomacoustics
+  version: UNVERIFIED
+  last_maintained: UNVERIFIED
+  license: MIT reference; project code license to assign
+  weights_license: null
+  patent_risk: UNVERIFIED; no freedom-to-operate determination
+  language: C/C++ portable implementation planned; reference may be Python
+  channels: {mics: M=4..12; geometry-bound, refs: '0', variable: true, geometry_bound: true}
+  fs_native: [16000, 48000]
+  frame_ms: UNVERIFIED
+  hop_ms: UNVERIFIED
+  lookahead_ms: UNVERIFIED
+  algo_latency_ms: UNVERIFIED
+  latency_class: UNVERIFIED
+  streaming: true
+  compute: O(M²) weight design; target timing unmeasured
+  pretrained: null
+  training_data: null
+  openvino_path: null
+  npu_feasibility: n/a
+  npu_note: null
+  integration: cpp_module
+  module: Beamformer
+  implementation_status: upstream_reference
+  sof_dsp: UNVERIFIED; no PTL SOF port or performance measured
+  published_accuracy: []
+  risks: [Low-frequency robustness needs WNG/diagonal-loading limits; stress-test mismatch and sensor noise.]
+  sources: ['https://github.com/LCAV/pyroomacoustics']
+  verified: partial
+
+- id: bf_mvdr
+  name: mvdr
+  function: bf
+  category: traditional
+  priority: P0
+  repo: https://github.com/LCAV/pyroomacoustics
+  version: 91ec5c870ca89015a322faa410a78213d06813ae
+  last_maintained: '2026-12-05'
+  license: MIT reference; project implementation license to assign
+  weights_license: null
+  patent_risk: UNVERIFIED; no freedom-to-operate determination
+  language: C/C++ portable implementation planned; reference may be Python
+  channels: {mics: M=4..12; steering/RTF and geometry-bound, refs: '0', variable: true, geometry_bound: true}
+  fs_native: [16000, 48000]
+  frame_ms: UNVERIFIED
+  hop_ms: UNVERIFIED
+  lookahead_ms: UNVERIFIED
+  algo_latency_ms: UNVERIFIED
+  latency_class: UNVERIFIED
+  streaming: true
+  compute: Covariance solve O(M³) per bin (implementation dependent)
+  pretrained: null
+  training_data: null
+  openvino_path: null
+  npu_feasibility: n/a
+  npu_note: null
+  integration: cpp_module
+  module: Beamformer
+  implementation_status: upstream_reference
+  sof_dsp: UNVERIFIED; no PTL SOF port or performance measured
+  published_accuracy: []
+  risks: ['Steering errors, diagonal loading, covariance update and target leakage.']
+  sources: ['https://github.com/LCAV/pyroomacoustics']
+  verified: partial
+
+- id: bf_gev_ban
+  name: gev ban
+  function: bf
+  category: traditional
+  priority: P1
+  repo: https://github.com/fgnt/pb_bss
+  version: ef4611c764e78005618dda63a4f74562338804c2
+  last_maintained: '2026-11-23'
+  license: MIT
+  weights_license: null
+  patent_risk: UNVERIFIED; no freedom-to-operate determination
+  language: Python reference; C++ port
+  channels: {mics: M=4..12; geometry/covariance dependent, refs: '0', variable: true, geometry_bound: true}
+  fs_native: [16000, 48000]
+  frame_ms: UNVERIFIED
+  hop_ms: UNVERIFIED
+  lookahead_ms: UNVERIFIED
+  algo_latency_ms: UNVERIFIED
+  latency_class: UNVERIFIED
+  streaming: true
+  compute: UNVERIFIED
+  pretrained: null
+  training_data: null
+  openvino_path: null
+  npu_feasibility: n/a
+  npu_note: null
+  integration: cpp_module
+  module: Beamformer
+  implementation_status: upstream_reference
+  sof_dsp: UNVERIFIED; no PTL SOF port or performance measured
+  published_accuracy: []
+  risks: ['BAN normalization, target distortion and eigenvector switching need evaluation.']
+  sources: ['https://github.com/fgnt/pb_bss', 'https://github.com/fgnt/pb_bss/commit/ef4611c764e78005618dda63a4f74562338804c2']
+  verified: partial
+
+- id: bf_gsc
+  name: gsc
+  function: bf
+  category: traditional
+  priority: P1
+  repo: UNVERIFIED
+  version: UNVERIFIED
+  last_maintained: UNVERIFIED
+  license: UNVERIFIED (new project code license to assign)
+  weights_license: null
+  patent_risk: UNVERIFIED; no freedom-to-operate determination
+  language: C/C++ portable implementation planned; reference may be Python
+  channels: {mics: M=4..12; blocking matrix bound to steering, refs: '0', variable: true, geometry_bound: true}
+  fs_native: [16000, 48000]
+  frame_ms: UNVERIFIED
+  hop_ms: UNVERIFIED
+  lookahead_ms: UNVERIFIED
+  algo_latency_ms: UNVERIFIED
+  latency_class: UNVERIFIED
+  streaming: true
+  compute: UNVERIFIED
+  pretrained: null
+  training_data: null
+  openvino_path: null
+  npu_feasibility: n/a
+  npu_note: null
+  integration: c_kernel_rewrite
+  module: Beamformer
+  implementation_status: planned
+  sof_dsp: UNVERIFIED; no PTL SOF port or performance measured
+  published_accuracy: []
+  risks: [Blocking leakage can cancel target; adaptation control under moving DoA/noise is essential.]
+  sources: ['https://doi.org/10.1109/TASSP.1982.1163937']
+  verified: partial
+
+- id: bf_mwf
+  name: mwf
+  function: bf
+  category: traditional
+  priority: P1
+  repo: https://github.com/fgnt/pb_bss
+  version: ef4611c764e78005618dda63a4f74562338804c2
+  last_maintained: '2026-11-23'
+  license: MIT
+  weights_license: null
+  patent_risk: UNVERIFIED; no freedom-to-operate determination
+  language: Python reference; C++ port
+  channels: {mics: M=4..12; target/reference statistics bound, refs: '0', variable: true, geometry_bound: false}
+  fs_native: [16000, 48000]
+  frame_ms: UNVERIFIED
+  hop_ms: UNVERIFIED
+  lookahead_ms: UNVERIFIED
+  algo_latency_ms: UNVERIFIED
+  latency_class: UNVERIFIED
+  streaming: true
+  compute: UNVERIFIED
+  pretrained: null
+  training_data: null
+  openvino_path: null
+  npu_feasibility: n/a
+  npu_note: null
+  integration: cpp_module
+  module: Beamformer
+  implementation_status: upstream_reference
+  sof_dsp: UNVERIFIED; no PTL SOF port or performance measured
+  published_accuracy: []
+  risks: [Reference channel and speech distortion trade-off; align metrics to clean target.]
+  sources: ['https://github.com/fgnt/pb_bss', 'https://github.com/fgnt/pb_bss/commit/ef4611c764e78005618dda63a4f74562338804c2']
+  verified: partial
+
+- id: bf_sof_tdfb
+  name: sof tdfb
+  function: bf
+  category: traditional
+  priority: P2
+  repo: https://github.com/thesofproject/sof
+  version: a1ba246229ab209c9a66138e4a54915c25ae12b6
+  last_maintained: '2026-12-05'
+  license: BSD-3-Clause; review component notices
+  weights_license: null
+  patent_risk: UNVERIFIED; no freedom-to-operate determination
+  language: C/SOF
+  channels: {mics: 'Fixed filter-and-sum FIR; max microphones = platform CONFIG_PLATFORM_MAX_CHANNELS; per component at most 16 FIR filters, ≤256 taps each, coefficient blob ≤16 KiB; beams switched among precomputed angle sets; optional tdfb_direction.c DOA estimate', refs: '0', variable: false, geometry_bound: true}
+  fs_native: UNVERIFIED
+  frame_ms: UNVERIFIED
+  hop_ms: UNVERIFIED
+  lookahead_ms: UNVERIFIED
+  algo_latency_ms: UNVERIFIED
+  latency_class: UNVERIFIED
+  streaming: true
+  compute: 'About M×taps MAC per sample per beam; 16-bit coefficients, Q5.27 accumulation; HiFi3/HiFi EP and generic C paths (recent float path added upstream)'
+  pretrained: null
+  training_data: null
+  openvino_path: null
+  npu_feasibility: n/a
+  npu_note: null
+  integration: c_kernel_rewrite
+  module: Beamformer
+  implementation_status: upstream_reference
+  sof_dsp: SOF component exists; PTL target/config performance UNVERIFIED
+  published_accuracy: []
+  risks: [Later DSP feasibility reference; current user-space accuracy benchmark does not require firmware port., 'Not adaptive: steering is a switch between offline-designed FIR sets. If each beam uses M independent FIRs, the 16-FIR per-component limit allows one M=12 beam or two M=6 beams (other filter organisations to be computed per actual config); ≤256 taps is 5.3 ms at 48 kHz, limiting low-frequency directivity.']
+  sources: ['https://thesofproject.github.io/latest/developer_guides/firmware/tdfb.html', 'https://github.com/thesofproject/sof', 'https://github.com/thesofproject/sof/commit/a1ba246229ab209c9a66138e4a54915c25ae12b6']
+  verified: partial
+
+- id: bf_mask_mvdr_gev
+  name: mask mvdr gev
+  function: bf
+  category: hybrid
+  priority: P0
+  repo: https://github.com/fgnt/pb_bss
+  version: ef4611c764e78005618dda63a4f74562338804c2
+  last_maintained: '2026-11-23'
+  license: MIT reference; project code license to assign
+  weights_license: UNVERIFIED per model
+  patent_risk: UNVERIFIED; no freedom-to-operate determination
+  language: C/C++ DSP core + candidate-specific neural runtime
+  channels: {mics: M=4..12; geometry-bound, refs: '0', variable: true, geometry_bound: true}
+  fs_native: [16000, 48000]
+  frame_ms: UNVERIFIED
+  hop_ms: UNVERIFIED
+  lookahead_ms: UNVERIFIED
+  algo_latency_ms: UNVERIFIED
+  latency_class: UNVERIFIED
+  streaming: true
+  compute: UNVERIFIED
+  pretrained: UNVERIFIED
+  training_data: Model-specific
+  openvino_path: UNVERIFIED
+  npu_feasibility: unknown
+  npu_note: No verified Intel NPU run; see report section 6 and candidate risks.
+  integration: c_kernel_rewrite
+  module: Beamformer
+  implementation_status: upstream_reference
+  sof_dsp: UNVERIFIED; no PTL SOF port or performance measured
+  published_accuracy: []
+  risks: [Freeze mask/covariance configuration; compare estimated-mask and oracle-mask diagnostics., 'P0 target because the prompt requires a BF Hybrid and the kernel is shared with ns_mask_mvdr_gev. Spatial kernel is runnable, but no mask model or weight license is locked; not executable as P0 until both are locked.']
+  sources: ['https://github.com/fgnt/pb_bss', 'https://github.com/LCAV/pyroomacoustics']
+  verified: partial
+
+- id: bf_fasnet_tac
+  name: fasnet tac
+  function: bf
+  category: ai
+  priority: P1
+  repo: https://github.com/asteroid-team/asteroid
+  version: eebbc76c731bfeeee355344c97a3d462bf795d7b
+  last_maintained: '2026-11-03'
+  license: MIT repository; verify dependencies
+  weights_license: UNVERIFIED
+  patent_risk: UNVERIFIED; no freedom-to-operate determination
+  language: Python/PyTorch or model-runtime source; verify exact selected config
+  channels: {mics: 'multichannel; channel-number invariance intent, geometry transfer not proven', refs: '0', variable: true, geometry_bound: true}
+  fs_native: UNVERIFIED
+  frame_ms: UNVERIFIED
+  hop_ms: UNVERIFIED
+  lookahead_ms: UNVERIFIED
+  algo_latency_ms: UNVERIFIED
+  latency_class: UNVERIFIED
+  streaming: UNVERIFIED
+  compute: UNVERIFIED
+  pretrained: UNVERIFIED
+  training_data: UNVERIFIED
+  openvino_path: UNVERIFIED
+  npu_feasibility: unknown
+  npu_note: No verified Intel NPU run; see report section 6 and candidate risks.
+  integration: python_proto_only
+  module: Beamformer
+  implementation_status: research_reference
+  sof_dsp: UNVERIFIED; no PTL SOF port or performance measured
+  published_accuracy: []
+  risks: ['Number invariance does not guarantee target-array accuracy, causal support or low latency.', 'Kept at P1 (explicit deviation from the 1 AI P0 rule): no public causal checkpoint for a 4–12 mic laptop geometry; requires training on SYN before it is runnable.']
+  sources: ['https://github.com/asteroid-team/asteroid/blob/master/asteroid/models/fasnet.py', 'https://www.microsoft.com/en-us/research/publication/end-to-end-microphone-permutation-and-number-invariant-multi-channel-speech-separation/', 'https://github.com/asteroid-team/asteroid/commit/eebbc76c731bfeeee355344c97a3d462bf795d7b']
+  verified: partial
+
+- id: aec_nlms
+  name: nlms
+  function: aec
+  category: traditional
+  priority: P0
+  repo: UNVERIFIED
+  version: UNVERIFIED
+  last_maintained: UNVERIFIED
+  license: UNVERIFIED (new project code license to assign)
+  weights_license: null
+  patent_risk: UNVERIFIED; no freedom-to-operate determination
+  language: C/C++ portable implementation planned; reference may be Python
+  channels: {mics: M=1..12 independent filters; R=1 baseline, refs: R=1 baseline; R=2 only where source/API supports, variable: true, geometry_bound: false}
+  fs_native: [16000, 48000]
+  frame_ms: UNVERIFIED
+  hop_ms: UNVERIFIED
+  lookahead_ms: UNVERIFIED
+  algo_latency_ms: UNVERIFIED
+  latency_class: UNVERIFIED
+  streaming: true
+  compute: O(M×L) per sample; L filter taps
+  pretrained: null
+  training_data: null
+  openvino_path: null
+  npu_feasibility: n/a
+  npu_note: null
+  integration: c_kernel_rewrite
+  module: Aec
+  implementation_status: planned
+  sof_dsp: UNVERIFIED; no PTL SOF port or performance measured
+  published_accuracy: []
+  risks: ['Reference alignment, DTD, step size, saturation and convergence require explicit coverage.']
+  sources: ['https://doi.org/10.1109/TASSP.1976.1162830']
+  verified: partial
+
+- id: aec_pbfdaf
+  name: pbfdaf
+  function: aec
+  category: traditional
+  priority: P0
+  repo: UNVERIFIED
+  version: UNVERIFIED
+  last_maintained: UNVERIFIED
+  license: UNVERIFIED (new project code license to assign)
+  weights_license: null
+  patent_risk: UNVERIFIED; no freedom-to-operate determination
+  language: C/C++ portable implementation planned; reference may be Python
+  channels: {mics: M×R filter bank; implement R=1 then R=2, refs: R=1 baseline; R=2 only where source/API supports, variable: false, geometry_bound: false}
+  fs_native: [16000, 48000]
+  frame_ms: UNVERIFIED
+  hop_ms: UNVERIFIED
+  lookahead_ms: UNVERIFIED
+  algo_latency_ms: UNVERIFIED
+  latency_class: UNVERIFIED
+  streaming: true
+  compute: O(M×R×K) per frequency update; implementation-specific
+  pretrained: null
+  training_data: null
+  openvino_path: null
+  npu_feasibility: n/a
+  npu_note: null
+  integration: c_kernel_rewrite
+  module: Aec
+  implementation_status: planned
+  sof_dsp: UNVERIFIED; no PTL SOF port or performance measured
+  published_accuracy: []
+  risks: ['Freeze partition/filter length, delay, overlap-save constraints, DTD and update policy.']
+  sources: ['https://doi.org/10.1109/TASSP.1976.1162830']
+  verified: partial
+
+- id: aec_fdkf
+  name: fdkf
+  function: aec
+  category: traditional
+  priority: P1
+  repo: UNVERIFIED
+  version: UNVERIFIED
+  last_maintained: UNVERIFIED
+  license: UNVERIFIED (new project code license to assign)
+  weights_license: null
+  patent_risk: UNVERIFIED; no freedom-to-operate determination
+  language: C/C++ portable implementation planned; reference may be Python
+  channels: {mics: M×R formulation possible; public implementation not verified, refs: R=1 baseline; R=2 only where source/API supports, variable: false, geometry_bound: false}
+  fs_native: [16000, 48000]
+  frame_ms: UNVERIFIED
+  hop_ms: UNVERIFIED
+  lookahead_ms: UNVERIFIED
+  algo_latency_ms: UNVERIFIED
+  latency_class: UNVERIFIED
+  streaming: true
+  compute: UNVERIFIED Kalman state/update complexity
+  pretrained: null
+  training_data: null
+  openvino_path: null
+  npu_feasibility: n/a
+  npu_note: null
+  integration: c_kernel_rewrite
+  module: Aec
+  implementation_status: planned
+  sof_dsp: UNVERIFIED; no PTL SOF port or performance measured
+  published_accuracy: []
+  risks: [Algorithm variants differ; compare only with same delay/filter/double-talk conditions.]
+  sources: ['https://doi.org/10.1109/TASSP.1985.1164649']
+  verified: partial
+
+- id: aec_speex_mdf_mc
+  name: SpeexDSP MC-MDF
+  function: aec
+  category: traditional
+  priority: P0
+  repo: https://gitlab.xiph.org/xiph/speexdsp
+  version: SpeexDSP-1.2.1
+  last_maintained: '2025-07-05'
+  license: BSD-3-Clause
+  weights_license: null
+  patent_risk: UNVERIFIED; no freedom-to-operate determination
+  language: C
+  channels: {mics: 'M→M; R-input bank per mic, shared adaptation controls, no cross-mic spatial objective', refs: 'R=1 P0; R=2 API-configurable and reserved', variable: true, geometry_bound: false}
+  fs_native: [8000, 16000, 32000, 48000]
+  frame_ms: 10
+  hop_ms: 10
+  lookahead_ms: 0
+  algo_latency_ms: UNVERIFIED
+  latency_class: UNVERIFIED
+  streaming: true
+  compute: 'Filter state scales as M*R*partitions*FFT; approx. 900 KiB for both float weight arrays at 6×1, 48 kHz, 200 ms tail, 10 ms hop, excluding scratch (source estimate).'
+  pretrained: null
+  training_data: null
+  openvino_path: null
+  npu_feasibility: n/a
+  npu_note: null
+  integration: cpp_module
+  module: Aec
+  implementation_status: upstream_reference
+  sof_dsp: UNVERIFIED; no PTL SOF port or performance measured
+  published_accuracy: []
+  risks: [Use synchronized speex_echo_cancellation with preallocated interleaved PCM16 buffers; 10 ms is selected not fixed; no extra playback delay in this API., 'Tagged reset does not clear full multichannel arrays; recreate off the real-time thread or verify a fix, including implicit reset. Test fresh-state parity.', No fullband M-channel public echo-estimate tap; do not infer it from raw input minus the notch-filtered output.]
+  sources: ['https://github.com/xiph/speexdsp/blob/SpeexDSP-1.2.1/include/speex/speex_echo.h', 'https://github.com/xiph/speexdsp/blob/SpeexDSP-1.2.1/libspeexdsp/mdf.c', 'https://github.com/xiph/speexdsp/blob/SpeexDSP-1.2.1/COPYING', 'https://github.com/xiph/speexdsp/commit/7a158783df74efe7c2d1c6ee8363c1e695c71226']
+  verified: partial
+
+- id: aec_speex_decorrelator
+  name: speex decorrelator
+  function: aec
+  category: traditional
+  priority: P1
+  repo: https://gitlab.xiph.org/xiph/speexdsp
+  version: SpeexDSP-1.2.1
+  last_maintained: '2025-07-05'
+  license: BSD-3-Clause
+  weights_license: null
+  patent_risk: UNVERIFIED; no freedom-to-operate determination
+  language: C
+  channels: {mics: '0; render preprocessing only', refs: 'R>=2; evaluate R=2', variable: true, geometry_bound: false}
+  fs_native: UNVERIFIED
+  frame_ms: UNVERIFIED
+  hop_ms: UNVERIFIED
+  lookahead_ms: UNVERIFIED
+  algo_latency_ms: UNVERIFIED
+  latency_class: UNVERIFIED
+  streaming: true
+  compute: UNVERIFIED
+  pretrained: null
+  training_data: null
+  openvino_path: null
+  npu_feasibility: n/a
+  npu_note: null
+  integration: cpp_module
+  module: Aec
+  implementation_status: upstream_reference
+  sof_dsp: UNVERIFIED; no PTL SOF port or performance measured
+  published_accuracy: []
+  risks: ['Send identical processed PCM to the actual render path and reference tap. Phase/noise perturbation requires acoustic-quality and convergence A/B.']
+  sources: ['https://github.com/xiph/speexdsp/blob/SpeexDSP-1.2.1/include/speex/speex_echo.h', 'https://github.com/xiph/speexdsp/commit/7a158783df74efe7c2d1c6ee8363c1e695c71226']
+  verified: partial
+
+- id: aec_webrtc_aec3
+  name: WebRTC AEC3
+  function: aec
+  category: traditional
+  priority: P0
+  repo: https://webrtc.googlesource.com/src
+  version: b8f77ebd4857fd0ac8879672869a573eaab480d9
+  last_maintained: '2026-12-06'
+  license: BSD-3-Clause
+  weights_license: null
+  patent_risk: WebRTC PATENTS grant and termination terms; audit dependencies and FTO separately.
+  language: C++
+  channels: {mics: 'M→M with float StreamConfig M in/out and multi_channel_capture enabled and supported; verify 4/6/8/12 in build', refs: 'R=1 default; R=2 needs APM support/flag and AEC3 content/config path', variable: true, geometry_bound: false}
+  fs_native: [16000, 32000, 48000]
+  frame_ms: 10
+  hop_ms: 10
+  lookahead_ms: UNVERIFIED
+  algo_latency_ms: UNVERIFIED
+  latency_class: UNVERIFIED
+  streaming: true
+  compute: Linear refined/coarse filter bank scales with active capture times effective render channels; total cycles and memory UNVERIFIED.
+  pretrained: null
+  training_data: null
+  openvino_path: null
+  npu_feasibility: n/a
+  npu_note: null
+  integration: cpp_module
+  module: Aec
+  implementation_status: upstream_reference
+  sof_dsp: UNVERIFIED; no PTL SOF port or performance measured
+  published_accuracy: []
+  risks: ['Log effective R, capture count and stereo reinitializations; API channel count does not prove per-channel processing.', GetLinearAecOutput is a 16 kHz linear residual rather than an estimated echo; do not map directly to echo_estimate., Freeze build flags and verify per-mic output and no steady-state allocation.]
+  sources: ['https://webrtc.googlesource.com/src/+/b8f77ebd4857fd0ac8879672869a573eaab480d9/api/audio/audio_processing.h', 'https://webrtc.googlesource.com/src/+/b8f77ebd4857fd0ac8879672869a573eaab480d9/modules/audio_processing/audio_processing_impl.cc', 'https://webrtc.googlesource.com/src/+/b8f77ebd4857fd0ac8879672869a573eaab480d9/modules/audio_processing/aec3/subtractor.cc', 'https://webrtc.googlesource.com/src/+/b8f77ebd4857fd0ac8879672869a573eaab480d9/modules/audio_processing/aec3/echo_canceller3.cc', 'https://webrtc.googlesource.com/src/+/b8f77ebd4857fd0ac8879672869a573eaab480d9', 'https://webrtc.googlesource.com/src/+/b8f77ebd4857fd0ac8879672869a573eaab480d9/PATENTS']
+  verified: partial
+
+- id: aec_pipewire
+  name: pipewire
+  function: aec
+  category: traditional
+  priority: P1
+  repo: https://gitlab.freedesktop.org/pipewire/pipewire
+  version: b3afa63ba086926a9626971f56d6205da864dcd1
+  last_maintained: '2026-12-05'
+  license: MIT; backend/dependency notices apply
+  weights_license: null
+  patent_risk: UNVERIFIED; no freedom-to-operate determination
+  language: C
+  channels: {mics: 'Configured graph and backend capture/output formats; inspect actual mapping', refs: 'Configured playback StreamConfig; backend can still reduce effective R', variable: true, geometry_bound: false}
+  fs_native: UNVERIFIED
+  frame_ms: UNVERIFIED
+  hop_ms: UNVERIFIED
+  lookahead_ms: UNVERIFIED
+  algo_latency_ms: UNVERIFIED
+  latency_class: UNVERIFIED
+  streaming: true
+  compute: UNVERIFIED
+  pretrained: null
+  training_data: null
+  openvino_path: null
+  npu_feasibility: n/a
+  npu_note: null
+  integration: cpp_module
+  module: Aec
+  implementation_status: upstream_reference
+  sof_dsp: UNVERIFIED; no PTL SOF port or performance measured
+  published_accuracy: []
+  risks: ['User-space integration/backend reference, not standalone MC-AEC; verify mapping and fixed delay.']
+  sources: ['https://docs.pipewire.org/page_module_echo_cancel.html', 'https://github.com/PipeWire/pipewire/blob/b3afa63ba086926a9626971f56d6205da864dcd1/spa/plugins/aec/aec-webrtc.cpp']
+  verified: partial
+
+- id: aec_dtln_aec
+  name: dtln aec
+  function: aec
+  category: ai
+  priority: P1
+  repo: https://github.com/breizhn/DTLN-aec
+  version: 9d24e128b4f409db18227b8babb343016625921f
+  last_maintained: '2022-04-26'
+  license: MIT repository
+  weights_license: UNVERIFIED per TFLite model
+  patent_risk: UNVERIFIED; no freedom-to-operate determination
+  language: Python/TensorFlow/TFLite
+  channels: {mics: mono capture × mono render, refs: '1', variable: false, geometry_bound: false}
+  fs_native: [16000]
+  frame_ms: 32
+  hop_ms: 8
+  lookahead_ms: 0
+  algo_latency_ms: 32
+  latency_class: UNVERIFIED
+  streaming: true
+  compute: 'Three released sizes: 128 units 1.8M params, 256 units 3.9M, 512 units 10.4M (challenge entry); per-frame cost UNVERIFIED'
+  pretrained: true
+  training_data: DNS/AEC Challenge per paper; verify exact inputs
+  openvino_path: Released two TFLite stages; check OpenVINO frontend and state ports, or export from reproducible source weights; CPU parity first.
+  npu_feasibility: unknown
+  npu_note: No verified Intel NPU run; see report section 6 and candidate risks.
+  integration: cpp_module
+  module: Aec
+  implementation_status: upstream_reference
+  sof_dsp: UNVERIFIED; no PTL SOF port or performance measured
+  published_accuracy: [{dataset: ICASSP 2021 AEC Challenge, metric: final rank, value: 3rd, source: 'https://www.microsoft.com/en-us/research/academic-program/acoustic-echo-cancellation-challenge-icassp-2021/results/', self_reported: false}]
+  risks: ['Third-place 2021 challenge mono reference, not M×R; weight/data licenses need separate review.', 'algo_latency_ms 32 is derived (source: 32 ms block / 8 ms shift framing), not measured; latency_class UNVERIFIED until runner alignment test.']
+  sources: ['https://github.com/breizhn/DTLN-aec', 'https://arxiv.org/abs/2010.14337', 'https://github.com/breizhn/DTLN-aec/commit/9d24e128b4f409db18227b8babb343016625921f']
+  verified: partial
+
+- id: aec_nkf
+  name: nkf
+  function: aec
+  category: ai
+  priority: P2
+  repo: https://github.com/fjiang9/NKF-AEC
+  version: 8ac58fb8fb9ced48579f9aa310745c54f98d7e1f
+  last_maintained: '2023-02-21'
+  license: BSD-3-Clause declared in pinned src/nkf.py header (THL A29 Limited, Tencent); src/utils.py and other files not covered, UNVERIFIED
+  weights_license: UNVERIFIED (nkf_epoch70.pt not covered by the nkf.py header)
+  patent_risk: UNVERIFIED; no freedom-to-operate determination
+  language: Python/PyTorch
+  channels: {mics: mono capture × mono render, refs: '1', variable: false, geometry_bound: false}
+  fs_native: [16000]
+  frame_ms: UNVERIFIED
+  hop_ms: UNVERIFIED
+  lookahead_ms: UNVERIFIED
+  algo_latency_ms: UNVERIFIED
+  latency_class: UNVERIFIED
+  streaming: true
+  compute: 5.3K params; RTF 0.09 (paper); linear AEC only, needs external time-delay compensation
+  pretrained: true
+  training_data: Small subset of AEC Challenge corpus per README; verify provenance
+  openvino_path: UNVERIFIED
+  npu_feasibility: unknown
+  npu_note: No verified Intel NPU run; see report section 6 and candidate risks.
+  integration: cpp_module
+  module: Aec
+  implementation_status: upstream_reference
+  sof_dsp: UNVERIFIED; no PTL SOF port or performance measured
+  published_accuracy: []
+  risks: ['Research-only until utils.py/weight license and streaming execution verified; not multichannel. Pinned src/nkf.py uses STFT n_fft 1024 / hop 256 (64 ms / 16 ms at 16 kHz); streaming latency UNVERIFIED.']
+  sources: ['https://github.com/fjiang9/NKF-AEC', 'https://arxiv.org/abs/2207.11388', 'https://github.com/fjiang9/NKF-AEC/commit/8ac58fb8fb9ced48579f9aa310745c54f98d7e1f']
+  verified: partial
+
+- id: aec_challenge_baseline_2022
+  name: challenge baseline 2022
+  function: aec
+  category: ai
+  priority: P0
+  repo: https://github.com/microsoft/AEC-Challenge/tree/main/baseline/icassp2022
+  version: f72bce1fbde4c0de466f26dbf2b8c81538b87877
+  last_maintained: '2026-10-05'
+  license: MIT code; ONNX artifact license UNVERIFIED
+  weights_license: UNVERIFIED per ONNX artifact
+  patent_risk: UNVERIFIED; no freedom-to-operate determination
+  language: Python/ONNX
+  channels: {mics: mono capture × mono render, refs: '1', variable: false, geometry_bound: false}
+  fs_native: [16000]
+  frame_ms: 20
+  hop_ms: 10
+  lookahead_ms: UNVERIFIED
+  algo_latency_ms: UNVERIFIED
+  latency_class: UNVERIFIED
+  streaming: UNVERIFIED
+  compute: UNVERIFIED
+  pretrained: true
+  training_data: AEC Challenge training data; exact model provenance verify
+  openvino_path: Load shipped ONNX on OpenVINO CPU first; reproduce reference STFT/OLA and verify exported graph semantics and state before streaming.
+  npu_feasibility: unknown
+  npu_note: No verified Intel NPU run; see report section 6 and candidate risks.
+  integration: cpp_module
+  module: Aec
+  implementation_status: upstream_reference
+  sof_dsp: UNVERIFIED; no PTL SOF port or performance measured
+  published_accuracy: []
+  risks: ['Executable official challenge reference, not M×R; 20 ms window/50% hop per baseline.', 'P0 single-mic offline candidate, executed only after the ONNX asset license is confirmed (internal-only use does not resolve licensing); streaming not verified.']
+  sources: ['https://github.com/microsoft/AEC-Challenge/tree/main/baseline/icassp2022', 'https://github.com/microsoft/AEC-Challenge', 'https://github.com/microsoft/AEC-Challenge/commit/8f861f0f8ffca26a3d1d16f17f2594ea89abe7ac', 'https://github.com/microsoft/AEC-Challenge/tree/f72bce1fbde4c0de466f26dbf2b8c81538b87877/baseline/icassp2022']
+  verified: partial
+
+- id: aec_gftnn_challenge_hybrid
+  name: gftnn challenge hybrid
+  function: aec
+  category: hybrid
+  priority: P2
+  repo: https://github.com/echocatzh/GFTNN
+  version: 8114b9e714f5bd60633643e32564ef3ccead3389
+  last_maintained: '2022-06-15'
+  license: No LICENSE file; repository contains demo pages and echo_aware.py loss only, no inference code or weights
+  weights_license: null (no weights published)
+  patent_risk: UNVERIFIED; no freedom-to-operate determination
+  language: Research demo; reusable runtime not verified
+  channels: {mics: mono challenge pipeline; M×R adaptation unverified, refs: '1', variable: false, geometry_bound: false}
+  fs_native: [16000]
+  frame_ms: UNVERIFIED
+  hop_ms: UNVERIFIED
+  lookahead_ms: UNVERIFIED
+  algo_latency_ms: UNVERIFIED
+  latency_class: UNVERIFIED
+  streaming: UNVERIFIED
+  compute: UNVERIFIED
+  pretrained: false
+  training_data: AEC Challenge
+  openvino_path: UNVERIFIED
+  npu_feasibility: unknown
+  npu_note: No verified Intel NPU run; see report section 6 and candidate risks.
+  integration: python_proto_only
+  module: Aec
+  implementation_status: paper_demo_only
+  sof_dsp: UNVERIFIED; no PTL SOF port or performance measured
+  published_accuracy: [{dataset: ICASSP 2022 AEC Challenge, metric: WAcc / MOS / final rank, value: 1st / 3rd / 3rd, source: 'https://arxiv.org/abs/2202.06850', self_reported: true}]
+  risks: [Linear AEC + neural postfilter paper; repo has not established licensed reusable inference package.]
+  sources: ['https://github.com/echocatzh/GFTNN', 'https://arxiv.org/abs/2202.06850', 'https://github.com/echocatzh/GFTNN/commit/8114b9e714f5bd60633643e32564ef3ccead3389']
+  verified: partial
+
+- id: aec_deep_res_hybrid
+  name: deep res hybrid
+  function: aec
+  category: hybrid
+  priority: P1
+  repo: https://github.com/AmirIvry-aka-AI/Tunable-Residual-Echo-Suppression
+  version: 7679415a311444b3230843714aa254bdca41f61b
+  last_maintained: '2022-08-17'
+  license: UNVERIFIED (no clear license found)
+  weights_license: UNVERIFIED
+  patent_risk: UNVERIFIED; no freedom-to-operate determination
+  language: Python/MATLAB/PyTorch
+  channels: {mics: '1 for the RES; linear AEC plus BF is a separate integration', refs: '1 reference in the published setup', variable: false, geometry_bound: false}
+  fs_native: UNVERIFIED
+  frame_ms: UNVERIFIED
+  hop_ms: UNVERIFIED
+  lookahead_ms: UNVERIFIED
+  algo_latency_ms: UNVERIFIED
+  latency_class: UNVERIFIED
+  streaming: UNVERIFIED
+  compute: 136K params; 1.6 GFLOP/s; 10 MB (author report)
+  pretrained: true
+  training_data: AEC Challenge and independent real recordings per README; exact split provenance UNVERIFIED.
+  openvino_path: UNVERIFIED
+  npu_feasibility: unknown
+  npu_note: No verified Intel NPU run; see report section 6 and candidate risks.
+  integration: python_proto_only
+  module: Aec
+  implementation_status: research_reference
+  sof_dsp: UNVERIFIED; no PTL SOF port or performance measured
+  published_accuracy: []
+  risks: ['Do not run or distribute unlicensed assets without approval. MATLAB/PyTorch reference accepts mic/reference and has its own linear front end; adapt at the feature boundary and validate that post-BF echo/residual match training semantics.']
+  sources: ['https://github.com/AmirIvry-aka-AI/Tunable-Residual-Echo-Suppression', 'https://github.com/AmirIvry-aka-AI/Tunable-Residual-Echo-Suppression/commit/7679415a311444b3230843714aa254bdca41f61b']
+  verified: partial
+
+- id: aec_linear_dfn_postfilter
+  name: Linear MC-AEC + DF3 postfilter control
+  function: aec
+  category: hybrid
+  priority: P0
+  repo: UNVERIFIED
+  version: UNVERIFIED for the composed adapter; use the SpeexDSP and DF3 candidate pins
+  last_maintained: UNVERIFIED
+  license: BSD-3-Clause AND (MIT OR Apache-2.0) for components; project adapter license to assign
+  weights_license: MIT OR Apache-2.0 for DF3 repository weights; external packages UNVERIFIED
+  patent_risk: UNVERIFIED; no freedom-to-operate determination
+  language: C/C++ plus DF3 Rust/C API
+  channels: {mics: 'M→M linear AEC, then M→1 BF and mono DF3', refs: '1 baseline; only consumed by linear AEC', variable: true, geometry_bound: false}
+  fs_native: [48000]
+  frame_ms: UNVERIFIED
+  hop_ms: UNVERIFIED
+  lookahead_ms: UNVERIFIED
+  algo_latency_ms: UNVERIFIED
+  latency_class: UNVERIFIED
+  streaming: true
+  compute: UNVERIFIED for the whole pipeline; profile AEC, BF and DF3 independently
+  pretrained: true
+  training_data: Same as selected DF3 asset; not trained as echo-conditioned RES
+  openvino_path: DF3 published ONNX subgraphs only; linear AEC/BF and signal processing stay on CPU.
+  npu_feasibility: unknown
+  npu_note: Same constraints as DF3; do not offload the traditional kernels to NPU.
+  integration: cpp_module
+  module: Aec + Beamformer + NoiseSuppressor
+  implementation_status: planned
+  sof_dsp: No whole-pipeline firmware path established; evaluate each traditional stage independently.
+  published_accuracy: []
+  risks: [Runnable component composition requiring adapter work; not echo-aware RES., Compare far-only and double-talk retention against the linear-only baseline and do not claim echo-specific learned suppression., 'P0 as an assembly-stage control (W7) whose components are runnable and license-clear; scored only on the final mono output, never as M→M acceptance. It does not fill the echo-aware RES gap, which remains open. DF3 paper configuration alone is 40 ms.']
+  sources: ['https://github.com/xiph/speexdsp/tree/SpeexDSP-1.2.1', 'https://github.com/Rikorose/DeepFilterNet/tree/7b14b895fe7fc42cab72b4a4c1e49c982bd6404b']
+  verified: partial
+
+- id: aec_webrtc_neural_ree
+  name: webrtc neural ree
+  function: aec
+  category: hybrid
+  priority: P2
+  repo: https://webrtc.googlesource.com/src
+  version: b8f77ebd4857fd0ac8879672869a573eaab480d9
+  last_maintained: '2026-12-06'
+  license: BSD-3-Clause
+  weights_license: UNVERIFIED
+  patent_risk: WebRTC PATENTS grant and termination terms; audit dependencies and FTO separately.
+  language: C++/TFLite integration in AEC3
+  channels: {mics: AEC3 residual estimator; channel behavior configuration-dependent, refs: R=1 baseline; R=2 only where source/API supports, variable: false, geometry_bound: false}
+  fs_native: UNVERIFIED
+  frame_ms: UNVERIFIED
+  hop_ms: UNVERIFIED
+  lookahead_ms: UNVERIFIED
+  algo_latency_ms: UNVERIFIED
+  latency_class: UNVERIFIED
+  streaming: true
+  compute: UNVERIFIED
+  pretrained: UNVERIFIED
+  training_data: UNVERIFIED
+  openvino_path: UNVERIFIED
+  npu_feasibility: unknown
+  npu_note: No verified Intel NPU run; see report section 6 and candidate risks.
+  integration: cpp_module
+  module: Aec
+  implementation_status: upstream_reference
+  sof_dsp: UNVERIFIED; no PTL SOF port or performance measured
+  published_accuracy: []
+  risks: ['Neural residual estimator source exists, but portable model artifact/license not verified; conditional candidate.']
+  sources: ['https://webrtc.googlesource.com/src/+/257601ebae322dbe489444303c3e7caaeeeba014/modules/audio_processing/aec3/neural_residual_echo_estimator/neural_residual_echo_estimator_impl.cc', 'https://webrtc.googlesource.com/src/+/b8f77ebd4857fd0ac8879672869a573eaab480d9', 'https://webrtc.googlesource.com/src/+/b8f77ebd4857fd0ac8879672869a573eaab480d9/PATENTS']
+  verified: partial
+
+- id: aec_integrated_aec_nr
+  name: integrated aec nr
+  function: aec
+  category: traditional
+  priority: P1
+  repo: https://github.com/Arnout-Roebben/Integrated_AEC_NR
+  version: 23c6b567c7863a8ee9bafd38bad0d3ff2f25e185
+  last_maintained: '2026-01-15'
+  license: MIT repository; referenced dataset licenses separate
+  weights_license: null
+  patent_risk: UNVERIFIED; no freedom-to-operate determination
+  language: MATLAB R2024a
+  channels: {mics: multimic/multiloudspeaker research examples; verify exact configs, refs: R=1 baseline; R=2 only where source/API supports, variable: true, geometry_bound: true}
+  fs_native: UNVERIFIED
+  frame_ms: UNVERIFIED
+  hop_ms: UNVERIFIED
+  lookahead_ms: UNVERIFIED
+  algo_latency_ms: UNVERIFIED
+  latency_class: offline
+  streaming: false
+  compute: UNVERIFIED
+  pretrained: null
+  training_data: null
+  openvino_path: null
+  npu_feasibility: n/a
+  npu_note: null
+  integration: python_proto_only
+  module: Aec
+  implementation_status: research_reference
+  sof_dsp: UNVERIFIED; no PTL SOF port or performance measured
+  published_accuracy: []
+  risks: ['MATLAB R2024a research prototype; useful direct order comparison, not realtime C++.']
+  sources: ['https://github.com/Arnout-Roebben/Integrated_AEC_NR', 'https://arxiv.org/abs/2412.04267', 'https://github.com/Arnout-Roebben/Integrated_AEC_NR/commit/23c6b567c7863a8ee9bafd38bad0d3ff2f25e185']
+  verified: partial
