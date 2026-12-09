@@ -1,0 +1,29 @@
+# W3 SYN-NS / SYN-BF benchmark set (not the smoke set). LibriSpeech test-clean (CC BY 4.0) near-end speech +
+# MUSAN noise/free-sound "background" recordings (public domain, >= 20 s, data/lists/musan_noise_background_dev.txt).
+# 16 kHz: python -m mapoc.cli derive syn configs/synth/syn_dev_enh.yaml
+# 48 kHz: python -m mapoc.cli derive syn configs/synth/syn_dev_enh.yaml --fs 48000
+#   (16 kHz source material upsampled -> native_fs 16000, conditions.upsampled; functional / perf use only)
+name: syn_dev_enh
+license_class: commercial_ok   # strictest of: LibriSpeech CC BY 4.0, MUSAN noise (public domain), generated RIRs
+fs: 16000
+source_fs: 16000               # LibriSpeech / MUSAN are 16 kHz -> source_bandwidth_hz 8000
+arrays: [uca6_r4.63cm, uca4_r4.63cm, uca8_r4.63cm, ula6_d3.5cm]
+n_items_per_array: 8
+seed: 4101
+duration_s: 10
+workers: 8
+balance: [snr_db]
+noise_per_scene: 1             # one MUSAN recording per scene; diffuse = 8 point sources on different segments
+noise_label: musan_background
+sources:
+  near: lists/librispeech_test-clean_near_dev_rel.txt
+  far: lists/librispeech_test-clean_far_dev_rel.txt
+  noise: lists/musan_noise_background_dev.txt
+sample:
+  rt60_s: [0.2, 0.3, 0.4, 0.5, 0.6]
+  snr_db: [0, 5, 10]
+  noise_kind: [diffuse, diffuse, point]
+  talker_az_deg: "range:-180,180"
+  talker_el_deg: "range:0,20"
+  talker_dist_m: "range:0.7,1.5"
+  num_refs: [0]

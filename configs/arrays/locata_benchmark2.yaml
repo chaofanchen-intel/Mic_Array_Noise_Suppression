@@ -1,0 +1,56 @@
+# Project frame: origin = centroid of these mics, +x = LOCATA look direction (local +y), +z up.
+id: locata_benchmark2
+source: LOCATA benchmark2 12-ch robot-head array (all channels); geometry measured
+  from dev task1/recording1 position_array_benchmark2.txt, rotated to the project
+  frame
+channel_ids:
+- 0
+- 1
+- 2
+- 3
+- 4
+- 5
+- 6
+- 7
+- 8
+- 9
+- 10
+- 11
+mic_xyz_m:
+- - 0.030508
+  - 0.018433
+  - -0.052925
+- - 0.057708
+  - -0.015767
+  - -0.012925
+- - 0.022508
+  - -0.031767
+  - -0.058925
+- - -0.023392
+  - 0.045333
+  - -0.037725
+- - 0.023408
+  - 0.021633
+  - 0.029175
+- - 0.011608
+  - 0.022533
+  - 0.033275
+- - -0.002692
+  - 0.015033
+  - 0.038275
+- - -0.026092
+  - 0.026633
+  - 0.024975
+- - -0.042192
+  - 0.025033
+  - 0.011675
+- - -0.047292
+  - -0.038767
+  - -0.025025
+- - -0.029492
+  - -0.043967
+  - 0.024175
+- - 0.025408
+  - -0.044367
+  - 0.025975
+ambiguity: none

@@ -1,0 +1,37 @@
+# Project frame: origin = centroid of these mics, +x = LOCATA look direction (local +y), +z up.
+id: locata_dicit_sub7
+source: LOCATA DICIT 15-ch planar array, 7 central mics of the nested ULA (LOCATA
+  mic 4,5,6,7,9,10,11 = 0-based wav channels 3,4,5,6,8,9,10; spacing 8,4,4,4,4,8 cm);
+  geometry measured from dev task1/recording1 position_array_dicit.txt, rotated to
+  the project frame
+channel_ids:
+- 3
+- 4
+- 5
+- 6
+- 8
+- 9
+- 10
+mic_xyz_m:
+- - -0.0
+  - -0.16
+  - 0.0
+- - 0.0
+  - -0.08
+  - -0.0
+- - 0.0
+  - -0.04
+  - -0.0
+- - 0.0
+  - -0.0
+  - -0.0
+- - -0.0
+  - 0.04
+  - 0.0
+- - -0.0
+  - 0.08
+  - 0.0
+- - 0.0
+  - 0.16
+  - -0.0
+ambiguity: cone

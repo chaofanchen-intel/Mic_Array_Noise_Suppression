@@ -43,6 +43,8 @@ class WavSource : public CaptureSource, public RefSource {
   BlockInfo read(AudioView out) override;
   // Test hook: samples in [gap_begin, gap_end) are reported as Underrun (not delivered).
   void simulate_gap(int64_t b, int64_t e) { gap_b_ = b; gap_e_ = e; }
+  // Alignment (front-end bulk delay): the stream starts `d` samples late (d zeros first). Call before reading.
+  void delay_by(int64_t d) { pos_ = -d; }
 
  private:
   WavData w_;

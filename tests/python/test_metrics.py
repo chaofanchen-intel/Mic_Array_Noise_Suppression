@@ -87,3 +87,55 @@ def test_grouped_bootstrap_wider_than_iid():
     v = rng.normal(0, 0.1, 200) + np.repeat(rng.normal(0, 3, 5), 40)
     iid, grp = summarize(v), summarize(v, groups)
     assert (grp["ci_hi"] - grp["ci_lo"]) > (iid["ci_hi"] - iid["ci_lo"])
+
+
+def _speech_16k():
+    """3 s of real speech (LibriSpeech, if downloaded) else None."""
+    from mapoc.manifest import data_root
+    lst = data_root() / "lists" / "librispeech_test-clean_near_dev_rel.txt"
+    if not lst.exists():
+        return None
+    import soundfile as sf
+    x, fs = sf.read(str(data_root() / lst.read_text().split()[0]))
+    return x[: 3 * fs].astype(np.float64) if fs == 16000 else None
+
+
+def test_pesq_identity_and_order():
+    pytest = __import__("pytest")
+    pytest.importorskip("pesq")
+    x = _speech_16k()
+    if x is None:
+        pytest.skip("LibriSpeech not available")
+    rng = np.random.default_rng(0)
+    n = rng.standard_normal(len(x)) * np.std(x)
+    assert M.pesq_wb(x, x, 16000) > 4.4
+    assert M.pesq_wb(x + 0.1 * n, x, 16000) > M.pesq_wb(x + 1.0 * n, x, 16000)
+
+
+def test_dnsmos_range_and_clean_beats_noisy():
+    pytest = __import__("pytest")
+    pytest.importorskip("onnxruntime")
+    from mapoc.eval.dnsmos import dnsmos
+    x = _speech_16k()
+    if x is None:
+        pytest.skip("LibriSpeech not available")
+    n = np.random.default_rng(1).standard_normal(len(x)) * np.std(x)
+    c, d = dnsmos(x, 16000), dnsmos(x + n, 16000)
+    for v in (*c.values(), *d.values()):
+        assert 1.0 <= v <= 5.0
+    assert c["dnsmos_bak"] > d["dnsmos_bak"] + 0.5 and c["dnsmos_ovrl"] > d["dnsmos_ovrl"]
+
+
+def test_compare_paired(tmp_path):
+    from mapoc.eval.compare import compare
+    rng = np.random.default_rng(2)
+    base = rng.standard_normal(60)
+    for name, off in (("a", 0.0), ("b", 0.5)):
+        d = tmp_path / name
+        d.mkdir()
+        rows = ["item,g_room,si_sdr_i,us_p99"] + [f"i{i},r{i % 6},{base[i] + off + 0.05 * rng.standard_normal()},{10 + off}"
+                                                for i in range(60)]
+        (d / "metrics.csv").write_text("\n".join(rows) + "\n")
+    r = {x["metric"]: x for x in compare(tmp_path / "a", tmp_path / "b", group="g_room")}
+    assert r["si_sdr_i"]["b_better"] and r["si_sdr_i"]["group"] == "g_room" and r["si_sdr_i"]["n_groups"] == 6
+    assert r["us_p99"]["significant"] and not r["us_p99"]["b_better"]      # lower is better for compute time

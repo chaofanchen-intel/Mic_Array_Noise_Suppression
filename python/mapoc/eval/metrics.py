@@ -43,6 +43,19 @@ def stoi(est: np.ndarray, ref: np.ndarray, fs: int, extended: bool = False) -> f
     return float(_stoi(np.asarray(ref[:n], np.float64), np.asarray(est[:n], np.float64), fs, extended=extended))
 
 
+def pesq_wb(est: np.ndarray, ref: np.ndarray, fs: int) -> float:
+    """Wide-band PESQ (ITU-T P.862.2) at 16 kHz via the `pesq` package (ITU reference C code; evaluation use).
+    Other rates are resampled to 16 kHz first, so at 48 kHz this does not see > 8 kHz content."""
+    from pesq import pesq as _pesq
+
+    n = min(len(est), len(ref))
+    e, r = np.asarray(est[:n], np.float64), np.asarray(ref[:n], np.float64)
+    if fs != 16000:
+        import soxr
+        e, r = soxr.resample(e, fs, 16000, quality="VHQ"), soxr.resample(r, fs, 16000, quality="VHQ")
+    return float(_pesq(16000, r, e, "wb"))
+
+
 def lsd(est: np.ndarray, ref: np.ndarray, fs: int, n_fft: int | None = None, f_lo: float = 0.0,
         f_hi: float | None = None) -> float:
     """Log-spectral distance (dB) on [f_lo, f_hi]. Used as a fullband (>8 kHz) fidelity check at 48 kHz."""
@@ -58,15 +71,6 @@ def lsd(est: np.ndarray, ref: np.ndarray, fs: int, n_fft: int | None = None, f_l
     active = (np.abs(R) ** 2).sum(0) > 1e-3 * (np.abs(R) ** 2).sum(0).max()   # ignore silent frames
     d = np.sqrt(np.mean((10 * (pe - pr)) ** 2, axis=0))
     return float(d[active].mean()) if active.any() else float("nan")
-
-
-def band_snr(est: np.ndarray, ref: np.ndarray, fs: int, f_lo: float, f_hi: float) -> float:
-    """SNR (dB) of ``est`` w.r.t. ``ref`` restricted to a frequency band (e.g. 8-24 kHz at 48 kHz)."""
-    n = min(len(est), len(ref))
-    E, R = np.fft.rfft(est[:n]), np.fft.rfft(ref[:n])
-    f = np.fft.rfftfreq(n, 1 / fs)
-    b = (f >= f_lo) & (f < f_hi)
-    return float(10 * np.log10((np.sum(np.abs(R[b]) ** 2) + EPS) / (np.sum(np.abs(R[b] - E[b]) ** 2) + EPS)))
 
 
 # ------------------------------------------------------------------ AEC

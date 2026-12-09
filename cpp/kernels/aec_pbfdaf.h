@@ -1,5 +1,14 @@
-/* SMOKE-ONLY: demonstrates the kernel + thin-wrapper form (architecture v2.1 §13.3) and the C++/Python
- * parity test. Not a benchmark baseline (design review R-11): no step-size control / DTD. */
+/* Two modes:
+ *  vss = 0 : fixed step mu (SMOKE-ONLY twin of python/mapoc/proto/aec.py; diverges on speech + noise + far-end
+ *            pauses, design review R-11 -> not a baseline).
+ *  vss = 1 : W3 baseline. MDF-style variable step size (J.-M. Valin, "On adjusting the learning rate in
+ *            frequency domain echo cancellation with double-talk", IEEE TASLP 2007), ported from the float path
+ *            of SpeexDSP 1.2.1 libspeexdsp/mdf.c (BSD-3-Clause, external/speexdsp): leakage estimate (regression
+ *            of residual vs echo-estimate spectra), residual-to-error ratio, per-bin step r/e, temporary rate
+ *            before minimal adaptation. Differences to SpeexDSP: statistics are kept PER MICROPHONE (true M->M, no
+ *            cross-mic coupling of the step control), uniform partition weighting (no proportional "prop"),
+ *            no pre-emphasis / DC notch / two-path foreground filter, and the divergence guard resets only
+ *            the affected microphone (counted in pbfdaf_resets()). */
 /* PBFDAF linear AEC kernel (architecture v2 §13.3): portable C, caller-provided memory, no allocation
  * or I/O in process, no third-party dependency except kfft.h. M x R filters, M -> M in-place output.
  *
@@ -25,6 +34,7 @@ typedef struct {        /* POD so it can later become SOF configuration data */
   float mu;             /* step size (0, 1] */
   float delta;          /* regulariser: delta * slow per-bin reference power (protects far-end pauses) */
   float avg_tau_ms;     /* time constant of the slow per-bin reference power */
+  int   vss;            /* 0: fixed mu (smoke), 1: MDF-style variable step size (baseline) */
 } pbfdaf_cfg;
 
 enum { PBFDAF_OK = 0, PBFDAF_REF_UNDERRUN = 1, PBFDAF_REF_OVERFLOW = 2, PBFDAF_EINVAL = -1 };
@@ -41,6 +51,9 @@ int    pbfdaf_push_render(pbfdaf* st, const float* const* ref);
 /* mic[m] points to `block` samples, replaced by the echo-cancelled error signal.
  * dt_hint: -1 unknown (adapt), 0 no double talk (adapt), 1 double talk (freeze adaptation). */
 int    pbfdaf_process_capture(pbfdaf* st, float* const* mic, int dt_hint);
+/* vss diagnostics: number of per-mic divergence resets so far; leakage estimate of mic m */
+long   pbfdaf_resets(const pbfdaf* st);
+float  pbfdaf_leak(const pbfdaf* st, int m);
 
 #ifdef __cplusplus
 }

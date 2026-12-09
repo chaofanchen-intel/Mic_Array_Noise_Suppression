@@ -27,6 +27,7 @@ import numpy as np
 from scipy.signal import fftconvolve
 
 from mapoc.audio import read_wav, resample, write_wav
+from mapoc.datasets._common import frame_activity, runs
 from mapoc.geometry import ArrayGeometry
 
 
@@ -48,11 +49,23 @@ class SceneSpec:
     speaker_offsets_m: list[list[float]] = field(default_factory=lambda: [[0.05, 0.0, -0.08], [0.05, 0.25, -0.08]])
     ser_db: float | None = 0.0                 # near vs echo at ref mic (double-talk part)
     speaker_nonlinearity: str = "none"         # none | soft_clip
+    ref_dbfs: float | None = -24.0             # RMS (active samples) of the playback reference; None = legacy
+    echo_gain_db: float = -6.0                 # device echo-path power gain ref -> ref mic (used with ref_dbfs)
+    #   legacy (None): the reference was scaled together with the echo to reach the SER, leaving the digital
+    #   playback 15-25 dB below the echo it causes (unrealistic: echo-path gain >> 1; SpeexDSP-style step control
+    #   assumes |h| <= 1). Default: the reference keeps a realistic playback level and only the acoustic path
+    #   (echo) is scaled to reach the SER.
     far_on_s: tuple[float, float] = (0.0, 1.0)   # far-end active window as fractions of duration
     near_on_s: tuple[float, float] = (0.0, 1.0)  # near-end active window as fractions of duration
     ref_mic: int = 0
     early_ms: float = 50.0
     seed: int = 0
+    # echo-path change (re-convergence tests): at this fraction of the duration the device (array + loudspeakers)
+    # is moved by path_change_move_m and rotated by path_change_yaw_deg; only the echo path switches (talker /
+    # noise paths are unchanged). None = no change (default, original behaviour).
+    path_change_frac: float | None = None
+    path_change_move_m: tuple[float, float, float] = (0.4, -0.3, 0.0)
+    path_change_yaw_deg: float = 60.0
 
 
 def speechlike(n: int, fs: int, rng: np.random.Generator, f0: float = 140.0) -> np.ndarray:
@@ -139,13 +152,9 @@ def _pow(x, mask=None) -> float:
     return float(np.mean(x ** 2) + 1e-20)
 
 
-def _activity(x: np.ndarray, fs: int, rel_db: float = -40.0, win_s: float = 0.02) -> np.ndarray:
-    win = int(win_s * fs)
-    n = (len(x) // win) * win
-    p = (x[:n].reshape(-1, win).astype(np.float64) ** 2).mean(1)
-    act = p > p.max() * 10 ** (rel_db / 10)
-    a = np.repeat(act, win)
-    return np.pad(a, (0, len(x) - n), constant_values=False)
+def _active(x: np.ndarray, fs: int) -> np.ndarray:
+    """Level-reference activity: 20 ms frames within 40 dB of the loudest; incomplete last frame inactive."""
+    return frame_activity(x, fs, tail=False)
 
 
 def generate_scene(spec: SceneSpec, geom: ArrayGeometry, near_src: np.ndarray,
@@ -166,7 +175,7 @@ def generate_scene(spec: SceneSpec, geom: ArrayGeometry, near_src: np.ndarray,
 
     near_dry = _fit(near_src, n, rng) * _window_mask(n, spec.near_on_s)
     near = _conv(near_dry, h_talk, n)
-    near_on = _activity(near[spec.ref_mic], fs)          # level references use active samples only
+    near_on = _active(near[spec.ref_mic], fs)          # level references use active samples only
     target = _conv(near_dry, _direct_early(h_talk[spec.ref_mic], fs, spec.early_ms)[None], n)[0]
     r = spec.ref_mic
 
@@ -177,20 +186,44 @@ def generate_scene(spec: SceneSpec, geom: ArrayGeometry, near_src: np.ndarray,
         assert far_src and len(far_src) >= spec.num_refs
         fmask = _window_mask(n, spec.far_on_s)
         ref = np.stack([_fit(f, n, rng) * fmask for f in far_src[: spec.num_refs]]).astype(np.float32)
+        if spec.ref_dbfs is not None:
+            for j in range(ref.shape[0]):
+                ref[j] *= np.sqrt(10 ** (spec.ref_dbfs / 10) / _pow(ref[j], _active(ref[j], fs)))
         drive = np.tanh(2.0 * ref) / 2.0 if spec.speaker_nonlinearity == "soft_clip" else ref
         for j in range(spec.num_refs):
             echo += _conv(drive[j], h_spk[j], n)
-        if spec.ser_db is not None and near_on.any():
-            g = np.sqrt(_pow(near[r], near_on) / _pow(echo[r], _activity(echo[r], fs)) / 10 ** (spec.ser_db / 10))
+        if spec.path_change_frac is not None:
+            from dataclasses import replace
+            moved = replace(spec, array_center=tuple(np.asarray(spec.array_center) + np.asarray(spec.path_change_move_m)),
+                            array_yaw_deg=spec.array_yaw_deg + spec.path_change_yaw_deg)
+            _, _, mics2, _, spk2 = _place(moved, geom)
+            h_spk2 = compute_rirs(spec, mics2, spk2)
+            c = int(spec.path_change_frac * n)
+            for j in range(spec.num_refs):
+                echo[:, c:] += _conv(drive[j], h_spk2[j], n)[:, c:] - _conv(drive[j], h_spk[j], n)[:, c:]
+        if spec.ref_dbfs is not None:
+            # fixed device echo path: pyroomacoustics RIRs are 1/d (no 1/4pi), i.e. +22 dB at 8 cm -> normalise the
+            # loudspeaker->mic gain (one scalar for all mics, also after a path change); SER then sets the near end.
+            c0 = int(spec.path_change_frac * n) if spec.path_change_frac is not None else n
+            pe = _pow(echo[r, :c0], _active(echo[r, :c0], fs))
+            pr = float(np.mean([_pow(ref[j, :c0], _active(ref[j, :c0], fs)) for j in range(ref.shape[0])]))
+            echo *= np.sqrt(10 ** (spec.echo_gain_db / 10) * pr / pe)
+            if spec.ser_db is not None and near_on.any():
+                gn = np.sqrt(_pow(echo[r], _active(echo[r], fs)) * 10 ** (spec.ser_db / 10) / _pow(near[r], near_on))
+                near = near * gn
+                target = target * gn
+                out.update(near_truth=near, clean_target=target[None])
+        elif spec.ser_db is not None and near_on.any():
+            g = np.sqrt(_pow(near[r], near_on) / _pow(echo[r], _active(echo[r], fs)) / 10 ** (spec.ser_db / 10))
             echo *= g
-            ref *= g  # keep reference and echo consistently scaled (linear path)
+            ref *= g  # legacy: reference scaled with the echo (keeps the path gain ~ RIR gain)
     noise = np.zeros_like(near)
     if spec.snr_db is not None:
         for j, h in enumerate(h_noise):
             src = _fit(noise_src[j % len(noise_src)], n, rng) if noise_src else rng.standard_normal(n)
             noise += _conv(src.astype(np.float32), h, n)
         # SNR is near-end (active samples) vs noise; scenes without near-end use echo-to-noise (ENR) instead
-        lvl = _pow(near[r], near_on) if near_on.any() else _pow(echo[r], _activity(echo[r], fs))
+        lvl = _pow(near[r], near_on) if near_on.any() else _pow(echo[r], _active(echo[r], fs))
         noise *= np.sqrt(lvl / _pow(noise[r]) / 10 ** (spec.snr_db / 10))
     mic = near + echo + noise
     peak = np.abs(mic).max()
@@ -198,14 +231,16 @@ def generate_scene(spec: SceneSpec, geom: ArrayGeometry, near_src: np.ndarray,
     out.update(mic=mic * scale, near_truth=near * scale, clean_target=out["clean_target"] * scale,
                echo_truth=echo * scale, noise_truth=noise * scale, render_ref=ref * scale)
 
-    near_act = _activity(near[r], fs)
-    far_act = _activity(echo[r], fs) if spec.num_refs else np.zeros(n, bool)
+    near_act = _active(near[r], fs)
+    far_act = _active(echo[r], fs) if spec.num_refs else np.zeros(n, bool)
     az, el = float(spec.talker_az_deg), float(spec.talker_el_deg)       # array frame by construction
     out["meta"] = {
         "spec": asdict(spec), "array_id": geom.id,
         "doa_truth": {"static": True, "sources": [{"az_deg": az, "el_deg": el, "dist_m": spec.talker_dist_m}]},
         "activity": {"far_st": (far_act & ~near_act), "near_st": (near_act & ~far_act),
                      "double_talk": (far_act & near_act)},
+        "path_change_sample": (int(spec.path_change_frac * n) if spec.num_refs and spec.path_change_frac is not None
+                               else None),
         "achieved": {
             "snr_db": (10 * np.log10(_pow(near[r], near_on) / _pow(noise[r]))
                        if spec.snr_db is not None and near_on.any() else None),
@@ -216,12 +251,6 @@ def generate_scene(spec: SceneSpec, geom: ArrayGeometry, near_src: np.ndarray,
         },
     }
     return out
-
-
-def _runs(mask: np.ndarray) -> list[list[int]]:
-    """Boolean mask -> [[start, end), ...] sample intervals (compact JSON)."""
-    d = np.diff(np.concatenate([[0], mask.astype(np.int8), [0]]))
-    return np.stack([np.nonzero(d == 1)[0], np.nonzero(d == -1)[0]], 1).tolist()
 
 
 def write_scene(scene: dict, out_dir: Path, rel_to: Path) -> dict[str, str]:
@@ -237,7 +266,7 @@ def write_scene(scene: dict, out_dir: Path, rel_to: Path) -> dict[str, str]:
         paths[k] = str((out_dir / f"{k}.wav").relative_to(rel_to))
     (out_dir / "doa_truth.json").write_text(json.dumps(scene["meta"]["doa_truth"]))
     paths["doa_truth"] = str((out_dir / "doa_truth.json").relative_to(rel_to))
-    act = {k: _runs(v) for k, v in scene["meta"]["activity"].items()}
+    act = {k: runs(v) for k, v in scene["meta"]["activity"].items()}
     act["num_samples"] = int(scene["mic"].shape[-1])
     (out_dir / "activity.json").write_text(json.dumps(act))
     paths["activity"] = str((out_dir / "activity.json").relative_to(rel_to))

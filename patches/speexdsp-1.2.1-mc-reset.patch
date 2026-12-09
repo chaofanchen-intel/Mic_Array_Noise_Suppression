@@ -1,0 +1,53 @@
+diff --git a/libspeexdsp/mdf.c b/libspeexdsp/mdf.c
+index 7b367f9..673807c 100644
+--- a/libspeexdsp/mdf.c
++++ b/libspeexdsp/mdf.c
+@@ -530,13 +530,14 @@ EXPORT void speex_echo_state_reset(SpeexEchoState *st)
+    M = st->M;
+    C=st->C;
+    K=st->K;
+-   for (i=0;i<N*M;i++)
++   /* mapoc patch: cover the full multichannel state (C mics x K speakers), see patches/README */
++   for (i=0;i<N*M*C*K;i++)
+       st->W[i] = 0;
+ #ifdef TWO_PATH
+-   for (i=0;i<N*M;i++)
++   for (i=0;i<N*M*C*K;i++)
+       st->foreground[i] = 0;
+ #endif
+-   for (i=0;i<N*(M+1);i++)
++   for (i=0;i<N*K*(M+1);i++)
+       st->X[i] = 0;
+    for (i=0;i<=st->frame_size;i++)
+    {
+@@ -545,14 +546,17 @@ EXPORT void speex_echo_state_reset(SpeexEchoState *st)
+       st->Eh[i] = 0;
+       st->Yh[i] = 0;
+    }
+-   for (i=0;i<st->frame_size;i++)
+-   {
+-      st->last_y[i] = 0;
+-   }
+    for (i=0;i<N*C;i++)
+    {
++      st->last_y[i] = 0;
++      st->e[i] = 0;
++      st->y[i] = 0;
++      st->Y[i] = 0;
+       st->E[i] = 0;
+    }
++   for (i=0;i<C*st->frame_size;i++)
++      st->input[i] = 0;
++   st->leak_estimate = 0;
+    for (i=0;i<N*K;i++)
+    {
+       st->x[i] = 0;
+@@ -572,7 +576,7 @@ EXPORT void speex_echo_state_reset(SpeexEchoState *st)
+    st->Davg1 = st->Davg2 = 0;
+    st->Dvar1 = st->Dvar2 = FLOAT_ZERO;
+ #endif
+-   for (i=0;i<3*st->frame_size;i++)
++   for (i=0;i<K*(PLAYBACK_DELAY+1)*st->frame_size;i++)
+       st->play_buf[i] = 0;
+    st->play_buf_pos = PLAYBACK_DELAY*st->frame_size;
+    st->play_buf_started = 0;

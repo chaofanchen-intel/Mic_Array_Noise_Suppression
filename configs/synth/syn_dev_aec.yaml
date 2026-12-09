@@ -1,0 +1,32 @@
+# W3 SYN-AEC benchmark set (AEC-C: multi-mic, R=1, M->M). LibriSpeech test-clean (CC BY 4.0) near/far speech
+# (disjoint speakers) + MUSAN free-sound background noise (public domain). Linear loudspeaker (no nonlinearity).
+# Scenarios: far_st (ERLE), far_st_then_dt (converge, then DT at 50 %), double_talk,
+#            far_st_path_change (far-end only; device moved/rotated at 50 % -> conditions.path_change_sample).
+# 16 kHz: python -m mapoc.cli derive syn configs/synth/syn_dev_aec.yaml
+# 48 kHz: python -m mapoc.cli derive syn configs/synth/syn_dev_aec.yaml --fs 48000   (upsampled material)
+name: syn_dev_aec
+license_class: commercial_ok
+fs: 16000
+source_fs: 16000
+arrays: [uca6_r4.63cm, uca4_r4.63cm, uca8_r4.63cm, ula6_d3.5cm]
+n_items_per_array: 8
+seed: 4102
+duration_s: 10
+workers: 8
+balance: [scenario]
+noise_per_scene: 1
+noise_label: musan_background
+sources:
+  near: lists/librispeech_test-clean_near_dev_rel.txt
+  far: lists/librispeech_test-clean_far_dev_rel.txt
+  noise: lists/musan_noise_background_dev.txt
+sample:
+  rt60_s: [0.2, 0.3, 0.4, 0.5, 0.6]
+  snr_db: [20, 30]             # vs near-end (vs echo = ENR for far-end-only scenes)
+  ser_db: [-10, -5, 0, 5]
+  noise_kind: [diffuse]
+  talker_az_deg: "range:-180,180"
+  talker_el_deg: "range:0,20"
+  talker_dist_m: "range:0.7,1.5"
+  num_refs: [1]
+  scenario: [far_st, far_st_then_dt, double_talk, far_st_path_change]

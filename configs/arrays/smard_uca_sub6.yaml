@@ -1,0 +1,34 @@
+id: smard_uca_sub6
+# SMARD (AAU) UCA "A", horizontal in configurations XY21 (0021/0121/1021/1121/2021/2121), centroid at room
+# (5.385, 3.000, 1.059) m. Coordinates = setup.txt mic positions (1 mm resolution) minus the centroid,
+# rotated into the project frame: +x = towards UCA_1A (= room +y / "length"), +y = room -x, +z = up.
+# Nominal radius 4 cm (hexagon); measured values are used as given. Channel order and handedness verified
+# by loudspeaker TDOAs (docs/datasets/smard.md).
+source: SMARD config XY21 setup.txt, UCA_1A..UCA_6A = recording channels ch1..ch6
+channel_ids:
+- 1
+- 2
+- 3
+- 4
+- 5
+- 6
+mic_xyz_m:
+- - 0.04
+  - 0.0
+  - 0.0
+- - 0.02
+  - 0.035
+  - 0.0
+- - -0.02
+  - 0.035
+  - 0.0
+- - -0.04
+  - 0.0
+  - 0.0
+- - -0.02
+  - -0.035
+  - 0.0
+- - 0.02
+  - -0.035
+  - 0.0
+ambiguity: none

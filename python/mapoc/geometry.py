@@ -77,13 +77,6 @@ def uniform_circular(m: int, radius_m: float, id: str | None = None) -> ArrayGeo
     return ArrayGeometry(id or f"uca{m}_r{radius_m*100:.1f}cm", xyz, list(range(m)), "none", "synthetic")
 
 
-def uniform_linear(m: int, spacing_m: float, id: str | None = None) -> ArrayGeometry:
-    """ULA along the y axis (broadside = +x). Linear arrays only resolve a cone -> ambiguity='cone'."""
-    y = (np.arange(m) - (m - 1) / 2) * spacing_m
-    xyz = np.stack([np.zeros(m), y, np.zeros(m)], 1)
-    return ArrayGeometry(id or f"ula{m}_d{spacing_m*100:.1f}cm", xyz, list(range(m)), "cone", "synthetic")
-
-
 # ---- direction helpers ---------------------------------------------------------------------
 
 def unit_vector(az_deg, el_deg=0.0) -> np.ndarray:

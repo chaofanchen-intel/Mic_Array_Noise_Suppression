@@ -1,0 +1,37 @@
+# RealMAN 6-mic near-circular sub-array + centre reference mic (dp_speech target is at CH0).
+# Coordinates: project frame (origin = array centroid = CH0, +x = RealMAN azimuth 0 deg, +z up). See docs/datasets/realman.md.
+id: realman_sub6
+source: 'RealMAN 32-ch array (external/RealMAN @373b7a2, baselines/SSL/utils_.py audiowu_high_array_geometry):
+  6 mics of the r=6 cm ring (CH9,10,12,13,14,16 at 0,45,135,180,225,315 deg; CH11/CH15
+  at +-90 deg dropped) + centre CH0 = dp_speech reference mic (ref_mic=0). M=7.'
+channel_ids:
+- 0
+- 9
+- 10
+- 12
+- 13
+- 14
+- 16
+mic_xyz_m:
+- - 0.0
+  - 0.0
+  - 0.0
+- - 0.06
+  - 0.0
+  - 0.0
+- - 0.042426
+  - 0.042426
+  - 0.0
+- - -0.042426
+  - 0.042426
+  - 0.0
+- - -0.06
+  - 0.0
+  - 0.0
+- - -0.042426
+  - -0.042426
+  - 0.0
+- - 0.042426
+  - -0.042426
+  - 0.0
+ambiguity: none

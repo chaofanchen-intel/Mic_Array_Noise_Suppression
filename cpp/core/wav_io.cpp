@@ -44,6 +44,7 @@ WavData read_wav(const std::string& path) {
       const unsigned char* s = data + (size_t(n) * ch + c) * bps;
       float v;
       if (fmt == 3 && bits == 32) std::memcpy(&v, s, 4);
+      else if (fmt == 3 && bits == 64) { double d; std::memcpy(&d, s, 8); v = float(d); }   // e.g. LOCATA raw
       else if (fmt == 1 && bits == 16) v = int16_t(u16(s)) / 32768.f;
       else if (fmt == 1 && bits == 24) v = float(int32_t((s[0] << 8) | (s[1] << 16) | (uint32_t(s[2]) << 24)) >> 8) / 8388608.f;
       else if (fmt == 1 && bits == 32) v = float(int32_t(u32(s))) / 2147483648.f;

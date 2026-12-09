@@ -1,4 +1,4 @@
-"""mapoc CLI: prepare | derive | run | eval | report | arrays."""
+"""mapoc CLI: derive | run | eval | report | compare | protocol | arrays."""
 from __future__ import annotations
 
 import argparse
@@ -21,12 +21,23 @@ def main(argv=None):
     r.add_argument("--limit", type=int)
     r.add_argument("--results", help="results root (default ./results)")
 
-    e = sub.add_parser("eval", help="re-evaluate an existing run directory")
-    e.add_argument("run_dir")
+    e = sub.add_parser("eval", help="re-score existing run directories (outputs kept; refreshes metrics / summary / protocol)")
+    e.add_argument("run_dirs", nargs="+")
+    e.add_argument("--workers", type=int, default=8)
 
     rp = sub.add_parser("report", help="table of summary.json across runs")
     rp.add_argument("runs", nargs="+")
     rp.add_argument("--metrics", nargs="*")
+
+    c = sub.add_parser("compare", help="paired comparison B vs A on common items (bootstrap CI, win rate, Wilcoxon)")
+    c.add_argument("run_a")
+    c.add_argument("run_b")
+    c.add_argument("--metrics", nargs="*")
+    c.add_argument("--group", help="cluster key for the bootstrap (default: g_room / g_scene / g_session if present)")
+    c.add_argument("--json", help="also write the rows to this file")
+
+    pr = sub.add_parser("protocol", help="evaluation protocol lock: write or verify configs/protocol/lock.json")
+    pr.add_argument("action", choices=["lock", "check"])
 
     a = sub.add_parser("arrays", help="print array geometry facts (aperture, spacing, alias freq)")
     a.add_argument("ids", nargs="*")
@@ -45,10 +56,26 @@ def main(argv=None):
         from mapoc.run import run_experiment
         run_experiment(args.config, args.results, args.workers, args.limit)
     elif args.cmd == "eval":
-        import yaml
         from mapoc.run import evaluate, load_items
-        cfg = json.loads((Path(args.run_dir) / "run.json").read_text())["config"]
-        evaluate(Path(args.run_dir), load_items(cfg), cfg)
+        for rd in args.run_dirs:
+            cfg = json.loads((Path(rd) / "run.json").read_text())["config"]
+            evaluate(Path(rd), load_items(cfg), cfg, args.workers)
+            print(f"[mapoc] re-scored {rd}")
+    elif args.cmd == "protocol":
+        from mapoc import protocol
+        if args.action == "lock":
+            lk = protocol.make_lock()
+            print(f"wrote {protocol.LOCK} (eval code {lk['eval_code_sha256'][:12]})")
+        else:
+            probs = protocol.check()
+            print("protocol" + (": OK" if not probs else ": MISMATCH\n  " + "\n  ".join(probs)))
+            raise SystemExit(1 if probs else 0)
+    elif args.cmd == "compare":
+        from mapoc.eval.compare import compare, print_table, write_json
+        rows = compare(Path(args.run_a), Path(args.run_b), args.metrics, args.group)
+        print_table(rows, Path(args.run_a).name, Path(args.run_b).name)
+        if args.json:
+            write_json(rows, Path(args.json))
     elif args.cmd == "report":
         rows = []
         for rd in args.runs:

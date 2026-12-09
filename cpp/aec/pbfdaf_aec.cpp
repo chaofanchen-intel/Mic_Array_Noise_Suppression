@@ -10,11 +10,12 @@ namespace mapoc {
 
 class PbfdafAec : public Aec {
  public:
-  std::string name() const override { return "pbfdaf"; }
+  explicit PbfdafAec(int vss) : vss_(vss) {}
+  std::string name() const override { return vss_ ? "pbfdaf_vss" : "pbfdaf"; }
   void prepare(const StreamInfo& s, const Params& p) override {
     if (s.num_refs < 1) throw std::invalid_argument("pbfdaf: needs R >= 1 reference channels");
     cfg_ = pbfdaf_cfg{s.fs, s.hop, s.num_mics, s.num_refs, float(p.num("filter_ms", 200)), float(p.num("mu", 0.6)),
-                      float(p.num("delta", 0.3)), float(p.num("avg_tau_s", 1.0) * 1000.0)};
+                      float(p.num("delta", 0.3)), float(p.num("avg_tau_s", 1.0) * 1000.0), vss_};
     const size_t sz = pbfdaf_mem_size(&cfg_);
     if (!sz) throw std::invalid_argument("pbfdaf: invalid configuration");
     mem_.assign(sz, std::byte{0});
@@ -27,6 +28,10 @@ class PbfdafAec : public Aec {
   int latency_samples() const override { return 0; }
   bool linear_subtractive() const override { return true; }
   size_t memory_bytes() const { return mem_.size(); }
+  std::string stats_json() const override {
+    return "\"kernel_bytes\":" + std::to_string(mem_.size()) + ",\"partitions\":" + std::to_string(pbfdaf_partitions(st_)) +
+           ",\"per_mic_resets\":" + std::to_string(pbfdaf_resets(st_));
+  }
 
   void push_render(const AudioView& ref) override {
     for (int r = 0; r < ref.channels; ++r) cptrs_[size_t(r)] = ref.ch(r);
@@ -39,6 +44,7 @@ class PbfdafAec : public Aec {
   }
 
  private:
+  int vss_ = 0;
   pbfdaf_cfg cfg_{};
   std::vector<std::byte> mem_;
   pbfdaf* st_ = nullptr;
@@ -46,6 +52,6 @@ class PbfdafAec : public Aec {
   std::vector<const float*> cptrs_;
 };
 
-std::unique_ptr<Aec> make_pbfdaf_aec() { return std::make_unique<PbfdafAec>(); }
+std::unique_ptr<Aec> make_pbfdaf_aec(bool vss) { return std::make_unique<PbfdafAec>(vss ? 1 : 0); }
 
 }  // namespace mapoc

@@ -40,7 +40,3 @@ def sha256_file(path: str | Path, chunk: int = 1 << 20) -> str:
             h.update(b)
     return h.hexdigest()
 
-
-def align_length(*xs: np.ndarray) -> list[np.ndarray]:
-    n = min(x.shape[-1] for x in xs)
-    return [x[..., :n] for x in xs]

@@ -1,6 +1,0 @@
-task: bf
-name: smoke_bf_mpdr_oracle_48k
-data: {manifest: syn_smoke_enh_48k}
-bf: {impl: python, type: mpdr, steer: oracle, params: {loading: 0.05}}
-runtime: {hop_ms: 10, mode: offline}
-eval: {required: [si_sdr_i], optional: [stoi, snr_gain_shadow, lsd_fullband], group_by: room}

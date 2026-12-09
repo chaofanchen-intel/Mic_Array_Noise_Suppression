@@ -16,6 +16,9 @@ struct Module {
   virtual int block_samples() const = 0;                           // native block; 0 = any hop
   virtual int latency_samples() const = 0;                         // block + look-ahead (output shift)
   virtual std::string name() const = 0;
+  // Extra per-item facts for run_item.json, as JSON object members without braces (e.g. "\"resets\":0").
+  // Called outside the processing loop. Used for effective C/R, internal resets, clipping, etc.
+  virtual std::string stats_json() const { return ""; }
 };
 
 struct Aec : Module {
@@ -34,6 +37,15 @@ struct DoaEstimator : Module {
 
 struct Beamformer : Module {  // M -> 1; steering from ctx.oracle_doa or ctx.doa
   virtual void process(const AudioView& mic, AudioView out, FrameCtx& ctx) = 0;
+  // Shadow filtering (report §6.1.2): apply exactly the weights of the last process() call to another
+  // M-channel signal (a truth component). Stream `idx` < Params "shadows" keeps its own STFT state.
+  virtual bool supports_shadow() const { return false; }
+  virtual void process_shadow(int /*idx*/, const AudioView& /*in*/, AudioView /*out*/) {}
+  virtual float mean_wng_db() const { return 0.f; }
+  // Oracle noise statistics (upper-bound experiments only): the host feeds the true noise component of the
+  // block BEFORE process() when wants_oracle_noise() is true.
+  virtual bool wants_oracle_noise() const { return false; }
+  virtual void push_noise(const AudioView& /*noise*/) {}
 };
 
 struct NoiseSuppressor : Module {

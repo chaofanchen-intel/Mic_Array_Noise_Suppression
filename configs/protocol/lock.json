@@ -1,0 +1,42 @@
+{
+ "locked": "2026-12-09",
+ "eval_code_sha256": "6cfb530d7505bf3d087e4d84ab42df29fe43bb7520e009be51c16a83d1dda5e0",
+ "eval_files": {
+  "python/mapoc/eval/registry.py": "b1bcd8d6b3fd203aff5ba58222feaa2c1cf77799a0ae7d2c511f17a077efe1d8",
+  "python/mapoc/eval/metrics.py": "c5ebb7348730d655eca658eb7c8d24023c3056b30a3cf689bdce8b58187f2046",
+  "python/mapoc/eval/stats.py": "3522d6765179e2a078a6d6e75287fd89898730627e6cba5a4d939f4ef254758a",
+  "python/mapoc/eval/compare.py": "08987c727910775d3f9498ee6a3367bf1f85ad6842bb7e79395fb7ae14da1eca",
+  "python/mapoc/eval/dnsmos.py": "de4816204537d37475d74bd5ccd4873cd4084ae53285635ba3424f044b69dcbb",
+  "python/mapoc/eval/3rdparty/dnsmos/sig_bak_ovr.onnx": "269fbebdb513aa23cddfbb593542ecc540284a91849ac50516870e1ac78f6edd",
+  "docs/W3_eval_protocol.md": "3c2ab8e99dc2506b47e77e65e298a0c41b4c50066b61235659569eb639d1f8c4"
+ },
+ "manifests": {
+  "test": {
+   "syn_bench_enh_16k": "5397e2dea56e2f2988b824dde680f8b98adfa732f9d5c909c7731b8f596615f7",
+   "syn_bench_enh_48k": "2258577ed248415f524d654c9c04235358ebfd8ab314eed40bebb919100a8f13",
+   "syn_bench_aec_16k": "fa756cabd43a86fc4e4c6e150a99aeb893009c02e5856149a18b4b00d3e98512",
+   "syn_bench_aec_48k": "6a2d85d8eefb3aaecdab096a834d4053a7f80b5d91ac4fb0ea4d62b62be94347",
+   "realman_test_sub6_16k": "2fa08133bf0bf4a8fe9a919f0aae1e0a540166b61576e973bca2f1ea17974645",
+   "realman_test_sub6_48k": "212121119168496cdc9587c2915cb2c8cfe21007be0aac0eb2cbfd9557a818f7",
+   "locata_dev_dicit": "47a191321f43049c7b60f130bfb9890d4a6eabb29525e05b27f8e049f5ad4108",
+   "locata_dev_benchmark2": "0f7fd877673e44b9ed6a3dabc6195cc91ae6d47ff177afce3adce07c50818dba",
+   "smard_uca_sub6_16k": "51f0171f2214b2f70d03db3766dfe347de3aaef812de3c5052d03d736e5a4a41",
+   "smard_uca_sub6_48k": "813dd2014c965db1716a05a6ea06c480876ceffa531f4469d37d085e7a585876",
+   "aecc_test_icassp2022_16k": "fe11ae5096b34ade1f37813c74b46beae3d14464e70edf4e30236110d8cdaf00",
+   "aecc_test_icassp2022_48k": "b910755d2b5b3146880744b601be21e682ceabe536c613076f305cc090341e07",
+   "dipco_eval_u03_min2s": "b65b188160d1789cba897e13a1e7941fdcc3f568be5e21619bdeb02fd9c7124a",
+   "ami_es2008a_array1_min2s": "b96811a72ce67b188ee568d35aa3028186b9a30b9b38cf013b9aea6c46bf99e5",
+   "dns5_dev_test_headset": "d7ae435a490cbbe83ba756830a61d73f93c3f317cd7d5993b5c34b42ee841269",
+   "dns5_dev_test_speakerphone": "eaf64688b25a17f136df144a30f44bacd16a1f0a1d225ef82eea0d3249c2a331",
+   "starss23_mic_eval_speech": "ca4d98ad37237a0ee2cac829d771b02ccbd65cd9af1dd8824879313c67160563"
+  },
+  "dev": {
+   "syn_dev_enh_16k": "f35f569f31c0a73c9ff5aa17435630d4d0fb74adf502cb56f78f45c59821a085",
+   "syn_dev_enh_48k": "f32b6e345f8147ee3f63325eef2971fa7952908098e9472c176115461931b1a1",
+   "syn_dev_aec_16k": "e7de5e5383263fa55f36745ab7b8aa4668ddb0d006836daadc060f31267cf53a",
+   "syn_dev_aec_48k": "93d671ad5a4159ee1cd090bcccc416978b9f6cd850f4cf319235c6dab6304fd3",
+   "dipco_dev_u03_min2s": "9648a527ee5ad2997373d5c6bdce184e190d098bd0f45411bc9034985747e959",
+   "starss23_mic_dev_speech": "0950ce24c59fbf5cd155c2ec58d96100326492dbefafc5882161969f8dc09729"
+  }
+ }
+}
