@@ -1,15 +1,22 @@
 // mapoc_run: single executable entry (architecture §4), one task per run (single-module evaluation).
-//   mapoc_run --task ns|doa|bf|aec --type <algo> --filelist run/filelist.tsv --hop-ms 10 --params k=v,..
+//   mapoc_run --task ns|doa|bf|aec|pipeline --type <algo> --filelist run/filelist.tsv --hop-ms 10 --params k=v,..
 // filelist.tsv columns: item  mic_wav  ref_wav|-  out_dir  aux|-
 // aux (plain text, written by python/mapoc/run.py), one fact per line:
 //   ref_mic <k>                     reference mic index within the item's channels
 //   mic <x> <y> <z>                 geometry, one line per channel in channel order (metres, project frame)
 //   channels <c0> <c1> ...          ns: channels to process (default: ref_mic)
 //   steer <sample> <az> <el>        bf oracle steering track (ascending samples; held until the next line)
+//   steer_doa <type> [k=v,..]       bf estimated steering: run this DoA module (tracker) causally on the same
+//                                   blocks, its latest output steers the beamformer (0 deg until the first track)
 //   shadow <name> <wav>             bf: apply the same weights to this M-channel truth component
 //   oracle_noise <wav>              bf: true M-channel noise component (mvdr / mvdr_souden with noise_cov=oracle)
 //   ref_delay <samples>             aec: delay the render stream (front-end bulk alignment, >= 0)
-// Writes per item: out.wav (ns/bf/aec), doa.jsonl (doa), shadow_<name>.wav (bf), perf.csv, run_item.json.
+// task pipeline (--type pipeline): AEC (M -> M, optional) -> BF (M -> 1, steered by the aux steer / steer_doa lines,
+//   the DoA tracker running on the AEC output) -> NS (1 ch, optional). Stages and their parameters come from --params:
+//   aec=<type>|none bf=<type> ns=<type>|none, aec_<k>=<v> / bf_<k>=<v> / ns_<k>=<v> -> stage parameter <k>.
+//   The stream moves in the AEC's native block (else the hop); BF / DoA are prepared with that block, the NS runs
+//   through a MonoBlockAdapter. Output 1 ch aligned with the ref mic; latency = L_aec + L_bf + D_ns + L_ns.
+// Writes per item: out.wav (ns/bf/aec/pipeline), doa.jsonl (doa), shadow_<name>.wav (bf), perf.csv, run_item.json.
 #include <algorithm>
 #include <cmath>
 #include <filesystem>
@@ -21,6 +28,7 @@
 #include "core/module.h"
 #include "core/wav_io.h"
 #include "io/sources.h"
+#include "pipeline/block_adapter.h"
 #include "pipeline/runner.h"
 
 using namespace mapoc;
@@ -38,6 +46,7 @@ struct Aux {
   ArrayGeometry geom;
   std::vector<int> channels;
   std::vector<std::array<double, 3>> steer;  // sample, az, el
+  std::string steer_doa, steer_doa_params;    // estimated steering: DoA type and params
   std::vector<std::pair<std::string, std::string>> shadows;
   int64_t ref_delay = 0;
   std::string oracle_noise;
@@ -55,7 +64,7 @@ Args parse(int argc, char** argv) {
     else throw std::invalid_argument("unknown arg " + k);
   }
   if (a.task.empty() || a.type.empty() || a.filelist.empty())
-    throw std::invalid_argument("usage: mapoc_run --task ns|doa|bf|aec --type <algo> --filelist f.tsv [--hop-ms 10] [--params k=v,..]");
+    throw std::invalid_argument("usage: mapoc_run --task ns|doa|bf|aec|pipeline --type <algo> --filelist f.tsv [--hop-ms 10] [--params k=v,..]");
   return a;
 }
 
@@ -73,6 +82,7 @@ Aux read_aux(const std::string& path) {
     else if (k == "mic") { std::array<float, 3> p{}; ss >> p[0] >> p[1] >> p[2]; x.geom.mic_xyz_m.push_back(p); }
     else if (k == "channels") { int c; while (ss >> c) x.channels.push_back(c); }
     else if (k == "steer") { std::array<double, 3> s{}; ss >> s[0] >> s[1] >> s[2]; x.steer.push_back(s); }
+    else if (k == "steer_doa") ss >> x.steer_doa >> x.steer_doa_params;
     else if (k == "shadow") { std::string n, p; ss >> n >> p; x.shadows.emplace_back(n, p); }
     else if (k == "ref_delay") ss >> x.ref_delay;
     else if (k == "oracle_noise") ss >> x.oracle_noise;
@@ -192,7 +202,8 @@ void run_doa(const Args& a, const std::string& mic_path, const Aux& aux, const f
 
 void run_bf(const Args& a, const std::string& mic_path, const Aux& aux, const fs::path& out_dir) {
   WavSource mic(mic_path);
-  if (aux.steer.empty()) throw std::invalid_argument("bf: no steering in aux (oracle track or estimated direction)");
+  if (aux.steer.empty() == aux.steer_doa.empty())
+    throw std::invalid_argument("bf: aux needs exactly one of 'steer' (oracle track) or 'steer_doa' (estimated)");
   const int hop = hop_of(mic.fs(), a.hop_ms);
   auto bf = make_bf(a.type);
   Params p = Params::parse(a.params);
@@ -200,6 +211,13 @@ void run_bf(const Args& a, const std::string& mic_path, const Aux& aux, const fs
   p.kv["shadows"] = std::to_string(aux.shadows.size());
   StreamInfo si{mic.fs(), hop, mic.channels(), 0, &aux.geom};
   bf->prepare(si, p);
+  std::unique_ptr<DoaEstimator> doa;
+  if (!aux.steer_doa.empty()) {
+    doa = make_doa(aux.steer_doa);
+    doa->prepare(si, Params::parse(aux.steer_doa_params));
+    if (doa->block_samples() != bf->block_samples()) throw std::invalid_argument("bf: steer_doa block != bf block");
+  }
+  long n_steer = 0;
   std::vector<WavData> sh;
   for (auto& s : aux.shadows) {
     sh.push_back(read_wav(s.second));
@@ -221,9 +239,15 @@ void run_bf(const Args& a, const std::string& mic_path, const Aux& aux, const fs
   std::vector<float> out;
   auto st = runner.run(B, L, 1,
                        [&](AudioView in, AudioView, AudioView o, FrameCtx& ctx) {
-                         const double last = double(ctx.first_sample + in.frames - 1);
-                         while (si_idx + 1 < aux.steer.size() && aux.steer[si_idx + 1][0] <= last) ++si_idx;
-                         ctx.oracle_doa = Doa{float(aux.steer[si_idx][1]), float(aux.steer[si_idx][2]), 1.f};
+                         if (doa) {                    // causal estimated steering: DoA tracker on the same block
+                           ctx.doa.clear();
+                           doa->process(in, ctx);
+                           n_steer += !ctx.doa.empty();
+                         } else {
+                           const double last = double(ctx.first_sample + in.frames - 1);
+                           while (si_idx + 1 < aux.steer.size() && aux.steer[si_idx + 1][0] <= last) ++si_idx;
+                           ctx.oracle_doa = Doa{float(aux.steer[si_idx][1]), float(aux.steer[si_idx][2]), 1.f};
+                         }
                          if (onoise.channels) {
                            for (int m = 0; m < M; ++m)
                              for (int n = 0; n < B; ++n) {
@@ -251,7 +275,144 @@ void run_bf(const Args& a, const std::string& mic_path, const Aux& aux, const fs
     for (int64_t n = 0; n < st.out_frames && n + L < int64_t(shacc[k].size()); ++n) y[size_t(n)] = shacc[k][size_t(n + L)];
     write_wav((out_dir / ("shadow_" + aux.shadows[k].first + ".wav")).string(), y.data(), 1, st.out_frames, mic.fs());
   }
-  write_item_json(out_dir, st, B, mic.fs(), hop, *bf);
+  write_item_json(out_dir, st, B, mic.fs(), hop, *bf,
+                  doa ? "\"steer_doa\":\"" + aux.steer_doa + "\",\"steer_updates\":" + std::to_string(n_steer) : "");
+}
+
+// Pipeline summary for run_item.json: name, total latency, the stages' own stats.
+struct PipelineInfo : Module {
+  std::string desc, stats;
+  int latency = 0;
+  void prepare(const StreamInfo&, const Params&) override {}
+  void reset() override {}
+  int block_samples() const override { return 0; }
+  int latency_samples() const override { return latency; }
+  std::string name() const override { return "pipeline"; }
+  std::string stats_json() const override { return stats; }
+};
+
+void run_pipeline(const Args& a, const std::string& mic_path, const std::string& ref_path, const Aux& aux,
+                  const fs::path& out_dir) {
+  WavSource mic(mic_path);
+  const Params p = Params::parse(a.params);
+  Params pa, pb, pr, pn;
+  for (const auto& [k, v] : p.kv) {
+    if (k.rfind("aec_", 0) == 0) pa.kv[k.substr(4)] = v;
+    if (k.rfind("bf_", 0) == 0) pb.kv[k.substr(3)] = v;
+    if (k.rfind("res_", 0) == 0) pr.kv[k.substr(4)] = v;
+    if (k.rfind("ns_", 0) == 0) pn.kv[k.substr(3)] = v;
+  }
+  const std::string ta = p.str("aec", "none"), tb = p.str("bf", "mvdr"), tr = p.str("res", "none"), tn = p.str("ns", "none");
+  if (tb != "none" && aux.steer.empty() == aux.steer_doa.empty())
+    throw std::invalid_argument("pipeline: aux needs exactly one of 'steer' (oracle track) or 'steer_doa' (estimated)");
+  const int hop = hop_of(mic.fs(), a.hop_ms), M = mic.channels();
+  std::unique_ptr<WavSource> ref;
+  std::unique_ptr<Aec> aec;
+  int B = hop;
+  if (ta != "none" || tr != "none") {
+    if (ref_path == "-" || ref_path.empty()) throw std::invalid_argument("pipeline: aec / res stage without render reference");
+    ref = std::make_unique<WavSource>(ref_path);
+    if (aux.ref_delay < 0) throw std::invalid_argument("ref_delay must be >= 0");
+    ref->delay_by(aux.ref_delay);
+    if (ref->fs() != mic.fs()) throw std::invalid_argument("render fs != capture fs");
+  }
+  // structure B: residual-echo stage on the beam (1 channel). The chain runs at its native block (as in cascade_aec).
+  std::unique_ptr<Aec> res;
+  if (tr != "none") {
+    if (tb == "none") throw std::invalid_argument("pipeline: res= needs a beamformer (use a cascade AEC without BF)");
+    res = make_aec(tr);
+    res->prepare(StreamInfo{mic.fs(), hop, 1, ref->channels(), nullptr}, pr);
+    if (res->block_samples() > 0) B = res->block_samples();
+  }
+  if (ta != "none") {
+    aec = make_aec(ta);
+    aec->prepare(StreamInfo{mic.fs(), B, M, ref->channels(), &aux.geom}, pa);
+    if (aec->block_samples() > 0 && aec->block_samples() != B) {
+      if (res) throw std::invalid_argument("pipeline: AEC block != RES block");
+      B = aec->block_samples();
+    }
+  }
+  std::unique_ptr<Beamformer> bf;            // bf=none: pass the ref mic through (ablation: no beamforming)
+  pb.kv["ref_mic"] = std::to_string(aux.ref_mic);
+  pb.kv["shadows"] = "0";
+  const StreamInfo sb{mic.fs(), B, M, 0, &aux.geom};
+  if (tb != "none") {
+    bf = make_bf(tb);
+    bf->prepare(sb, pb);
+    if (bf->block_samples() > 0 && bf->block_samples() != B) throw std::invalid_argument("pipeline: BF block != stream block");
+  }
+  std::unique_ptr<DoaEstimator> doa;
+  if (bf && !aux.steer_doa.empty()) {
+    doa = make_doa(aux.steer_doa);
+    doa->prepare(sb, Params::parse(aux.steer_doa_params));
+    if (doa->block_samples() > 0 && doa->block_samples() != B) throw std::invalid_argument("pipeline: DoA block != stream block");
+  }
+  std::unique_ptr<NoiseSuppressor> ns;
+  MonoBlockAdapter nsa;
+  if (tn != "none") {
+    ns = make_ns(tn);
+    ns->prepare(StreamInfo{mic.fs(), B, 1, 0, nullptr}, pn);
+    nsa.init(B, ns->block_samples());
+  }
+  PipelineInfo info;
+  const int La = aec ? aec->latency_samples() : 0, Lb = bf ? bf->latency_samples() : 0,
+            Lr = res ? res->latency_samples() : 0, Ln = ns ? nsa.delay() + ns->latency_samples() : 0;
+  info.latency = La + Lb + Lr + Ln;
+  AudioBuf work(M, B);
+  // the RES sees the beam La + Lb samples late, so its render reference is delayed by the same amount
+  const int R = ref ? ref->channels() : 0, Dr = La + Lb;
+  std::vector<std::vector<float>> rq(size_t(R), std::vector<float>(size_t(Dr), 0.f));
+  AudioBuf rdel(std::max(R, 1), B);
+  size_t si_idx = 0;
+  long n_steer = 0;
+  Runner runner(mic, ref.get(), hop);
+  std::vector<float> out;
+  auto st = runner.run(B, info.latency, 1,
+                       [&](AudioView in, AudioView r, AudioView o, FrameCtx& ctx) {
+                         AudioView w = work.view();
+                         for (int m = 0; m < M; ++m) std::copy(in.ch(m), in.ch(m) + B, w.ch(m));
+                         if (aec) {
+                           aec->push_render(r);
+                           aec->process_capture(w, ctx);
+                         }
+                         if (doa) {
+                           ctx.doa.clear();
+                           doa->process(w, ctx);
+                           n_steer += !ctx.doa.empty();
+                         } else if (bf) {   // oracle track, shifted by the AEC latency (the BF sees the delayed signal)
+                           const double last = double(ctx.first_sample + B - 1 - La);
+                           while (si_idx + 1 < aux.steer.size() && aux.steer[si_idx + 1][0] <= last) ++si_idx;
+                           ctx.oracle_doa = Doa{float(aux.steer[si_idx][1]), float(aux.steer[si_idx][2]), 1.f};
+                         }
+                         if (bf) bf->process(w, o, ctx);
+                         else std::copy(w.ch(aux.ref_mic), w.ch(aux.ref_mic) + B, o.ch(0));
+                         if (res) {
+                           AudioView rd = rdel.view();
+                           for (int c = 0; c < R; ++c) {
+                             auto& q = rq[size_t(c)];
+                             q.insert(q.end(), r.ch(c), r.ch(c) + B);
+                             std::copy(q.begin(), q.begin() + B, rd.ch(c));
+                             q.erase(q.begin(), q.begin() + B);
+                           }
+                           AudioView rv{rd.ch(0), R, B, rd.stride};
+                           AudioView ov{o.ch(0), 1, B, o.stride};
+                           res->push_render(rv);
+                           res->process_capture(ov, ctx);
+                         }
+                         if (ns) nsa.process(o.ch(0), [&](float* x, int n) { AudioView v{x, 1, n, n}; ns->process(v, ctx); });
+                       },
+                       out, mic.length());
+  fs::create_directories(out_dir);
+  write_wav((out_dir / "out.wav").string(), out.data(), 1, st.out_frames, mic.fs());
+  auto obj = [](const Module* m) { return m ? "{" + m->stats_json() + "}" : std::string("null"); };
+  info.stats = "\"stages\":{\"aec\":\"" + ta + "\",\"bf\":\"" + tb + "\",\"res\":\"" + tr + "\",\"ns\":\"" + tn +
+               "\"},\"latency_aec\":" + std::to_string(La) + ",\"latency_bf\":" + std::to_string(Lb) +
+               ",\"latency_res\":" + std::to_string(Lr) + ",\"latency_ns\":" + std::to_string(Ln) +
+               ",\"aec_stats\":" + obj(aec.get()) + ",\"bf_stats\":" + obj(bf.get()) + ",\"res_stats\":" + obj(res.get()) +
+               ",\"ns_stats\":" + obj(ns.get()) +
+               ",\"linear_subtractive\":false";
+  write_item_json(out_dir, st, B, mic.fs(), hop, info,
+                  doa ? "\"steer_doa\":\"" + aux.steer_doa + "\",\"steer_updates\":" + std::to_string(n_steer) : "");
 }
 
 }  // namespace
@@ -280,6 +441,8 @@ int main(int argc, char** argv) {
           run_doa(a, mic, x, out);
         } else if (a.task == "bf") {
           run_bf(a, mic, x, out);
+        } else if (a.task == "pipeline") {
+          run_pipeline(a, mic, ref, x, out);
         } else {
           throw std::invalid_argument("unknown task: " + a.task);
         }

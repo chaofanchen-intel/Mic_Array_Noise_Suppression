@@ -1,0 +1,23 @@
+# written by scripts/tune_dev.py (dev set only; protocol §1.2)
+study: pbfdaf_vss
+task: aec
+type: pbfdaf_vss
+dev_manifest: syn_dev_aec_16k_mic0
+objective:
+- erle_mean
+- near_si_sdr_dt
+guard:
+  metric: near_si_sdr_dt
+  sign: 1
+  tolerance: 0.5
+params:
+  filter_ms: 100
+defaults:
+  filter_ms: 200
+dev_default:
+  objective: 24.510641108445316
+  near_si_sdr_dt: 9.858981467242229
+dev_tuned:
+  objective: 25.37899814124698
+  near_si_sdr_dt: 9.852621926550103
+runs: 7

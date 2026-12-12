@@ -1,0 +1,28 @@
+# written by scripts/tune_dev.py (dev set only; protocol §1.2)
+study: mvdr_rtf
+task: bf
+type: mvdr_rtf
+dev_manifest: syn_dev_enh_16k
+objective:
+- snr_gain
+guard:
+  metric: sdi_db
+  sign: -1
+  tolerance: 1.0
+params:
+  cov_tau_s: 4.0
+  loading: 0.05
+  noise_tau_s: 1.0
+  spp_delta: 8
+defaults:
+  cov_tau_s: 0.5
+  loading: 0.05
+  noise_tau_s: 1.0
+  spp_delta: 5
+dev_default:
+  objective: 1.5356948394328356
+  sdi_db: -8.408445611596107
+dev_tuned:
+  objective: 2.81393801048398
+  sdi_db: -7.480013310909271
+runs: 17

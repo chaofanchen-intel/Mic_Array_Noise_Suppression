@@ -411,6 +411,7 @@
                 </li>
                 <li><a href="#aec">回声消除</a>
                     <ul class="links">
+                        <li><a href="#mono-aec">单路 AEC 选型</a></li>
                         <li><a href="#adaptive">NLMS / PBFDAF / FDKF</a></li>
                         <li><a href="#mdf">SpeexDSP MC-MDF</a></li>
                         <li><a href="#aec3">WebRTC AEC3</a></li>
@@ -893,8 +894,24 @@
         <section aria-labelledby="aec">
             <h2 id="aec">5. 声学回声消除</h2>
             <p>免提设备播放远端声音，麦克风会把它录回去。AEC 根据实际播放参考估计「这段声音经过扬声器和房间后，在每支麦上是什么样」，再减去估计值。双讲时还必须保留近端正在说的话。</p>
-            <p class="callout"><b>三种拓扑分开：</b>逐麦 <code>M→M</code> 用 M×R 条路径，本期须验证 6×1；显式跨麦估计／空间残余抑制才叫联合
-                AEC；<code>BF→1 路 AEC</code> 是组装对照，不替代逐麦验收。</p>
+            <p class="callout"><b>先判断 AEC 真正收到几路：</b><code>C</code> 是 AEC 实际处理的采集路数，<code>R</code>
+                是有效播放参考数，<code>M</code> 是物理麦数。硬件规格未确认前保留逐麦 <code>M→M</code> 的 6×1 验收；显式跨麦估计或空间残余抑制才叫联合 AEC。</p>
+            <article id="mono-aec">
+                <h3>单路 AEC · 优先复用已有算法</h3>
+                <dl>
+                    <dt>单麦或固定选麦，只有一路有效参考（1×1）</dt>
+                    <dd>先对比 PBFDAF（长尾线性基线）、原生单路 SpeexDSP MDF（<code>speex_echo_state_init</code>）和 WebRTC AEC3（单路 10 ms
+                        APM，含延迟管理与残余抑制）。NLMS 查接线，FDKF 对照双讲和重收敛。Speex 也可接统计 RES，输出与纯线性结果分开。</dd>
+                    <dt>先合成一路，或播放仍有两个有效参考</dt>
+                    <dd>BF→AEC 可以用同一批单路算法，但要另外测固定 BF 与权重更新后的重收敛；不是逐麦 AEC。若 <code>C=1, R=2</code>，要估两条路径，用 Speex 多参考 API
+                        或核实 AEC3 内部确有两路参考，再与下混对照。没有同步播放参考时先查 loopback，不把无参考抑制计入 AEC 验收。</dd>
+                    <dt>神经方案与评测</dt>
+                    <dd>Microsoft ONNX、DTLN-AEC、NKF-AEC 已覆盖 16 kHz 单路研究；许可与流式验证不变，不与原生 48 kHz 混榜。远端单讲看
+                        ERLE，双讲看残余回声和近端保真，另测近端单讲误抑制、路径变化和系统延迟。APA / 常规 RLS 仅在收敛是瓶颈时作短尾研究对照。</dd>
+                </dl>
+                <p class="small">出处：<a href="https://www.speex.org/docs/manual/speex-manual/node7.html">Speex 官方手册</a> ·
+                    <a href="Algorithm_Survey_Report.md">算法调研报告 §4.1</a></p>
+            </article>
             <article id="adaptive">
                 <h3>NLMS、PBFDAF、FDKF · 三种估计回声路径的方法</h3>
                 <dl>
@@ -910,7 +927,7 @@
                         href="https://github.com/xiph/speexdsp/blob/SpeexDSP-1.2.1/libspeexdsp/mdf.c">分区频域实现示例</a></p>
             </article>
             <article id="mdf">
-                <h3>SpeexDSP MC-MDF · 显式配置多麦与多播放参考</h3>
+                <h3>SpeexDSP MDF · 同一滤波家族支持单路与多路</h3>
                 <dl>
                     <dt>思路</dt>
                     <dd>MDF 是分区频域自适应滤波；多通道入口为各麦估计多条播放到采集的路径。共享自适应控制统计不等于显式跨麦空间联合。</dd>

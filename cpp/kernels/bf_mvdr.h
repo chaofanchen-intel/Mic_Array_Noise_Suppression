@@ -30,6 +30,8 @@
  *                     The first init_s seconds are assumed noise-only (p = 0).
  *   BF_NOISE_ORACLE : R_n from the true noise component, fed per block with bf_push_noise() BEFORE bf_process()
  *                     (oracle upper bound; never a deployable number).
+ *   BF_NOISE_MASK   : same R_n recursion as SPP, but the speech presence p[k] of the next frame comes from outside
+ *                     (bf_push_mask() BEFORE bf_process(); e.g. a neural single-channel NS on the ref mic: mask-MVDR).
  * R_y (BF_MPDR, BF_MVDR_SOUDEN, BF_MVDR_RTF): R_y <- a R_y + (1-a) x x^H, time constant cov_tau_s.
  *
  * Steering: far field, az/el in the project frame (python/mapoc/geometry.py), bf_set_steer().
@@ -48,7 +50,7 @@ extern "C" {
 #endif
 
 enum { BF_DAS = 0, BF_MPDR = 1, BF_SD = 2, BF_MVDR = 3, BF_MVDR_SOUDEN = 4, BF_MVDR_RTF = 5 };
-enum { BF_NOISE_SPP = 0, BF_NOISE_ORACLE = 1 };
+enum { BF_NOISE_SPP = 0, BF_NOISE_ORACLE = 1, BF_NOISE_MASK = 2 };
 #define BF_MAX_MICS 32
 
 typedef struct {
@@ -62,7 +64,7 @@ typedef struct {
   float sd_mu;        /* initial absolute loading of the diffuse coherence matrix */
   float wng_min_db;   /* WNG floor for BF_SD */
   /* noise covariance (MVDR, Souden) */
-  int   noise_mode;   /* BF_NOISE_SPP | BF_NOISE_ORACLE */
+  int   noise_mode;   /* BF_NOISE_SPP | BF_NOISE_ORACLE | BF_NOISE_MASK */
   float noise_tau_s;  /* R_n time constant when noise is present */
   float spp_delta;    /* MCRA threshold on S / Smin */
   float min_win_s;    /* MCRA minimum-tracking window */
@@ -80,6 +82,8 @@ void   bf_reset(bf_mvdr* s);
 void   bf_set_steer(bf_mvdr* s, float az_deg, float el_deg);   /* cheap if unchanged */
 /* BF_NOISE_ORACLE only: noise[m] -> hop samples of the true noise component of the next bf_process() block */
 void   bf_push_noise(bf_mvdr* s, const float* const* noise);
+/* BF_NOISE_MASK only: presence[hop+1] in [0, 1] (clipped) for the next bf_process() frame */
+void   bf_push_mask(bf_mvdr* s, const float* presence);
 /* mic[m] -> hop samples; out -> hop samples (delayed by hop) */
 void   bf_process(bf_mvdr* s, const float* const* mic, float* out);
 /* apply the weights of the last bf_process() frame to the spectra X[m][hop+1] -> Y[hop+1] */

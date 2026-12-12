@@ -1,5 +1,6 @@
 // Host wrapper: DoaEstimator -> kernels/doa_gcc.h. Types: srp_phat | gcc_phat.
-// Writes one estimate into ctx.doa every `update_ms` (ctx.doa left empty on other blocks).
+// Writes one estimate into ctx.doa every `update_ms` (ctx.doa left empty on other blocks, and while the tracker
+// has no track). Params: kernel fields by name (track=0, gate_db=0 -> the untracked per-update estimate).
 #include <cmath>
 #include <memory>
 #include <stdexcept>
@@ -32,6 +33,13 @@ class GccDoa : public DoaEstimator {
     c.el_max_deg = float(p.num("el_max_deg", c.el_max_deg));
     c.el_step_deg = float(p.num("el_step_deg", c.el_step_deg));
     c.gate_db = float(p.num("gate_db", c.gate_db));
+    c.track = int(p.num("track", c.track));
+    c.track_gate_deg = float(p.num("track_gate_deg", c.track_gate_deg));
+    c.track_peak_ratio = float(p.num("track_peak_ratio", c.track_peak_ratio));
+    c.track_smooth = float(p.num("track_smooth", c.track_smooth));
+    c.track_confirm = int(p.num("track_confirm", c.track_confirm));
+    c.track_hold = int(p.num("track_hold", c.track_hold));
+    c.track_peaks = int(p.num("track_peaks", c.track_peaks));
     cfg_ = c;
     const size_t sz = doa_gcc_mem_size(&c);
     if (!sz) throw std::invalid_argument(name() + ": invalid configuration");

@@ -7,7 +7,7 @@
 - **NS：** P0 用 Wiener / OM-LSA 路线与 WebRTC NS 建传统对照；AI 先测 16 kHz GTCRN / DenseUNet LL、48 kHz DeepFilterNet3（论文配置总延迟 40 ms；runner 档位待实测）；Hybrid 用单路神经 mask 驱动 MVDR，并消融 BF 后单路 DNN 后滤波。
 - **DoA：** P0 用 GCC-PHAT 和 SRP-PHAT；P1 对照 ODAS、DCASE SELD 研究模型与 VAD/mask 加权 SRP，不把四麦 SELD 结果外推到目标阵列（Prompt 允许 DoA 的 AI/Hybrid 为 P1）。
 - **BF：** P0 用固定 DAS 和自适应 MVDR，先 oracle steering；Hybrid P0 目标为 mask-MVDR/GEV（与 NS Hybrid 共用空间核；空间核可运行，但 mask 模型与权重许可未锁定，锁定前不可执行）。FaSNet-TAC 保留 P1，不排入 W4 训练：无面向 4–12 麦笔记本几何的公开因果 checkpoint，需先在 SYN 上训练，这是对“每功能 1 AI P0”规则的显式偏离；BF 的神经部分由 mask 网络承担。SOF TDFB 在后续固件阶段评估。
-- **AEC：** 先交付 `M=6, R=1, M→M`：逐麦 PBFDAF/NLMS、SpeexDSP MC-MDF 与 WebRTC AEC3 同条件对照。AI P0 为 Microsoft ICASSP 2022 ONNX（mono `1×1`，单麦离线候选，资产许可确认后执行）；Hybrid P0 为线性 MC-AEC→BF→DF3（W7 组装对照），它不填补 echo-aware RES 缺口，该缺口仍开放。BF→AEC 单列；AI mono 和线性 AEC+神经后滤波单列，均不得冒充联合 MC-AEC。
+- **AEC：** 产品拓扑未定，先复用 PBFDAF、SpeexDSP MDF 和 WebRTC AEC3 做 `1×1` CPU 基线；若确认只需单路采集和单参考，转入单路验收（§4.1）。未确认前保留 `M=6, R=1, M→M` 逐麦验收。Microsoft ICASSP 2022 ONNX 仍是许可待确认的 `1×1` 离线 AI P0；线性 MC-AEC→BF→DF3 仍是 W7 组装对照，不填补 echo-aware RES 缺口。BF→AEC 与联合 MC-AEC 分开报告。
 - **部署与数据：** 16/48 kHz 分榜，10 ms 外部 hop；传统核先跑 CPU，DenseUNet LL 首测 NPU；真实、官方仿真、SYN 和非商用对照分榜。R=2 需有两个独立且与实际播放一致的参考。
 
 **范围与口径。** 面向 Intel Core Ultra X7 358H 的 Linux 用户态麦克风阵列 PoC，先验证降噪（NS）、声源定位（DoA）、波束形成（BF）和回声抵消（AEC）的 CPU 基线，再验证 OpenVINO NPU，最后验证 ALSA/SOF 端到端接入。默认 6 麦；按实际阵列几何和校准条件评估 4–12 麦。选型依据固定版本源码、官方模型卡和论文的对应实验；不按社区热度或不同实验的分数排榜。P0 是首轮验证，P1 是第二轮对照或有条件接入，P2 是研究或后续阶段，`reject` 表示当前路径不可选；不代表部署或许可已验收。候选的版本、计算、权重、训练数据、专利和 SOF 信息见随附清单；`UNVERIFIED` 表示尚无充分证据。延迟数值标注来源（论文/推算/实测），`latency_class` 仅在论文给出完整配置或 runner 实测后填写，推算值不入档。
@@ -77,6 +77,19 @@
 | GFTNN；Integrated_AEC_NR | P2 Hybrid/研究；P1 DSP 原型 | GFTNN（ICASSP 2022，WAcc 第 1、总分第 3）为线性 AEC+网络后滤波，仓库只有 demo 与 echo-aware loss，无 LICENSE、无推理代码和权重，不可运行。Integrated_AEC_NR 有 MATLAB 组合与 MWF 对照，范围见 §5。 |
 
 **可复现入口：** SpeexDSP `speex_echo_cancellation()`（同步 PCM）；Microsoft ICASSP 2022 ONNX 推理作为 mono AI；线性 MC-AEC→BF→DF3 使用清单锁定的组件，仍需 adapter，先做开启/关闭 DF3 的同输入远端、近端和双讲对照。Deep RES 另列为有条件研究组合，先核输入/训练域、代码和权重授权；无授权时可在获准数据上自训 echo-aware RES，保留 AEC3 统计 RES 作为无需神经权重的对照。48 kHz 主榜用传统原生 I/O；16 kHz AI/RES 如作低带对照，高带 echo 不可仅上采样或直接宣称消除，保留或单独抑制并量测延迟。`Aec::push_render` 由 runner 喂时间对齐的参考，`process_capture` 原地输出 C 路；C 为 AEC-first 的 M 或 BF-first 的 1。
+
+### §4.1 单路 AEC 的选型与验收
+
+`C` 是 AEC 实际处理的采集路数，`R` 是实际使用的播放参考路数，`M` 是物理麦数。单麦直入或固定选一支麦、且有一路有效参考时为 `C=1, R=1`（下文简称 `1×1`）；物理阵列先合成一路时也可复用单路算法，但属于 **BF→AEC**，须单列，比较固定 BF 与更新权重时的重收敛。若一路采集、两路有效参考，仍须评估 `C=1, R=2`（两条回声路径）；拿真实双参考与参考下混对照，不把下混当作等价替代。没有可用的同步播放参考时，先打通 loopback；无参考抑制另设任务，不计入本节 AEC 验收。
+
+| 优先级 | 选项 | 适用场景与边界 |
+| --- | --- | --- |
+| P0 / DSP | 项目 PBFDAF、SpeexDSP MDF、WebRTC AEC3 | PBFDAF 是受控长尾线性基线；SpeexDSP 用 [`speex_echo_state_init()` + `speex_echo_cancellation()`](https://www.speex.org/docs/manual/speex-manual/node7.html) 作原生单路 C 对照；AEC3 用 mono 10 ms APM 作带延迟管理和残余回声抑制（RES）的通话工程对照，关闭无关 NS/AGC。NLMS 留作短尾接线诊断，不用作长尾默认方案。 |
+| P1 / DSP | FDKF；SpeexDSP MDF + 统计 RES | FDKF 用于双讲和路径突变的线性估计对照；若线性抵消后的残余回声明显，可将 Speex preprocessor 关联 echo state，关闭无关 NS/AGC，并报告 RES 开关两组结果。它不需要模型权重，不等于神经 RES。 |
+| P0/P1/P2 / AI | Microsoft ICASSP 2022 ONNX / DTLN-AEC / NKF-AEC | 均为已有 `1×1` 候选，先走 16 kHz 分榜；Microsoft P0 仅在模型资产许可确认后做离线评测，DTLN P1 核状态与权重，NKF P2 是需要外部时延补偿的线性研究对照。不能把上采样的 16 kHz 结果记作 48 kHz 全带消回声。 |
+| P2 / DSP 研究 | [APA](https://www.mathworks.com/help/dsp/ref/dsp.affineprojectionfilter-system-object.html)、[常规 RLS](https://www.mathworks.com/help/dsp/ref/dsp.rlsfilter-system-object.html) | APA 用多组近期参考向量更新，可比较强相关语音激励下的收敛，代价是额外矩阵运算；常规 RLS 通过逆相关矩阵做指数加权估计，计算和状态随滤波器长度平方增长。仅在收敛仍是瓶颈时做短尾诊断，不作为已有实现或首轮交付。 |
+
+三种 DSP 实现已有 [W3 基线记录](../docs/W3_baseline_results.md)，其中含 AEC Challenge 单麦对照；这是可复用的起点，不是单路产品验收。补测用获准的 AEC Challenge 单麦数据和 `1×1` AEC-SYN：同一采集/参考、固定输入增益，分 16 kHz 和原生 48 kHz，记录帧长、尾长、参考时延与补偿方式。受控对比用统一对齐；系统对比保留 AEC3 等自带延迟管理，另测偏移/漂移、路径突变和削波。远端单讲报告 ERLE 和收敛/重收敛时间；双讲看残余回声和近端语音保真（有真值时用 SI-SDR，实录辅以 AECMOS 与听测）；近端单讲检查误抑制。线性输出与 RES 后输出按阶段标注；在 358H 分别记录端到端延迟、每帧 P95/P99 和 CPU 开销。`1×1` 出分不能替代阵列逐麦、双参考或 BF→AEC 的验收。
 
 ## §5 Multi-channel AEC 专项
 

@@ -45,7 +45,7 @@ static int cfg_ok(const bf_cfg* c) {
          c->ref_mic < c->num_mics && c->cov_tau_s > 0 && c->loading >= 0 && c->w_update >= 1 &&
          c->method >= BF_DAS && c->method <= BF_MVDR_RTF && c->rtf_iters >= 1 && c->rtf_min_lambda >= 1 && c->sd_mu > 0 && c->noise_tau_s > 0 &&
          c->spp_delta > 1 && c->min_win_s > 0 && c->init_s >= 0 &&
-         (c->noise_mode == BF_NOISE_SPP || c->noise_mode == BF_NOISE_ORACLE);
+         (c->noise_mode == BF_NOISE_SPP || c->noise_mode == BF_NOISE_ORACLE || c->noise_mode == BF_NOISE_MASK);
 }
 
 size_t bf_mem_size(const bf_cfg* c) {
@@ -303,6 +303,17 @@ void bf_push_noise(bf_mvdr* s, const float* const* noise) {
   s->noise_pushed = 1;
 }
 
+void bf_push_mask(bf_mvdr* s, const float* presence) {
+  double acc = 0.0;
+  for (int k = 0; k < s->K; ++k) {
+    float v = presence[k];
+    v = v < 0.f ? 0.f : v > 1.f ? 1.f : v;
+    s->p[k] = v;
+    acc += v;
+  }
+  s->spp_acc += acc / s->K; s->spp_n++;
+}
+
 /* MCRA speech presence per bin from the mic-averaged periodogram (Cohen & Berdugo 2002, simplified). */
 static void spp_update(bf_mvdr* s) {
   const int M = s->M, K = s->K;
@@ -336,7 +347,7 @@ void bf_process(bf_mvdr* s, const float* const* mic, float* out) {
   const int need_ry = c->method == BF_MPDR || c->method == BF_MVDR_SOUDEN || c->method == BF_MVDR_RTF;
   const int need_rn = c->method == BF_MVDR || c->method == BF_MVDR_SOUDEN || c->method == BF_MVDR_RTF;
   const int oracle = c->noise_mode == BF_NOISE_ORACLE;
-  if (need_rn && !oracle) spp_update(s);
+  if (need_rn && c->noise_mode == BF_NOISE_SPP) spp_update(s);   /* BF_NOISE_MASK: p[] set by bf_push_mask() */
   if (data_dep) {
     const float a = s->frame == 0 ? 0.f : s->alpha;
     const int upd = (s->frame % c->w_update) == 0;

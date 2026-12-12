@@ -1,6 +1,6 @@
 # Evaluation protocol (locked 2026-12-09)
 
-Scope: offline evaluation of the four functions (NS, DoA, BF, M→M AEC) on the PTL 358H PoC. The protocol fixes the
+Scope: offline evaluation of the four functions (NS, DoA, BF, AEC: per-mic M→M and single-channel 1×1) on the PTL 358H PoC. The protocol fixes the
 data, the targets, the metrics, the aggregation and the comparison rule, so that numbers from different methods
 and different weeks can be compared. It is enforced by `configs/protocol/lock.json` (see §8).
 
@@ -14,11 +14,12 @@ and different weeks can be compared. It is enforced by `configs/protocol/lock.js
 | test | `locata_dev_dicit`, `locata_dev_benchmark2` | LOCATA dev tasks 1–6 (real, static and moving) | DoA | commercial_ok (ODC-By) |
 | test | `smard_uca_sub6_16k/48k` | SMARD real loudspeaker playback, UCA 6, far-end single talk | AEC (real) | **unknown → internal only** |
 | test | `aecc_test_icassp2022_16k/48k` | AEC Challenge 2022 real test clips, mono | AEC (real, M=1) | **unknown → internal only** |
+| test | `syn_bench_aec_16k/48k_mic0`, `smard_uca_sub6_16k/48k_mic0` | single-channel views (§1.5) of the two multi-mic AEC sets: mic 0 only | AEC 1×1 (C=1, R=1) | as the source set |
 | test | `dipco_eval_u03_min2s` | DiPCo eval, device U03, 1389 utterances ≥ 2 s, 5 dinner-party sessions, 7 mics (6 ring r = 35 mm + centre) | NS, BF (real meeting, no clean target) | commercial_ok (CDLA-Permissive-1.0) |
 | test | `ami_es2008a_array1_min2s` | AMI ES2008a (Edinburgh), circular Array1 (8 mics, r = 10 cm), 82 segments ≥ 2 s, 4 talkers | NS, BF (real meeting, no clean target) | commercial_ok (CC BY 4.0) |
 | test | `dns5_dev_test_headset`, `dns5_dev_test_speakerphone` | DNS Challenge 5 dev-test noisy calls, 48 kHz mono, 641 / 600 clips | NS (single channel, no clean target) | **unknown → internal only** |
 | test | `starss23_mic_eval_speech` | STARSS23 v1.2.0 eval, tetrahedral MIC 4 ch, 24 kHz, 73 recordings with speech | DoA (real, multi-event, speech scored) | commercial_ok (MIT) |
-| dev | `syn_dev_enh_*`, `syn_dev_aec_*` | same generator, different seeds, **disjoint speakers and noise recordings** (§1.1) | tuning only | commercial_ok |
+| dev | `syn_dev_enh_*`, `syn_dev_aec_*` (incl. `_mic0` views) | same generator, different seeds, **disjoint speakers and noise recordings** (§1.1) | tuning only | commercial_ok |
 | dev | `dipco_dev_u03_min2s`, `starss23_mic_dev_speech` | DiPCo dev sessions (disjoint from eval), STARSS23 dev | tuning only | commercial_ok |
 
 1.1 SYN dev/test separation: LibriSpeech test-clean speakers are split near/far (disjoint), then each pool is split
@@ -49,6 +50,13 @@ manifest is the full definition):
   rotation sense is unknown, which only mirrors the array. These geometries are good enough for beamforming
   with estimated steering, but not for absolute DoA (there is no DoA truth for either set anyway).
 
+1.5 **Single-channel views** (`python -m mapoc.datasets.channel_view <manifest> --mic 0`). The product may not run
+a per-mic AEC, so the 1×1 condition (one mic, one reference) is scored on the same recordings as M→M: mic 0 is
+written as a 1-channel item and every per-mic truth (`echo_truth`, `noise_truth`, `near_truth`) is cut to the same
+channel; `render_ref`, `activity` and the single-channel targets are the source files. Item keys, conditions and
+groups are unchanged, so `mapoc compare` pairs a 1×1 run with an M→M run item by item. The metrics are the same
+code; on a 1-channel item, "mean over mics" is the single mic. AECC is natively 1×1 and has no view.
+
 ## 2. Targets (what "clean" means)
 
 | task | reference | defined as |
@@ -71,7 +79,7 @@ Streaming, one runner hop = 10 ms, file-level `reset()`, no look-ahead beyond wh
 shifted by the module's declared `latency_samples()` before scoring. Each module's declared latency is checked
 against a cross-correlation measurement by `mapoc_latency` (ctest `latency_declared_vs_measured`, 16 and 48 kHz).
 Oracle information must be labelled in the run name:
-- `steer: oracle` uses the true source direction for BF; `estimated` uses SRP-PHAT.
+- `steer: oracle` uses the true source direction for BF; `estimated` steers from the causal SRP-PHAT tracker run on the same blocks.
 - `noise_cov: oracle` uses the true noise signal for the MVDR noise statistics. This is an upper bound and never a deployable number.
 - `align: estimated` (AEC front-end bulk delay) uses the adapter's cross-correlation estimate, not truth.
 
@@ -86,7 +94,7 @@ is N/A with a reason (`summary.json: not_applicable`), never zero.
 | NS / BF, real without truth (DiPCo, AMI, DNS 5) | `dnsmos_ovrl_delta` (output − input, ref mic) | DNSMOS SIG / BAK (SIG drop = speech damage), WNG (BF) |
 | BF | noise reduction `nr_db` and speech distortion index `sdi_db` (shadow filtering, §2); `snr_gain` | SI-SDRi vs `clean_target`, PESQ, ESTOI, DNSMOS, WNG (robustness) |
 | DoA | MAE (°), acc@10°, acc@20° on active frames; recall / precision | median error, breakdown by SNR |
-| AEC (SYN, linear) | ERLE far-end single talk (mean over mics); near SI-SDR during double talk; convergence time | re-convergence after path change; ERLE in DT (`erle_dt_linear`) |
+| AEC (SYN, linear; M→M and 1×1) | ERLE far-end single talk (mean over mics); near SI-SDR during double talk; convergence time | re-convergence after path change; ERLE in DT (`erle_dt_linear`) |
 | AEC (non-linear, e.g. AEC3) | ERLE far-ST, near SI-SDR DT | `conv_time_proxy_s` (mic/out track; includes suppression), DNSMOS |
 | AEC (real) | ERLE far-ST (SMARD, AECC far-ST clips) | DNSMOS on output; AECMOS not available |
 | all | algorithmic latency (ms), p99 compute per block (µs), RTF, deadline misses | e2e estimate = buffering + algorithmic + p99 compute |
@@ -128,7 +136,7 @@ includes `unknown` or `non_commercial` data carries the licence label.
 - DiPCo has 5 sessions (clusters) and AMI is a single 17 min meeting, so these are spot checks of real meetings, not
   rankings with tight CIs. Neither has a clean target, and DNSMOS alone cannot separate "less noise" from "less
   speech". Look at SIG next to BAK.
-- No commercially usable real **multi-mic** echo data exists in the pool (SMARD: licence unknown, AECC: mono).
+- No commercially usable real echo data exists in the pool, multi-mic or mono (SMARD and AECC: licence unknown).
   This is the main remaining gap. It needs recordings on the PTL 358H itself.
 
 ## 8. Freeze mechanics
@@ -137,7 +145,11 @@ includes `unknown` or `non_commercial` data carries the licence label.
 evaluation code (registry, metric maths, statistics, comparison, DNSMOS wrapper and model) and of this document.
 `python -m mapoc.cli protocol check` verifies the tree. Every scoring pass stores `protocol.locked` (lock date),
 `protocol.manifest_locked` and `protocol.eval_code_match` in `summary.json`; `scripts/w3_report.py` marks runs that do
-not match. Changing a locked item means re-locking and re-scoring the affected runs. If only evaluation code changed,
+not match. Amendment 2026-12-09 (b): added the single-channel AEC views (§1.5) and corrected the wording of
+`steer: estimated` (§3); no metric code changed, so earlier scores stand. Amendment 2026-12-12: added task `pipeline`
+(full chain AEC → BF → NS, one output channel). The registry gained `PipelineCtx` (input and per-mic truth reduced to the
+ref mic) and `pipeline` in the task list of the AEC, NS and perf metrics; no metric maths changed, so earlier scores stand
+and only runs scored between the edit and the re-lock were re-scored. Changing a locked item means re-locking and re-scoring the affected runs. If only evaluation code changed,
 `python -m mapoc.cli eval <run_dir> ...` re-scores the stored outputs and the audio does not need reprocessing. If a manifest
 changed, rerun the configs on that manifest.
 

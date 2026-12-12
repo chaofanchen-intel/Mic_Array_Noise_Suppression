@@ -1,4 +1,5 @@
 // Host wrapper: SpeexDSP 1.2.1 multichannel MDF AEC (speex_echo_state_init_mc(frame, filter, M, R)).
+// For C=1, R=1 this is exactly the native mono API: speex_echo_state_init() is init_mc(frame, filter, 1, 1) in mdf.c.
 // Architecture §5.1 rules implemented here:
 //   * synchronous speex_echo_cancellation() (not the playback/capture API with its implicit 2-frame delay);
 //   * planar float32 -> interleaved PCM16 with saturation (clipped samples counted);

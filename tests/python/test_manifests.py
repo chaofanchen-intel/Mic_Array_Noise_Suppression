@@ -17,6 +17,7 @@ from mapoc.manifest import data_root, read_manifest
 from mapoc.protocol import MANIFESTS
 
 ALL = MANIFESTS["test"] + MANIFESTS["dev"]
+VIEWS = [m for m in ALL if m.endswith("_mic0")]        # single-channel views (protocol §1.5)
 CONFIGS = Path(__file__).resolve().parents[2] / "configs" / "arrays"
 MULTI_CH_TRUTH = ("near_truth", "echo_truth", "noise_truth")
 
@@ -103,7 +104,7 @@ def test_real_aec_semantics(name):
             assert far > 0.3 * a["num_samples"], it.key          # ERLE needs far-end single-talk samples
         else:
             assert far == 0, it.key                              # real double talk: no ERLE ground truth
-        if it.dataset == "smard":
+        if it.dataset == "smard" and name not in VIEWS:
             assert it.num_mics == 6 and it.array_id == "smard_uca_sub6"
             assert it.conditions["tdoa_rms_err_samples"] < 2.0, it.key   # geometry / channel order check
 
@@ -113,12 +114,31 @@ def test_syn_aec(name):
     items = _items(name)
     scen = {it.conditions["scenario"] for it in items}
     assert {"far_st", "far_st_then_dt", "double_talk"} <= scen
-    assert any(it.num_mics == 6 for it in items) and all(it.num_refs == 1 for it in items)
+    assert all(it.num_refs == 1 for it in items)
+    assert all(it.num_mics == 1 for it in items) if name in VIEWS else any(it.num_mics == 6 for it in items)
     for it in items:
         if it.conditions["scenario"] == "far_st_path_change":
             assert 0 < it.conditions["path_change_sample"] < sf.info(str(it.path(it.mic))).frames
         if it.runner_fs > 16000:
             assert it.native_fs == 16000 and it.conditions.get("upsampled") is True
+
+
+@pytest.mark.parametrize("name", VIEWS)
+def test_single_channel_view(name):
+    """Each view item is mic 0 of the same item of the source manifest (same key, conditions, render_ref)."""
+    src = {it.key: it for it in _items(name.removesuffix("_mic0"))}
+    items = _items(name)
+    assert {it.key for it in items} == set(src)
+    for it in items:
+        s = src[it.key]
+        assert it.num_mics == 1 and it.ref_mic == 0 and it.array_id == f"{s.array_id}_mic0"
+        assert it.channel_ids == s.channel_ids[:1] and it.references["render_ref"] == s.references["render_ref"]
+        assert {k: v for k, v in it.conditions.items() if not k.startswith("view_")} == s.conditions
+        assert it.group == s.group
+        for k in MULTI_CH_TRUTH:
+            assert (k in it.references) == (k in s.references)
+            if k in it.references:
+                assert sf.info(str(it.path(it.references[k]))).channels == 1
 
 
 # ------------------------------------------------------------------ RealMAN / LOCATA

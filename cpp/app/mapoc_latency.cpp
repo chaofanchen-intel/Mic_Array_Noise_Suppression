@@ -62,11 +62,13 @@ Row run_one(const std::string& task, const std::string& type, int fs) {
     StreamInfo si{fs, hop, 1, 0, nullptr};
     ns->prepare(si, Params{});
     block = ns->block_samples(); declared = ns->latency_samples();
-    for (int st = 0; st + hop <= n; st += hop) {
-      feed(st);
-      AudioView io{mic.data(), 1, hop, hop};
+    const int step = block > 0 ? block : hop;  // native block (e.g. 128 for denseunet_ll), else the hop
+    std::vector<float> b(static_cast<size_t>(step));
+    for (int st = 0; st + step <= n; st += step) {
+      std::copy(x.begin() + st, x.begin() + st + step, b.begin());
+      AudioView io{b.data(), 1, step, step};
       ns->process(io, ctx);
-      std::copy(mic.begin(), mic.begin() + hop, out.begin() + st);
+      std::copy(b.begin(), b.end(), out.begin() + st);
     }
   } else if (task == "bf") {
     auto bf = make_bf(type);
@@ -85,16 +87,18 @@ Row run_one(const std::string& task, const std::string& type, int fs) {
     StreamInfo si{fs, hop, M, 1, &geom};
     aec->prepare(si, Params{});
     block = aec->block_samples(); declared = aec->latency_samples();
+    const int step = block > 0 ? block : hop;  // native block (e.g. 128 for dtln_aec), else the hop
     std::mt19937 g(9);
     std::normal_distribution<float> d(0.f, 0.05f);
-    std::vector<float> ref(static_cast<size_t>(hop), 0.f);
-    for (int st = 0; st + hop <= n; st += hop) {
+    std::vector<float> ref(static_cast<size_t>(step), 0.f), cap(static_cast<size_t>(M * step), 0.f);
+    for (int st = 0; st + step <= n; st += step) {
       for (auto& v : ref) v = d(g);
-      aec->push_render(AudioView{ref.data(), 1, hop, hop});
-      feed(st);
-      AudioView io{mic.data(), M, hop, hop};
+      aec->push_render(AudioView{ref.data(), 1, step, step});
+      for (int m = 0; m < M; ++m)
+        for (int i = 0; i < step; ++i) cap[size_t(m) * step + i] = x[size_t(st + i)];
+      AudioView io{cap.data(), M, step, step};
       aec->process_capture(io, ctx);
-      std::copy(mic.begin(), mic.begin() + hop, out.begin() + st);
+      std::copy(cap.begin(), cap.begin() + step, out.begin() + st);
     }
   }
   return {task, type, fs, block, declared, xcorr_lag(x, out, 4096, fs / 2)};
@@ -116,12 +120,23 @@ int main(int argc, char** argv) {
 #ifdef MAPOC_WITH_WEBRTC
   mods.insert(mods.end(), {{"ns", "webrtc_ns"}, {"aec", "webrtc_aec3"}});
 #endif
+#ifdef MAPOC_WITH_OPENVINO
+  mods.insert(mods.end(), {{"ns", "denseunet_ll"}, {"ns", "gtcrn"}, {"aec", "ms_aec_icassp2022"}});
+  if (std::ifstream(std::string(MAPOC_MODELS_DIR) + "/dtln_aec/dtln_aec_512_1.tflite").good()) { mods.push_back({"aec", "dtln_aec"}); mods.push_back({"aec", "cascade"}); }   // cascade default: pbfdaf_vss -> dtln_aec
+  // DeepFilterNet3 is exported locally (scripts/export_dfn3.py); checked once the model exists
+  if (std::ifstream(std::string(MAPOC_MODELS_DIR) + "/dfn3/dfn3_stream.onnx").good()) mods.push_back({"ns", "dfn3"});
+#endif
+  auto fs_ok = [](const std::string& type, int fs) {   // 16 kHz-only / 48 kHz-only models
+    if (type == "dfn3") return fs == 48000;
+    return fs == 16000 || (type != "denseunet_ll" && type != "gtcrn" && type != "ms_aec_icassp2022" && type != "dtln_aec" && type != "cascade");
+  };
   std::ofstream jf;
   if (!json.empty()) jf.open(json);
   int bad = 0;
   std::printf("%-4s %-12s %6s %6s %9s %9s %8s  %s\n", "task", "type", "fs", "block", "declared", "measured", "alg_ms", "");
   for (int fs : {16000, 48000})
     for (auto& [task, type] : mods) {
+      if (!fs_ok(type, fs)) continue;
       const Row r = run_one(task, type, fs);
       const bool ok = std::abs(r.measured - r.declared) <= 2;
       bad += !ok;

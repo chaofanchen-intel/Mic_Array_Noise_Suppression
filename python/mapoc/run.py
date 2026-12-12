@@ -6,12 +6,21 @@ Processing backends
 
 Experiment YAML (generated for W3 by scripts/gen_w3_configs.py)::
 
-    task: bf                       # ns | doa | bf | aec
+    task: bf                       # ns | doa | bf | aec | pipeline
     name: w3_bf_mvdr_estimated_synenh16k
     data: {manifest: syn_bench_enh_16k, limit: null, where: {array_id: uca6_r4.63cm}}
     bf:   {impl: cpp, type: mvdr, steer: estimated, params: {noise_cov: spp}}
     runtime: {hop_ms: 10}
     eval: {required: [bf_sd_nr], optional: [dnsmos, latency, perf], group_by: scene}
+
+Full chain (C++ only)::
+
+    task: pipeline
+    pipeline: {impl: cpp, type: pipeline, steer: oracle | estimated,
+               aec: {type: cascade, params: {res: dtln_aec}},     # optional
+               bf:  {type: mvdr, params: {}},
+               res: {type: dtln_aec, params: {}},                # optional: residual echo on the beam (structure B)
+               ns:  {type: dfn3, params: {}}}                    # optional
 """
 from __future__ import annotations
 
@@ -30,7 +39,7 @@ import numpy as np
 import yaml
 
 from mapoc.audio import read_wav, write_wav
-from mapoc.eval.registry import REGISTRY, Ctx, MissingTruth, check_required
+from mapoc.eval.registry import REGISTRY, Ctx, MissingTruth, PipelineCtx, check_required
 from mapoc.protocol import status as protocol_status
 from mapoc.eval.stats import summarize
 from mapoc.geometry import ArrayGeometry
@@ -67,7 +76,8 @@ def _geom(it: Item) -> ArrayGeometry:
 
 
 def _estimated_steer(it: Item, mic: np.ndarray, hop: int) -> tuple[float, float]:
-    """Non-oracle steering (reported separately): median SRP-PHAT azimuth over the whole file, elevation 0."""
+    """Python prototype only (impl: python): median SRP-PHAT azimuth over the whole file, elevation 0. Not causal;
+    the C++ path (impl: cpp) steers from the streaming DoA tracker instead (aux `steer_doa`)."""
     from mapoc.proto.doa import DoaProto
     rows = DoaProto("srp_phat", _geom(it), it.runner_fs, hop, window_s=2.0, update_s=1.0).process(mic)
     return float(np.median([r["sources"][0]["az_deg"] for r in rows])), 0.0
@@ -152,14 +162,14 @@ def _write_aux(task: str, acfg: dict, it: Item, od: Path) -> Path:
             raise MissingTruth(f"{it.key}: align=estimated but no conditions.est_bulk_delay_ms")
         d = int(round((float(dms) - float(acfg.get("align_headroom_ms", 5.0))) * it.runner_fs / 1000.0))
         lines.append(f"ref_delay {max(0, d)}")
-    if task == "bf":
+    if task in ("bf", "pipeline"):
         steer = acfg.get("steer", "oracle")
         if steer == "oracle":
-            track = _steer_track(it, it.runner_fs)
-        else:
-            track = [(0, *_estimated_steer(it, read_wav(it.path(it.mic))[0], int(it.runner_fs * 0.01)))]
-        lines += [f"steer {s} {a:.3f} {e:.3f}" for s, a, e in track]
-        for k in acfg.get("shadow", ["near_truth", "noise_truth"]):
+            lines += [f"steer {s} {a:.3f} {e:.3f}" for s, a, e in _steer_track(it, it.runner_fs)]
+        else:   # causal: the C++ DoA tracker runs on the same blocks inside mapoc_run
+            dp = ",".join(f"{k}={v}" for k, v in (acfg.get("steer_params") or {}).items())
+            lines.append(f"steer_doa {acfg.get('steer_doa', 'srp_phat')} {dp}".rstrip())
+        for k in (acfg.get("shadow", ["near_truth", "noise_truth"]) if task == "bf" else []):
             if it.has(k):
                 lines.append(f"shadow {k} {it.path(it.references[k])}")
         if str((acfg.get("params") or {}).get("noise_cov", "spp")) == "oracle":
@@ -187,14 +197,29 @@ def process_items_cpp(task: str, acfg: dict, items: list[Item], run_dir: Path, h
         ref = str(it.path(it.references["render_ref"])) if it.has("render_ref") else "-"
         rows.append(f"{it.key}\t{it.path(it.mic)}\t{ref}\t{od}\t{aux}\n")
     params = ",".join(f"{k}={v}" for k, v in (acfg.get("params") or {}).items())
+    if task == "pipeline":   # stages -> aec=<type>,aec_<k>=<v>,bf=...,res=...,ns=...
+        kv = []
+        for st in ("aec", "bf", "res", "ns"):
+            sc = acfg.get(st)
+            if sc:
+                kv.append(f"{st}={sc['type']}")
+                kv += [f"{st}_{k}={v}" for k, v in (sc.get("params") or {}).items()]
+        params = ",".join(kv)
     n = max(1, min(workers, len(rows)))
+    # Each shard is pinned to its own CPU (shard w -> w-th allowed CPU, wrapping). Without this, OpenVINO's CPU plugin
+    # binds every 1-thread inference stream to the same core (hwloc/TBB core-type constraint; core 2 on the PTL target,
+    # enable_cpu_pinning=false does not prevent it), so all workers time-share one core. A single-CPU process mask is
+    # respected. The shard split is fixed, so a file runs on the same core in every config (paired timing stays fair).
+    cpus = sorted(os.sched_getaffinity(0))
     procs = []
     for w in range(n):                              # file-level parallelism: one mapoc_run per shard
         fl = run_dir / f"filelist.{w}.tsv"
         fl.write_text("".join(rows[w::n]))
         cmd = [str(exe), "--task", task, "--type", acfg["type"], "--filelist", str(fl), "--hop-ms", str(hop_ms),
                "--params", params]
-        procs.append(subprocess.Popen(cmd, stderr=subprocess.PIPE, text=True))
+        cpu = cpus[w % len(cpus)]
+        procs.append(subprocess.Popen(cmd, stderr=subprocess.PIPE, text=True,
+                                      preexec_fn=lambda c=cpu: os.sched_setaffinity(0, {c})))
     for pr in procs:
         _, err = pr.communicate()
         for line in (err or "").splitlines():
@@ -228,7 +253,7 @@ def _eval_item(args) -> tuple[dict, list, list]:
         ri = json.loads(rij.read_text())
         if "linear_subtractive" in ri:
             icfg["linear_subtractive"] = bool(ri["linear_subtractive"])
-    ctx = Ctx(it, od, icfg)
+    ctx = (PipelineCtx if icfg.get("task") == "pipeline" else Ctx)(it, od, icfg)
     if (od / "out.wav").exists() and not np.isfinite(ctx.out).all():   # never score NaN / inf output as a number
         row["failed"] = 1
         return row, [(it.key, "*", "non-finite output")], []
@@ -252,7 +277,7 @@ def _eval_item(args) -> tuple[dict, list, list]:
 def evaluate(run_dir: Path, items: list[Item], cfg: dict, workers: int = 8) -> dict:
     task, ev = cfg["task"], cfg.get("eval", {})
     acfg = cfg[task]
-    ectx = {"linear_subtractive": task == "aec" and acfg["type"] in LINEAR_SUBTRACTIVE_AEC,
+    ectx = {"task": task, "linear_subtractive": task == "aec" and acfg["type"] in LINEAR_SUBTRACTIVE_AEC,
             "doa_threshold_deg": ev.get("doa_threshold_deg", 20.0),
             "doa_use_elevation": ev.get("doa_use_elevation", False)}
     jobs = [(it, run_dir / "outputs" / _safe(it.key), ectx, ev.get("required", []), ev.get("optional", []))

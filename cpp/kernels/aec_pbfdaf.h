@@ -35,6 +35,7 @@ typedef struct {        /* POD so it can later become SOF configuration data */
   float delta;          /* regulariser: delta * slow per-bin reference power (protects far-end pauses) */
   float avg_tau_ms;     /* time constant of the slow per-bin reference power */
   int   vss;            /* 0: fixed mu (smoke), 1: MDF-style variable step size (baseline) */
+  int   two_path;       /* 1: foreground / background filters (see above); 0: the adaptive filter is the output */
 } pbfdaf_cfg;
 
 enum { PBFDAF_OK = 0, PBFDAF_REF_UNDERRUN = 1, PBFDAF_REF_OVERFLOW = 2, PBFDAF_EINVAL = -1 };
@@ -53,6 +54,9 @@ int    pbfdaf_push_render(pbfdaf* st, const float* const* ref);
 int    pbfdaf_process_capture(pbfdaf* st, float* const* mic, int dt_hint);
 /* vss diagnostics: number of per-mic divergence resets so far; leakage estimate of mic m */
 long   pbfdaf_resets(const pbfdaf* st);
+/* two-path diagnostics: background -> foreground copies, foreground -> background back-tracks (all mics) */
+long   pbfdaf_fg_updates(const pbfdaf* st);
+long   pbfdaf_bg_resets(const pbfdaf* st);
 float  pbfdaf_leak(const pbfdaf* st, int m);
 
 #ifdef __cplusplus

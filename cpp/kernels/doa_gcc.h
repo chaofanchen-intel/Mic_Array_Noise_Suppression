@@ -10,7 +10,20 @@
  *                  error summed over pairs (pairwise LS, Knapp & Carter 1976 weighting).
  * Grid: azimuth [0, 360) with az_step_deg, elevations el_min..el_max step el_step (el_step 0 -> el_min only).
  * Coordinate frame: python/mapoc/geometry.py (az CCW from +x, el above x-y plane).
- * A frame-energy gate (relative to a slow noise floor) skips the cross-spectrum update in silent frames. */
+ * A frame-energy gate (relative to a slow noise floor) skips the cross-spectrum update in silent frames.
+ *
+ * Tracking (track = 1): single-target outlier rejection on top of the per-update estimate.
+ *   candidates : SRP: up to track_peaks local maxima of the SRP map with score >= track_peak_ratio * best;
+ *                GCC: the LS direction only.
+ *   continuity : the candidate closest to the track is accepted if within track_gate_deg; the track moves towards
+ *                it (circular exponential smoothing, weight track_smooth).
+ *   switching  : when the strongest peak is outside the gate, it must be the strongest for track_confirm consecutive
+ *                updates (same place within the gate) before the track jumps there; it counts even while a weaker
+ *                in-gate peak keeps the track alive, so a sidelobe near the old direction cannot block a switch.
+ *                Isolated jumps are rejected as outliers. The first track is acquired the same way.
+ *   evidence   : an update interval without any gated-active frame carries no new evidence -> the track is held.
+ *   hold       : after track_hold updates without an accepted candidate the track is dropped (no output).
+ * The output is the track (valid = 0 while there is none); conf = fraction of recent updates that confirmed it. */
 #ifndef MAPOC_DOA_GCC_H
 #define MAPOC_DOA_GCC_H
 #include <stddef.h>
@@ -21,6 +34,7 @@ extern "C" {
 
 enum { DOA_SRP_PHAT = 0, DOA_GCC_PHAT = 1 };
 #define DOA_MAX_MICS 32
+#define DOA_MAX_PEAKS 8
 
 typedef struct {
   int   fs, hop, num_mics, method;
@@ -32,6 +46,10 @@ typedef struct {
   float az_step_deg, el_min_deg, el_max_deg, el_step_deg;
   float gate_db;         /* frames this many dB above the noise floor update the statistics (0 = off) */
   float c_sound;
+  /* tracking (see above); defaults: track 1, gate 25 deg, peak ratio 0.7, smooth 0.5, confirm 3, hold 30, peaks 4 */
+  int   track;
+  float track_gate_deg, track_peak_ratio, track_smooth;
+  int   track_confirm, track_hold, track_peaks;
 } doa_gcc_cfg;
 
 typedef struct { float az_deg, el_deg, conf; int valid; } doa_est;

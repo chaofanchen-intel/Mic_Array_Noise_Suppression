@@ -32,8 +32,11 @@ MANIFESTS = {
              "realman_test_sub6_16k", "realman_test_sub6_48k", "locata_dev_dicit", "locata_dev_benchmark2",
              "smard_uca_sub6_16k", "smard_uca_sub6_48k", "aecc_test_icassp2022_16k", "aecc_test_icassp2022_48k",
              "dipco_eval_u03_min2s", "ami_es2008a_array1_min2s", "dns5_dev_test_headset",
-             "dns5_dev_test_speakerphone", "starss23_mic_eval_speech"],
+             "dns5_dev_test_speakerphone", "starss23_mic_eval_speech",
+             # single-channel (1x1) AEC views of the multi-mic AEC sets (§1.5, mapoc.datasets.channel_view)
+             "syn_bench_aec_16k_mic0", "syn_bench_aec_48k_mic0", "smard_uca_sub6_16k_mic0", "smard_uca_sub6_48k_mic0"],
     "dev": ["syn_dev_enh_16k", "syn_dev_enh_48k", "syn_dev_aec_16k", "syn_dev_aec_48k",
+            "syn_dev_aec_16k_mic0", "syn_dev_aec_48k_mic0",
             "dipco_dev_u03_min2s", "starss23_mic_dev_speech"],
 }
 

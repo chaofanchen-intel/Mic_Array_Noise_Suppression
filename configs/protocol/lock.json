@@ -1,14 +1,14 @@
 {
- "locked": "2026-12-09",
- "eval_code_sha256": "6cfb530d7505bf3d087e4d84ab42df29fe43bb7520e009be51c16a83d1dda5e0",
+ "locked": "2026-12-12",
+ "eval_code_sha256": "d71c2df658bce6ccc63128ac56e48131fb45396730499527d921bfb08ffb84d5",
  "eval_files": {
-  "python/mapoc/eval/registry.py": "b1bcd8d6b3fd203aff5ba58222feaa2c1cf77799a0ae7d2c511f17a077efe1d8",
+  "python/mapoc/eval/registry.py": "072387eb515bb072084bf6465d7495ee4cff3baf271251804ac41114438662a2",
   "python/mapoc/eval/metrics.py": "c5ebb7348730d655eca658eb7c8d24023c3056b30a3cf689bdce8b58187f2046",
   "python/mapoc/eval/stats.py": "3522d6765179e2a078a6d6e75287fd89898730627e6cba5a4d939f4ef254758a",
   "python/mapoc/eval/compare.py": "08987c727910775d3f9498ee6a3367bf1f85ad6842bb7e79395fb7ae14da1eca",
   "python/mapoc/eval/dnsmos.py": "de4816204537d37475d74bd5ccd4873cd4084ae53285635ba3424f044b69dcbb",
   "python/mapoc/eval/3rdparty/dnsmos/sig_bak_ovr.onnx": "269fbebdb513aa23cddfbb593542ecc540284a91849ac50516870e1ac78f6edd",
-  "docs/W3_eval_protocol.md": "3c2ab8e99dc2506b47e77e65e298a0c41b4c50066b61235659569eb639d1f8c4"
+  "docs/W3_eval_protocol.md": "b07e709fa5f2077d8fc55f8c5455460e69bad54d0527d3c5ec054800b9e19350"
  },
  "manifests": {
   "test": {
@@ -28,13 +28,19 @@
    "ami_es2008a_array1_min2s": "b96811a72ce67b188ee568d35aa3028186b9a30b9b38cf013b9aea6c46bf99e5",
    "dns5_dev_test_headset": "d7ae435a490cbbe83ba756830a61d73f93c3f317cd7d5993b5c34b42ee841269",
    "dns5_dev_test_speakerphone": "eaf64688b25a17f136df144a30f44bacd16a1f0a1d225ef82eea0d3249c2a331",
-   "starss23_mic_eval_speech": "ca4d98ad37237a0ee2cac829d771b02ccbd65cd9af1dd8824879313c67160563"
+   "starss23_mic_eval_speech": "ca4d98ad37237a0ee2cac829d771b02ccbd65cd9af1dd8824879313c67160563",
+   "syn_bench_aec_16k_mic0": "bc94b51a475aad6dcc26887216d7ab10aaa01ca7dfa11ad6f9cef9deb197cc35",
+   "syn_bench_aec_48k_mic0": "e732f316da310309f4c7d473811afe5f8452d689af64abe9d65af09c9cf31a0c",
+   "smard_uca_sub6_16k_mic0": "bd9bb207f9f082364f2080286c1b68eb5ce61597cc7182f060edaae8b6f5aa77",
+   "smard_uca_sub6_48k_mic0": "6e732ed806cdbcfe8aec74be9c6b5b61abe04d74744e5f091e9e95d04c8e7b3c"
   },
   "dev": {
    "syn_dev_enh_16k": "f35f569f31c0a73c9ff5aa17435630d4d0fb74adf502cb56f78f45c59821a085",
    "syn_dev_enh_48k": "f32b6e345f8147ee3f63325eef2971fa7952908098e9472c176115461931b1a1",
    "syn_dev_aec_16k": "e7de5e5383263fa55f36745ab7b8aa4668ddb0d006836daadc060f31267cf53a",
    "syn_dev_aec_48k": "93d671ad5a4159ee1cd090bcccc416978b9f6cd850f4cf319235c6dab6304fd3",
+   "syn_dev_aec_16k_mic0": "6f9455e867c977b4469e2f0188d51ac38868fbff89a4dd962ec63615b5bdfd0a",
+   "syn_dev_aec_48k_mic0": "8020d6a12961d3b6a50b8839ee362ea0aa663c1f234b20acd8b40ac3ef1760de",
    "dipco_dev_u03_min2s": "9648a527ee5ad2997373d5c6bdce184e190d098bd0f45411bc9034985747e959",
    "starss23_mic_dev_speech": "0950ce24c59fbf5cd155c2ec58d96100326492dbefafc5882161969f8dc09729"
   }

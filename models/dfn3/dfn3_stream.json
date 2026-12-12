@@ -1,0 +1,18 @@
+{
+ "onnx": "1.16.2",
+ "sha256": "e3edca76c21a3e6f32534e3e119932a181ac56fadc0f5445beb8b40bde5ee084",
+ "fs": 48000,
+ "hop": 480,
+ "delay_samples": 1440,
+ "check_wav": "data/extracted/dns-challenge/V5_dev_testset/Track1_Headset/noisy/A122PMN7S5SU33_F_Baby_Regular_HS_Desk_Neighbor_fid27.wav",
+ "check_seconds": 10.0,
+ "snr_stream_vs_offline_db": 33.6838436126709,
+ "snr_wrapper_vs_stream_db": 128.0570411682129,
+ "snr_ort_vs_torch_db": 106.63309097290039,
+ "passed": true,
+ "torch": "2.3.1+cu121",
+ "onnxruntime": "1.18.1",
+ "weights": "DeepFilterNet3.zip sha256 49c52edc8947ae1f9bf50d81530beaf3a2c3245aeaf34b6f31ff535cd22284d2",
+ "torchdf": "torch_df_streaming_minimal.py sha256 9acdecf69f97bd0cda897b4efb070e00aad6c19d3e86dc645c6454cfd91ba3ca",
+ "license": "MIT OR Apache-2.0 (DeepFilterNet3 code and weights)"
+}

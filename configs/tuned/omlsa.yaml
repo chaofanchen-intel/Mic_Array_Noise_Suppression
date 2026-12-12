@@ -1,0 +1,28 @@
+# written by scripts/tune_dev.py (dev set only; protocol §1.2)
+study: omlsa
+task: ns
+type: omlsa
+dev_manifest: syn_dev_enh_16k
+objective:
+- si_sdr_i
+guard:
+  metric: pesq_wb
+  sign: 1
+  tolerance: 0.05
+params:
+  g_min_db: -21
+  eta_min_db: -25
+  alpha_d: 0.8
+  beta: 1.47
+defaults:
+  g_min_db: -18
+  eta_min_db: -18
+  alpha_d: 0.85
+  beta: 1.47
+dev_default:
+  objective: 3.4898740228488725
+  pesq_wb: 1.4868567436933517
+dev_tuned:
+  objective: 3.5142960275872026
+  pesq_wb: 1.4851561971008778
+runs: 14

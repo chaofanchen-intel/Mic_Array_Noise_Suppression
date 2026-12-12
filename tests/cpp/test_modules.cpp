@@ -243,7 +243,7 @@ TEST(Doa, SrpAndGccOnUca6) {
       }
       auto doa = make_doa(type);
       StreamInfo si{fs, hop, 6, 0, &geom};
-      doa->prepare(si, Params::parse("update_ms=100,f_hi_hz=6000"));
+      doa->prepare(si, Params::parse("update_ms=100,f_hi_hz=6000,gate_db=0"));   // stationary source: no gate
       FrameCtx ctx;
       ctx.doa.reserve(4);
       std::vector<float> tmp;
@@ -256,6 +256,76 @@ TEST(Doa, SrpAndGccOnUca6) {
       const float err = std::abs(std::remainder(last_az - az, 360.f));
       EXPECT_LT(err, 3.f) << type << " az=" << az << " est=" << last_az;
     }
+}
+
+namespace {
+// talker A (speech-like bursts) at az_a over [0, n); talker B at az_b over [b_from, b_to) samples; low white floor.
+// Returns (time s, az) of every DoA output with the given params.
+std::vector<std::pair<double, float>> doa_track_run(const std::string& params, float az_a, float az_b, int b_from,
+                                                    int b_to, float b_gain, int n, bool a_stops_at_b = false) {
+  const int fs = 16000, hop = 160;
+  ArrayGeometry geom;
+  geom.mic_xyz_m = uca(6, 0.0463f);
+  Sig sa = speechlike(n, fs, 21), sb = speechlike(n, fs, 22, 210.f);
+  for (int i = 0; i < n; ++i) {
+    if (a_stops_at_b && i >= b_from) sa[size_t(i)] = 0.f;
+    sb[size_t(i)] = (i >= b_from && i < b_to) ? b_gain * sb[size_t(i)] : 0.f;
+  }
+  Multi xa = plane_wave(sa, geom.mic_xyz_m, az_a, fs), xb = plane_wave(sb, geom.mic_xyz_m, az_b, fs), x = xa;
+  for (size_t m = 0; m < x.size(); ++m) {
+    Sig nn = white(n, 0.002f, 300 + unsigned(m));
+    for (int i = 0; i < n; ++i) x[m][size_t(i)] += xb[m][size_t(i)] + nn[size_t(i)];
+  }
+  auto doa = make_doa("srp_phat");
+  StreamInfo si{fs, hop, 6, 0, &geom};
+  doa->prepare(si, Params::parse("update_ms=100,f_hi_hz=6000" + params));
+  FrameCtx ctx;
+  std::vector<float> tmp;
+  std::vector<std::pair<double, float>> out;
+  blocks(n, hop, [&](int st) {
+    ctx.doa.clear();
+    doa->process(view_of(x, st, hop, tmp), ctx);
+    if (!ctx.doa.empty()) out.emplace_back(double(st + hop) / fs, ctx.doa[0].az_deg);
+  });
+  return out;
+}
+float az_err(float a, float b) { return std::abs(std::remainder(a - b, 360.f)); }
+}  // namespace
+
+TEST(Doa, TrackerRejectsShortInterfererBurst) {
+  const int fs = 16000, n = fs * 3;
+  // 0.3 s burst of a louder talker at -100 deg while the target at 40 deg keeps talking
+  auto raw = doa_track_run(",track=0,gate_db=0", 40.f, -100.f, int(1.5 * fs), int(1.8 * fs), 3.f, n);
+  auto trk = doa_track_run("", 40.f, -100.f, int(1.5 * fs), int(1.8 * fs), 3.f, n);
+  float raw_max = 0.f, trk_max = 0.f;
+  for (auto& [t, az] : raw) if (t > 0.6) raw_max = std::max(raw_max, az_err(az, 40.f));
+  for (auto& [t, az] : trk) if (t > 0.6) trk_max = std::max(trk_max, az_err(az, 40.f));
+  std::printf("[doa] max error after acquisition: raw %.1f deg, tracked %.1f deg (%zu / %zu outputs)\n", raw_max,
+              trk_max, raw.size(), trk.size());
+  EXPECT_GT(raw_max, 30.f) << "the burst must disturb the per-update estimate (otherwise the test is vacuous)";
+  EXPECT_LT(trk_max, 10.f);
+  EXPECT_GT(trk.size(), size_t(20));
+}
+
+TEST(Doa, TrackerSwitchesToAPersistentNewDirection) {
+  const int fs = 16000, n = fs * 5;
+  // the talker changes from 40 deg to -100 deg at 1.5 s and stays there. The cross-spectrum averaging alone delays
+  // the per-update estimate by about 1 s, so the tracker is judged against the raw switch time: it may add the
+  // confirmation updates (plus margin), and must then stay on the new direction. Regression: an in-gate sidelobe
+  // near the old direction used to keep the track from switching.
+  auto trk = doa_track_run("", 40.f, -100.f, int(1.5 * fs), n, 1.f, n, true);
+  auto raw = doa_track_run(",track=0,gate_db=0", 40.f, -100.f, int(1.5 * fs), n, 1.f, n, true);
+  auto first_on = [](const std::vector<std::pair<double, float>>& v) {
+    for (auto& [t, az] : v) if (t > 1.5 && az_err(az, -100.f) < 10.f) return t;
+    return 1e9;
+  };
+  const double t_raw = first_on(raw), t_trk = first_on(trk);
+  float late = 0.f;
+  for (auto& [t, az] : trk) if (t > t_trk) late = std::max(late, az_err(az, -100.f));
+  std::printf("[doa] switch at %.2f s (raw %.2f s), max error after the switch %.1f deg\n", t_trk, t_raw, late);
+  ASSERT_LT(t_raw, 3.0) << "the raw estimate must see the new direction (otherwise the test is vacuous)";
+  EXPECT_LE(t_trk - t_raw, 1.0) << "tracker must follow a direction that persists for > track_confirm updates";
+  EXPECT_LT(late, 10.f);
 }
 
 // ---------------------------------------------------------------- BF

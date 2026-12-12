@@ -68,6 +68,25 @@ class Ctx:
         return out
 
 
+class PipelineCtx(Ctx):
+    """Full chain (AEC -> BF -> NS, 1 output channel aligned with the ref mic): the input and every per-mic truth
+    are reduced to the ref-mic channel, so the AEC metrics (ERLE, near-end SI-SDR) and the NS metrics score the
+    single output against the same channel."""
+
+    @cached_property
+    def mic(self) -> np.ndarray:
+        x = read_wav(self.item.path(self.item.mic))[0]
+        return x[[self.item.ref_mic or 0]]
+
+    def ref(self, key: str) -> np.ndarray:
+        x = super().ref(key)
+        return x[[self.item.ref_mic or 0]] if x.shape[0] == self.item.num_mics and x.shape[0] > 1 else x
+
+    @property
+    def ref_mic(self) -> int:
+        return 0
+
+
 @dataclass
 class Metric:
     name: str
@@ -99,30 +118,30 @@ def _out1(ctx: Ctx) -> np.ndarray:
 
 # ------------------------------------------------------------------ NS / BF
 
-@metric("si_sdr_i", ("ns", "bf"), ("clean_target",))
+@metric("si_sdr_i", ("ns", "bf", "pipeline"), ("clean_target",))
 def _si_sdr_i(ctx):
     t = _ref1(ctx)
     return {"si_sdr_i": M.si_sdr_i(_out1(ctx), ctx.mic[ctx.ref_mic], t),
             "si_sdr_in": M.si_sdr(ctx.mic[ctx.ref_mic], t)}
 
 
-@metric("stoi", ("ns", "bf"), ("clean_target",))
+@metric("stoi", ("ns", "bf", "pipeline"), ("clean_target",))
 def _stoi(ctx):
     return {"stoi": M.stoi(_out1(ctx), _ref1(ctx), ctx.fs)}
 
 
-@metric("estoi", ("ns", "bf"), ("clean_target",))
+@metric("estoi", ("ns", "bf", "pipeline"), ("clean_target",))
 def _estoi(ctx):
     return {"estoi": M.stoi(_out1(ctx), _ref1(ctx), ctx.fs, extended=True)}
 
 
-@metric("pesq", ("ns", "bf"), ("clean_target",), note="wide-band PESQ at 16 kHz (48 kHz input is resampled)")
+@metric("pesq", ("ns", "bf", "pipeline"), ("clean_target",), note="wide-band PESQ at 16 kHz (48 kHz input is resampled)")
 def _pesq(ctx):
     return {"pesq_wb": M.pesq_wb(_out1(ctx), _ref1(ctx), ctx.fs),
             "pesq_wb_in": M.pesq_wb(ctx.mic[ctx.ref_mic], _ref1(ctx), ctx.fs)}
 
 
-@metric("dnsmos", ("ns", "bf", "aec"), (),
+@metric("dnsmos", ("ns", "bf", "aec", "pipeline"), (),
         note="non-intrusive DNSMOS P.835 on the ref-mic channel of the output and of the input (no truth needed)")
 def _dnsmos(ctx):
     from mapoc.eval.dnsmos import dnsmos
@@ -149,7 +168,7 @@ def _bf_sd_nr(ctx):
             "nr_db": float(10 * np.log10(np.mean(v[:n] ** 2) / (np.mean(nn[0, :n] ** 2) + 1e-20)))}
 
 
-@metric("lsd_fullband", ("ns", "bf"), ("clean_target",), note="fullband fidelity; meaningful at 48 kHz")
+@metric("lsd_fullband", ("ns", "bf", "pipeline"), ("clean_target",), note="fullband fidelity; meaningful at 48 kHz")
 def _lsd(ctx):
     t = _ref1(ctx)
     r = {"lsd": M.lsd(_out1(ctx), t, ctx.fs)}
@@ -179,7 +198,7 @@ def _far_st(ctx) -> np.ndarray | None:
     return None if a is None else a["far_st"]
 
 
-@metric("erle_per_mic", ("aec",), ("render_ref",), note="far-end single-talk samples only")
+@metric("erle_per_mic", ("aec", "pipeline"), ("render_ref",), note="far-end single-talk samples only")
 def _erle(ctx):
     mask = _far_st(ctx)
     if mask is not None and not mask.any():
@@ -226,7 +245,7 @@ def _reconv(ctx):
             "erle_drop_db": float(np.median(tr[max(0, k - 10):k]) - np.min(tr[k:k + 10])) if k + 1 < len(tr) else float("nan")}
 
 
-@metric("convergence_time_proxy", ("aec",), ("render_ref",),
+@metric("convergence_time_proxy", ("aec", "pipeline"), ("render_ref",),
         note="any AEC (incl. NLP): ERLE track from mic vs output, only on scenarios without near-end speech; "
              "measures echo reduction incl. suppression, not filter adaptation -> report apart from conv_time_s")
 def _conv_proxy(ctx):
@@ -259,7 +278,7 @@ def _erle_dt(ctx):
     return r
 
 
-@metric("near_si_sdr", ("aec",), ("near_truth",), note="near-end preservation on near-active samples")
+@metric("near_si_sdr", ("aec", "pipeline"), ("near_truth",), note="near-end preservation on near-active samples")
 def _near(ctx):
     a = ctx.activity
     near = ctx.ref("near_truth")
@@ -341,7 +360,7 @@ def _bf_wng(ctx):
     return {"wng_db": float(ri["mean_wng_db"])}
 
 
-@metric("perf", ("ns", "doa", "bf", "aec"), (),
+@metric("perf", ("ns", "doa", "bf", "aec", "pipeline"), (),
         note="offline per-block compute time of the module (C++ only); deadline = one native block of audio")
 def _perf(ctx):
     ri = _run_item(ctx)
@@ -351,7 +370,7 @@ def _perf(ctx):
     return out
 
 
-@metric("latency", ("ns", "doa", "bf", "aec"), (),
+@metric("latency", ("ns", "doa", "bf", "aec", "pipeline"), (),
         note="algorithmic latency = declared latency_samples (verified by mapoc_latency); buffering = one native "
              "block; e2e_est = buffering + algorithmic + p99 compute (single-thread, this machine)")
 def _latency(ctx):

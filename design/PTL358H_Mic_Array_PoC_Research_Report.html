@@ -444,7 +444,7 @@
         <section class="hero">
             <div class="meta">MIC ARRAY NOISE SUPPRESSION PoC · PTL 358H · RESEARCH REPORT</div>
             <h1>PTL 358H 麦克风阵列音频处理 PoC<br>调研报告：数据集 · 算法 · 指标 · 平台 · 计划</h1>
-            <p>Noise Suppression · DoA · Beamforming · Multi-channel AEC · Traditional DSP / AI / Hybrid · 358H CPU /
+            <p>Noise Suppression · DoA · Beamforming · 单路 / 多路 AEC · Traditional DSP / AI / Hybrid · 358H CPU /
                 NPU</p>
             <p class="meta">日期：2026-12-08（数据状态快照） ｜ 负责人：Chaofan（算法/数据/评测），Martin（接口/硬件，并行）</p>
         </section>
@@ -452,10 +452,12 @@
         <!-- ============================ SUMMARY ============================ -->
         <div class="card">
             <h2 style="margin-top:0">执行摘要</h2>
-            <p><b>范围：</b>当前阶段做用户态算法（NS / DoA / BF / Multi-channel AEC）的精度评测与 358H CPU / NPU
+            <p><b>范围：</b>当前阶段做用户态算法（NS / DoA / BF / AEC）的精度评测与 358H CPU / NPU
                 性能评估，数据只用公开数据集或基于公开数据合成的数据集；硬件端到端集成与 Audio DSP firmware 暂缓，但接口、manifest 与评测格式已为其预留。</p>
             <ol>
-                <li><b>Multi-channel AEC 的评测闭环由三层数据构成：</b>AEC Challenge（单麦标准对标）、SMARD（多麦实录回声）、SYN 合成轨（多麦双讲、R =
+                <li><b>AEC 先验单路，产品拓扑确认后决定主线：</b>只有一路采集和一路有效参考时，复用 PBFDAF、SpeexDSP MDF、WebRTC AEC3；未确认前保留多麦逐路验收（<a
+                        href="#mono-aec-plan">§5.4</a>）。</li>
+                <li><b>多路 AEC 的评测方案由三层数据构成：</b>AEC Challenge（独立单麦对标）、SMARD（多麦实录回声）、SYN 合成轨（多麦双讲、R =
                     2、扬声器非线性）。公开真实数据中没有带 loopback 的多麦双讲，该条件只由合成数据覆盖，结论中必须注明（<a href="#aec-data">§4.5</a>、<a
                         href="#syn">§4.8</a>）。</li>
                 <li><b>MC-AEC 与波束形成的结构选择</b>（AEC→BF、BF→AEC、混合）决定 6 麦 @48 kHz 的计算量和效果，是 MC-AEC 调研的核心问题（<a
@@ -597,8 +599,9 @@
             </tr>
             <tr>
                 <td>AEC</td>
-                <td>Multi-channel AEC</td>
-                <td>M 路 capture × R 路 reference。本期必须跑通 <b>M=6, R=1, M→M 逐麦 AEC</b>；联合 AEC 与 BF→AEC 分开报告（§5.4）。R 按 Martin
+                <td>单路 / 多路 AEC</td>
+                <td>按实际采集路数 C × 有效参考路数 R 验收。先验证 <b>C=1, R=1</b>；规格未确认前保留 <b>M=6, R=1, M→M 逐麦 AEC</b>。联合 AEC 与 BF→AEC
+                    分开报告（§5.4）。R 按 Martin
                     确认<b>可取得的播放参考通道</b>决定，不按扬声器数推断；R=2 接口先留。</td>
             </tr>
             <tr>
@@ -1904,8 +1907,20 @@ clock_drift_ppm?, playback_capture_offset_samples?, calibration_profile_id?</pre
             </tr>
         </table>
 
-        <h3 id="alg-aec">5.4 Multi-channel AEC</h3>
-        <h4>(0) 三种多通道 AEC 能力，分开验收</h4>
+        <h3 id="alg-aec">5.4 AEC：单路方案与多路方案</h3>
+        <h4 id="mono-aec-plan">单路方案：何时复用、怎么验收</h4>
+        <p><code>M</code> 是物理麦数，<code>C</code> 是 AEC 实际处理的采集路数，<code>R</code> 是有效播放参考数。请先确认 SOF/ALSA 提供的采集与同步
+            loopback。单麦直入或固定选麦，加一路有效参考，即为 <code>C=1, R=1</code>。阵列先合成一路属于 BF→AEC，须测 BF 权重变化后的重收敛。一路采集加两路有效参考仍要估两条路径：验证
+            Speex 多参考或 AEC3 的实际 R，再与参考下混对照。没有同步参考不计入本期 AEC 验收。</p>
+        <ul>
+            <li><b>CPU 首轮：</b>项目 PBFDAF 做长尾线性基线，SpeexDSP MDF 用原生单路 API 做线性对照，可另测统计 RES；WebRTC AEC3 用 mono 10 ms APM
+                做含延迟管理与 RES 的工程对照。NLMS 仅查短尾接线；FDKF 对照双讲和路径突变。</li>
+            <li><b>AI 与研究：</b>Microsoft ICASSP 2022 ONNX（模型资产许可确认后才能离线评测）、DTLN-AEC、NKF-AEC 已覆盖 16 kHz 单路；APA／常规 RLS
+                仅在收敛是瓶颈时做短尾诊断。不把 16 kHz 上采样结果算作 48 kHz 全带成绩。</li>
+            <li><b>独立出分：</b>使用获准的 AEC Challenge 单麦数据和 1×1 AEC-SYN。远端单讲测 ERLE 和收敛；双讲测残余回声和近端保真；近端单讲检查误抑制。另测路径突变、参考对齐／漂移和
+                358H 端到端延迟，分开标注线性与 RES 后输出。详见<a href="Algorithm_Survey_Report.md">算法调研报告 §4.1</a>。</li>
+        </ul>
+        <h4>(0) 阵列相关的三种 AEC 能力，分开验收</h4>
         <table>
             <tr>
                 <th>能力</th>
@@ -1916,7 +1931,7 @@ clock_drift_ppm?, playback_capture_offset_samples?, calibration_profile_id?</pre
             <tr>
                 <td><b>M→M 逐麦 AEC</b></td>
                 <td>每麦估计 R 条路径，共 M×R 条；允许共享参考与控制统计，输出 M 路</td>
-                <td><b>必须</b>：M=6, R=1 跑通并出分</td>
+                <td>规格未定时保留；若需要多麦逐路输出，必须以 M=6, R=1 跑通并出分</td>
                 <td>AEC 输出（<code>after_aec</code>）逐麦 ERLE 及平均</td>
             </tr>
             <tr>
@@ -1982,7 +1997,7 @@ clock_drift_ppm?, playback_capture_offset_samples?, calibration_profile_id?</pre
             <tr>
                 <td>R=1</td>
                 <td>单声道播放 / 单参考</td>
-                <td>主线；多麦基线必须通过 M=6、R=1、M→M，单麦候选单列</td>
+                <td>先跑 C=1、R=1；若保留多麦目标，另验 M=6、R=1、M→M</td>
             </tr>
             <tr>
                 <td>R=2 → mono downmix</td>
@@ -2587,12 +2602,12 @@ output: results/{run_id}/       # config snapshot + git commit + metrics + audio
             </tr>
             <tr>
                 <td>Baseline 实现</td>
-                <td>四功能均有传统 baseline；NS/BF/AEC 有 AI 与 Hybrid；DoA 至少一个 AI/Hybrid 对照，或写明未能运行的具体原因；MC-AEC 至少 M=6, R=1, M→M
-                    出分；配置可追溯</td>
+                <td>四功能均有传统 baseline；NS/BF/AEC 有 AI 与 Hybrid；DoA 至少一个 AI/Hybrid 对照，或写明未能运行的具体原因；AEC 先有 C=1, R=1 出分。产品只需
+                    1×1 时按单路验收；未确认或要求多麦逐路输出时保留 M=6, R=1, M→M 验收；配置可追溯。</td>
             </tr>
             <tr>
                 <td>Accuracy benchmark</td>
-                <td>按 §6.3 分榜；real / official-sim / derived 分开；含 CI；MC-AEC 标注 M、R、结构</td>
+                <td>按 §6.3 分榜；real / official-sim / derived 分开；含 CI；AEC 标注 M、C、R、结构与输出阶段</td>
             </tr>
             <tr>
                 <td>CPU/NPU benchmark</td>
@@ -2690,7 +2705,8 @@ output: results/{run_id}/       # config snapshot + git commit + metrics + audio
             <li>CHiME challenges（CHiME-4/5/6、DiPCo 数据入口）：<a
                     href="https://www.chimechallenge.org/">https://www.chimechallenge.org/</a></li>
             <li>CHiME-6（官方 CC BY 4.0 发布页与评测 split）：<a href="https://www.chimechallenge.org/datasets/chime6">官方数据页</a> ·
-                <a href="https://huggingface.co/datasets/chimechallenge/chime6">Hugging Face 数据卡</a></li>
+                <a href="https://huggingface.co/datasets/chimechallenge/chime6">Hugging Face 数据卡</a>
+            </li>
             <li>LOCATA：<a href="https://www.locata.lms.tf.fau.de/">https://www.locata.lms.tf.fau.de/</a></li>
             <li>STARSS23（Zenodo，MIT）：<a href="https://zenodo.org/records/7709052">https://zenodo.org/records/7709052</a>
             </li>

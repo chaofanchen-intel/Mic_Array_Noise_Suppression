@@ -1,35 +1,110 @@
 # PTL 358H Mic Array PoC (NS / DoA / BF / Multi-channel AEC)
 
-Design: `design/` (research report v2, code architecture v2, design review v1, algorithm survey prompt).
+Design: `design/` (research report, algorithm guide, algorithm survey and candidates, cross review).
+Results: `docs/W3_baseline_results.md`. Evaluation protocol: `docs/W3_eval_protocol.md`. Third-party code, models and
+licences: `docs/W3_external_sources.md`. Data provenance and licences: `docs/W1_Data_Audit_and_Authorization.md`.
 
-## Setup
-    uv venv .venv --python 3.12 && source .venv/bin/activate && uv pip install -e ".[dev]"
+Everything below runs from the repo root. `data/`, `results/`, `build/`, `external/` and the model weights in `models/`
+are git-ignored; each step says how to re-create them. Steps 1–4 are one-off; step 5 is the experiment loop.
+
+## 1. Environment and build
+
+    uv venv .venv --python 3.12 && source .venv/bin/activate
+    uv pip install -e ".[dev,download]"          # numpy, scipy, pesq, onnxruntime (DNSMOS), openvino 2026.5.1, ...
     cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build build -j
-    ./build/mapoc_tests && ./build/mapoc_latency && python -m pytest -q
 
-All third-party C/C++ code is vendored in `cpp/3rdparty/` (SpeexDSP, WebRTC APM + abseil, KISS FFT; licences and
-what our wrappers add: `cpp/3rdparty/README.md`), so the build needs no download apart from GoogleTest, which
-is optional and used only when it is not installed on the system. `external/` (git-ignored) is only for upgrading the
-vendored code and holds the read-only reference repos (`docs/W3_external_sources.md`).
+* C/C++ third-party code is vendored in `cpp/3rdparty/` (SpeexDSP, WebRTC APM + abseil, KISS FFT; licences and what
+  our wrappers add: `cpp/3rdparty/README.md`). The build downloads nothing apart from GoogleTest when it is not
+  installed on the system.
+* OpenVINO (AI modules) comes from the pip wheel in `.venv`, which ships the C++ SDK; CMake finds it there (or pass
+  `-DOpenVINO_DIR=...`). Without it the AI modules are skipped with a warning. NPU runs need the Intel NPU driver.
+* `scripts/fetch_external.sh` re-creates `external/` (read-only reference repos at the pinned commits); it is needed
+  only to upgrade the vendored code (`scripts/vendor_third_party.py`), not to build.
 
-## W3 baselines (evaluation protocol: `docs/W3_eval_protocol.md`)
-    python -m mapoc.datasets.librispeech                         # speaker-disjoint dev / bench lists
-    python -m mapoc.cli derive syn configs/synth/syn_bench_enh.yaml [--fs 48000]   # also syn_bench_aec, syn_dev_*
-    # real-data manifests: docs/datasets/*.md (RealMAN, LOCATA, SMARD, AECC, DiPCo, AMI, DNS 5, STARSS23)
-    python -m mapoc.cli protocol check                           # data + eval code match configs/protocol/lock.json
-    python scripts/gen_w3_configs.py                             # configs/experiments/w3/*.yaml
+## 2. Models (AI modules)
+
+    python scripts/fetch_models.py               # download the pinned files into models/, verify SHA-256 / SHA-384
+    python scripts/fetch_models.py --verify      # verify only
+
+This fetches OMZ DenseUNet LL (IR FP32 / FP16), GTCRN, the Microsoft AEC Challenge 2022 baseline, DTLN-aec (128 and
+512 units), and the DeepFilterNet3 checkpoint plus the torchDF streaming script, with their licence files.
+Licences: `docs/W3_external_sources.md`; models marked ‡ there are research / evaluation only.
+
+DeepFilterNet3 has no streaming ONNX upstream; export it locally (both graphs; about 2 min each). torch and
+deepfilternet are not project dependencies, so use a throwaway Python 3.11 environment:
+
+    uv venv -p 3.11 /tmp/dfx/venv
+    VIRTUAL_ENV=/tmp/dfx/venv uv pip install torch==2.3.1 torchaudio==2.3.1 deepfilternet==0.5.6 "numpy<2" \
+        onnx==1.16.2 onnxruntime==1.18.1 soundfile
+    /tmp/dfx/venv/bin/python -I scripts/export_dfn3.py          # models/dfn3/dfn3_stream.onnx       (CPU)
+    /tmp/dfx/venv/bin/python -I scripts/export_dfn3.py --fp16   # models/dfn3/dfn3_stream_fp16.onnx  (NPU)
+
+The export checks itself against the official offline `df.enhance` (it needs the DNS 5 dev-test clip named in the
+script, i.e. step 3 first, or `--wav <48 kHz noisy speech>`) and writes a report `models/dfn3/dfn3_stream*.json`
+(tracked in git, with the SHA-256 of the exported graph).
+
+## 3. Data
+
+Raw downloads go to `data/raw/` (`$MAPOC_DATA` overrides the data root). Sources, versions, checksums and licence
+classes per dataset: `docs/W1_Data_Audit_and_Authorization.md`; per-dataset details: `docs/datasets/*.md`.
+
+    python scripts/generate_w1_download_queue.py                  # Zenodo records -> data/downloads/*.json queue
+    python scripts/download_audio_queue.py data/downloads/<queue>.json   # resumable, SHA-256 / MD5 checked
+    # AEC Challenge test audio only (Git LFS pointer clone in data/raw/aec-challenge/source-index first):
+    GIT_LFS_SKIP_SMUDGE=1 git clone https://github.com/microsoft/AEC-Challenge data/raw/aec-challenge/source-index
+    python scripts/download_aec_test_audio.py
+
+Manifests (`data/manifests/*.jsonl`) and derived audio (`data/derived/`), one builder per dataset:
+
+    python -m mapoc.datasets.librispeech                          # speaker-disjoint dev / bench lists (SYN sources)
+    python -m mapoc.cli derive syn configs/synth/syn_bench_enh.yaml [--fs 48000]   # SYN NS/BF/DoA bench
+    python -m mapoc.cli derive syn configs/synth/syn_bench_aec.yaml [--fs 48000]   # SYN AEC bench
+    python -m mapoc.cli derive syn configs/synth/syn_dev_enh.yaml   [--fs 48000]   # dev sets (tuning only)
+    python -m mapoc.cli derive syn configs/synth/syn_dev_aec.yaml   [--fs 48000]
+    python -m mapoc.datasets.realman all                          # RealMAN test, 16 + 48 kHz, verify
+    python -m mapoc.datasets.locata all                           # LOCATA dev, DICIT + benchmark2
+    python -m mapoc.datasets.smard                                # SMARD UCA echo, 16 + 48 kHz
+    python -m mapoc.datasets.aec_challenge                        # AEC Challenge test manifests
+    python -m mapoc.datasets.dipco --split eval --device U03 --min-dur 2
+    python -m mapoc.datasets.ami --min-dur 2
+    python -m mapoc.datasets.dns_challenge headset                # DNS 5 dev-test (also: speakerphone)
+    python -m mapoc.datasets.starss23 --split eval --speech-only    # protocol manifest (speech events)
+    python -m mapoc.datasets.channel_view syn_bench_aec_16k syn_bench_aec_48k smard_uca_sub6_16k smard_uca_sub6_48k \
+        syn_dev_aec_16k syn_dev_aec_48k --mic 0                   # single-channel (1 x 1) AEC views
+    python scripts/check_array_geometry.py dipco                  # optional: channel order / geometry check
+
+## 4. Checks
+
+    ./build/mapoc_tests                           # C++ unit tests (ctest also runs the latency check)
+    ./build/mapoc_latency                         # declared vs measured latency of every module (exit 1 on mismatch)
+    python -m pytest -q tests/python              # Python tests; AI tests skip if the model files are missing
+    python -m mapoc.cli protocol check            # data + eval code match configs/protocol/lock.json
+
+## 5. Experiments
+
+    python scripts/tune_dev.py [study ...]                                 # optional: tune on syn_dev_* only -> configs/tuned/
+    python scripts/gen_w3_configs.py                                       # configs/experiments/w3/*.yaml (+ *_tuned_* if configs/tuned/ exists)
     python -m mapoc.cli run configs/experiments/w3/<cfg>.yaml --results results/w3
-    python scripts/w3_report.py results/w3 [--by g_array]        # tables
-    python -m mapoc.cli compare <run A> <run B>                  # paired deltas, bootstrap CI, win rate
-Protocol: `docs/W3_eval_protocol.md`; results: `docs/W3_baseline_results.md`.
+    python -m mapoc.cli run configs/experiments/w3/<cfg>.yaml --results results/w3_timing --workers 1 --limit 16
+    python -m mapoc.cli eval <run dir>...                                  # re-score kept outputs
+    python scripts/w3_report.py results/w3 [--by g_array]                  # tables (the "Full tables" of the results doc)
+    python -m mapoc.cli compare <run A> <run B> --metrics <...>            # paired deltas, bootstrap CI, win rate
+
+Each run directory holds the outputs, `metrics.csv`, `summary.json` (with bootstrap CIs) and `run.json`. Quality runs
+use all cores (one worker pinned per CPU); the `--workers 1` runs are the idle timing numbers.
+
+Tuning (`scripts/tune_dev.py`, studies `pbfdaf_vss srp_phat omlsa mvdr mvdr_rtf`, about 15 min in total) does one
+pass of coordinate descent per study on the dev sets, with a guard metric that may not get worse by more than a set
+tolerance. The chosen parameters in `configs/tuned/` are committed; `gen_w3_configs.py` turns them into `*_tuned_*`
+test configs. Do not rebuild `build/` while runs are going: the runner starts `build/mapoc_run` once per worker.
 
 ## Smoke chain (placeholder algorithms, scores are not results)
-    python -m mapoc.datasets.librispeech                       # needs data/raw/librispeech (test-clean)
+
     python -m mapoc.cli derive syn configs/synth/syn_smoke_enh.yaml
     python -m mapoc.cli derive syn configs/synth/syn_smoke_aec.yaml
     python -m mapoc.cli run configs/experiments/smoke/ns_lsa_16k.yaml
     python -m mapoc.cli report results/*
 
-Layout: `python/mapoc` (manifest, datasets, eval, run, protocol; proto = Python prototypes, see proto/README.md), `cpp/` (core, io, kernels,
-modules, pipeline/runner, app/mapoc_run), `configs/` (arrays, synth, experiments), `tests/`.
-Data and results live in `data/`, `results/` (git-ignored; `$MAPOC_DATA` overrides the data root).
+Layout: `python/mapoc` (manifest, datasets, eval, run, protocol; proto = Python prototypes, see proto/README.md),
+`cpp/` (core, io, kernels, modules, infer = OpenVINO wrapper, pipeline/runner, app/mapoc_run), `configs/` (arrays,
+synth, experiments, protocol lock), `models/` (pinned AI models: licences tracked, weights fetched), `scripts/`, `tests/`.

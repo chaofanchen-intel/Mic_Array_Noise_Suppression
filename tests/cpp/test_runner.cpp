@@ -3,11 +3,14 @@
 #include <gtest/gtest.h>
 
 #include <cmath>
+#include <numeric>
+#include <vector>
 #include <deque>
 #include <filesystem>
 
 #include "core/wav_io.h"
 #include "io/sources.h"
+#include "pipeline/block_adapter.h"
 #include "pipeline/runner.h"
 
 using namespace mapoc;
@@ -95,4 +98,32 @@ TEST(Runner, ShortReferenceAtEofIsCounted) {
     std::copy(in.ch(0), in.ch(0) + in.frames, o.ch(0));
   }, out, 16000);
   EXPECT_GT(st.ref_short_eof, 0);  // offline item with a short reference must be detectable -> invalid sample
+}
+
+// MonoBlockAdapter: a stage with native block Bn inside a B-block stream = the same stage run directly on Bn blocks,
+// delayed by D = Bn - gcd(Bn, B). The stage here is stateful (running sum) so any reordering would show.
+static void check_adapter(int B, int Bn) {
+  mapoc::MonoBlockAdapter a;
+  a.init(B, Bn);
+  const int D = a.delay();
+  EXPECT_EQ(D, Bn == B ? 0 : Bn - std::gcd(Bn, B));
+  const int N = 40 * B * Bn / std::gcd(B, Bn);
+  std::vector<float> x(static_cast<size_t>(N)), ref(static_cast<size_t>(N)), y(static_cast<size_t>(N));
+  for (int i = 0; i < N; ++i) x[size_t(i)] = float(std::sin(0.01 * i) + 0.001 * i);
+  double acc = 0;                      // direct run in Bn blocks
+  for (int i = 0; i < N; ++i) { acc = 0.9 * acc + x[size_t(i)]; ref[size_t(i)] = float(acc); }
+  double acc2 = 0;
+  auto stage = [&](float* v, int n) { EXPECT_EQ(n, Bn); for (int i = 0; i < n; ++i) { acc2 = 0.9 * acc2 + v[i]; v[i] = float(acc2); } };
+  for (int s = 0; s + B <= N; s += B) {
+    std::copy(x.begin() + s, x.begin() + s + B, y.begin() + s);
+    a.process(y.data() + s, stage);
+  }
+  for (int i = 0; i < N; ++i) EXPECT_FLOAT_EQ(y[size_t(i)], i < D ? 0.f : ref[size_t(i - D)]) << i;
+}
+TEST(Pipeline, MonoBlockAdapterDelay) {
+  check_adapter(160, 160);
+  check_adapter(128, 256);
+  check_adapter(160, 256);
+  check_adapter(160, 128);
+  check_adapter(480, 128);
 }

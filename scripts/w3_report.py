@@ -26,6 +26,8 @@ COLS = {
     "doa": ["doa_mae_deg", "doa_median_deg", "doa_acc10", "doa_acc20", "doa_recall", "doa_precision", "us_p99", "rtf"],
     "aec": ["erle_mean", "near_si_sdr_mean", "near_si_sdr_dt", "erle_double_talk", "conv_time_s", "conv_time_proxy_s",
             "reconv_time_s", "dnsmos_ovrl_in", "dnsmos_ovrl", "alg_latency_ms", "us_p99", "rtf"],
+    "pipeline": ["erle_mean", "near_si_sdr_mean", "near_si_sdr_dt", "dnsmos_ovrl_in", "dnsmos_ovrl", "dnsmos_bak",
+                 "alg_latency_ms", "us_p99", "rtf"],
 }
 
 
@@ -58,6 +60,15 @@ def _protocol_ok(d: Path) -> bool:
     return bool(p.get("manifest_locked") and p.get("eval_code_match"))
 
 
+# models whose weights are not cleared for commercial use (scripts/gen_w3_configs.py LICENSE_NOTE)
+RESEARCH_ONLY = ("gtcrn", "ms_aec_icassp2022", "dtln_aec")
+
+
+def _licence_mark(cfg: dict) -> str:
+    text = json.dumps(cfg)
+    return " ‡" if any(m in text for m in RESEARCH_ONLY) else ""
+
+
 def main() -> None:
     args = [a for a in sys.argv[1:] if not a.startswith("--")]
     by = sys.argv[sys.argv.index("--by") + 1] if "--by" in sys.argv else None
@@ -67,15 +78,17 @@ def main() -> None:
     per_task: dict[str, list[tuple[str, str, Path]]] = defaultdict(list)
     for name, d in latest_runs(root).items():
         cfg = json.loads((d / "run.json").read_text())["config"]
-        per_task[cfg["task"]].append((name, cfg["data"]["manifest"], d))
-    for task in ("ns", "doa", "bf", "aec"):
+        per_task[cfg["task"]].append((name, cfg["data"]["manifest"], d, _licence_mark(cfg)))
+    for task in ("ns", "doa", "bf", "aec", "pipeline"):
         if task not in per_task:
             continue
         cols = COLS[task]
         print(f"\n### {task.upper()}\n")
+        if any(t[3] for t in per_task[task]):
+            print("‡ = model weights not cleared for commercial use (research / evaluation only).\n")
         print("| run | manifest | " + (f"{by} | " if by else "") + "n | " + " | ".join(cols) + " |")
         print("|" + "---|" * (len(cols) + 3 + (1 if by else 0)))
-        for name, man, d in sorted(per_task[task], key=lambda t: (t[1], t[0])):
+        for name, man, d, lic in sorted(per_task[task], key=lambda t: (t[1], t[0])):
             rows = list(csv.DictReader(open(d / "metrics.csv")))
             groups: dict[str, list[dict]] = defaultdict(list)
             for r in rows:
@@ -85,7 +98,7 @@ def main() -> None:
                 for c in cols:
                     cells.append(_cell([v for r in rs if (v := _num(r.get(c))) is not None]))
                 gcol = f"{g} | " if by else ""
-                mark = "" if _protocol_ok(d) else " †"
+                mark = ("" if _protocol_ok(d) else " †") + lic
                 nf = sum(1 for r in rs if _num(r.get("failed")))
                 n = f"{len(rs) - nf} (+{nf} failed)" if nf else f"{len(rs)}"
                 print(f"| {name.removeprefix('w3_')}{mark} | {man} | {gcol}{n} | " + " | ".join(cells) + " |")

@@ -7,10 +7,13 @@ name = "mapoc"
 version = "0.1.0"
 description = "PTL 358H mic-array PoC: datasets, prototypes, evaluation (NS / DoA / BF / MC-AEC)"
 requires-python = ">=3.10"
-dependencies = ["numpy", "scipy", "soundfile", "soxr", "pyyaml", "pystoi", "pyroomacoustics"]
+dependencies = ["numpy", "scipy", "soundfile", "soxr", "pyyaml", "pystoi", "pyroomacoustics",
+                "pesq", "onnxruntime",          # PESQ, DNSMOS (eval)
+                "openvino==2026.5.1"]           # AI modules; its wheel also ships the C++ SDK used by CMake
 
 [project.optional-dependencies]
 dev = ["pytest"]
+download = ["requests"]   # scripts/generate_w1_download_queue.py, download_aec_test_audio.py
 
 [project.scripts]
 mapoc = "mapoc.cli:main"

@@ -435,7 +435,7 @@
   version: 502ebfab64da7c4a9af78dcb9c6ceef1ebb01c73
   last_maintained: '2026-08-03'
   license: MIT
-  weights_license: UNVERIFIED per checkpoint
+  weights_license: 'DECIDED 2026-12-10: no separate weights licence (repo MIT); trained on DNS Challenge 3 data -> used for RESEARCH / EVALUATION ONLY, marked ‡ in results; commercial use needs legal review'
   patent_risk: UNVERIFIED; no freedom-to-operate determination
   language: Python/PyTorch
   channels: {mics: 1 mono, refs: '0', variable: false, geometry_bound: false}
@@ -715,7 +715,7 @@
   version: ef4611c764e78005618dda63a4f74562338804c2
   last_maintained: '2026-11-23'
   license: MIT reference; project integration license to assign
-  weights_license: UNVERIFIED for selected mask model
+  weights_license: 'DECIDED 2026-12-10: mask = |S^|/|X| from the streaming GTCRN NS on the ref mic (no separate mask network) -> inherits GTCRN terms: RESEARCH / EVALUATION ONLY (‡); with denseunet_ll as mask_ns: Apache-2.0'
   patent_risk: UNVERIFIED; no freedom-to-operate determination
   language: C/C++ DSP core + candidate-specific neural runtime
   channels: {mics: M=4..12; calibrated geometry, refs: '0', variable: true, geometry_bound: true}
@@ -1450,7 +1450,7 @@
   version: ef4611c764e78005618dda63a4f74562338804c2
   last_maintained: '2026-11-23'
   license: MIT reference; project code license to assign
-  weights_license: UNVERIFIED per model
+  weights_license: 'DECIDED 2026-12-10: mask = |S^|/|X| from the streaming GTCRN NS on the ref mic (no separate mask network) -> inherits GTCRN terms: RESEARCH / EVALUATION ONLY (‡); with denseunet_ll as mask_ns: Apache-2.0'
   patent_risk: UNVERIFIED; no freedom-to-operate determination
   language: C/C++ DSP core + candidate-specific neural runtime
   channels: {mics: M=4..12; geometry-bound, refs: '0', variable: true, geometry_bound: true}
@@ -1523,7 +1523,7 @@
   weights_license: null
   patent_risk: UNVERIFIED; no freedom-to-operate determination
   language: C/C++ portable implementation planned; reference may be Python
-  channels: {mics: M=1..12 independent filters; R=1 baseline, refs: R=1 baseline; R=2 only where source/API supports, variable: true, geometry_bound: false}
+  channels: {mics: 'C=1 for mono diagnostics; M=1..12 independent filters in the multi-mic design', refs: R=1 baseline; R=2 only where source/API supports, variable: true, geometry_bound: false}
   fs_native: [16000, 48000]
   frame_ms: UNVERIFIED
   hop_ms: UNVERIFIED
@@ -1542,7 +1542,7 @@
   implementation_status: planned
   sof_dsp: UNVERIFIED; no PTL SOF port or performance measured
   published_accuracy: []
-  risks: ['Reference alignment, DTD, step size, saturation and convergence require explicit coverage.']
+  risks: ['Mono short-tail wiring check, not the default long-tail baseline.', 'Reference alignment, DTD, step size, saturation and convergence require explicit coverage.']
   sources: ['https://doi.org/10.1109/TASSP.1976.1162830']
   verified: partial
 
@@ -1558,7 +1558,7 @@
   weights_license: null
   patent_risk: UNVERIFIED; no freedom-to-operate determination
   language: C/C++ portable implementation planned; reference may be Python
-  channels: {mics: M×R filter bank; implement R=1 then R=2, refs: R=1 baseline; R=2 only where source/API supports, variable: false, geometry_bound: false}
+  channels: {mics: 'C=1 uses one filter at R=1; array mode uses an M×R filter bank', refs: 'R=1 baseline; R=2 requires separate implementation and validation', variable: false, geometry_bound: false}
   fs_native: [16000, 48000]
   frame_ms: UNVERIFIED
   hop_ms: UNVERIFIED
@@ -1593,7 +1593,7 @@
   weights_license: null
   patent_risk: UNVERIFIED; no freedom-to-operate determination
   language: C/C++ portable implementation planned; reference may be Python
-  channels: {mics: M×R formulation possible; public implementation not verified, refs: R=1 baseline; R=2 only where source/API supports, variable: false, geometry_bound: false}
+  channels: {mics: 'C=1 convergence and double-talk comparator; M×R formulation possible but public implementation not verified', refs: R=1 baseline; R=2 only where source/API supports, variable: false, geometry_bound: false}
   fs_native: [16000, 48000]
   frame_ms: UNVERIFIED
   hop_ms: UNVERIFIED
@@ -1617,7 +1617,7 @@
   verified: partial
 
 - id: aec_speex_mdf_mc
-  name: SpeexDSP MC-MDF
+  name: SpeexDSP MDF (mono / multi-channel)
   function: aec
   category: traditional
   priority: P0
@@ -1628,7 +1628,7 @@
   weights_license: null
   patent_risk: UNVERIFIED; no freedom-to-operate determination
   language: C
-  channels: {mics: 'M→M; R-input bank per mic, shared adaptation controls, no cross-mic spatial objective', refs: 'R=1 P0; R=2 API-configurable and reserved', variable: true, geometry_bound: false}
+  channels: {mics: 'Native 1×1 via speex_echo_state_init; M→M via speex_echo_state_init_mc with no cross-mic spatial objective', refs: 'R=1 P0; C=1,R=2 and M×2 API-configurable, validate separately if required', variable: true, geometry_bound: false}
   fs_native: [8000, 16000, 32000, 48000]
   frame_ms: 10
   hop_ms: 10
@@ -1647,8 +1647,8 @@
   implementation_status: upstream_reference
   sof_dsp: UNVERIFIED; no PTL SOF port or performance measured
   published_accuracy: []
-  risks: [Use synchronized speex_echo_cancellation with preallocated interleaved PCM16 buffers; 10 ms is selected not fixed; no extra playback delay in this API., 'Tagged reset does not clear full multichannel arrays; recreate off the real-time thread or verify a fix, including implicit reset. Test fresh-state parity.', No fullband M-channel public echo-estimate tap; do not infer it from raw input minus the notch-filtered output.]
-  sources: ['https://github.com/xiph/speexdsp/blob/SpeexDSP-1.2.1/include/speex/speex_echo.h', 'https://github.com/xiph/speexdsp/blob/SpeexDSP-1.2.1/libspeexdsp/mdf.c', 'https://github.com/xiph/speexdsp/blob/SpeexDSP-1.2.1/COPYING', 'https://github.com/xiph/speexdsp/commit/7a158783df74efe7c2d1c6ee8363c1e695c71226']
+  risks: [Use synchronized speex_echo_cancellation with preallocated interleaved PCM16 buffers; 10 ms is selected not fixed; no extra playback delay in this API., 'For mono, compare MDF alone against optional statistical RES via SPEEX_PREPROCESS_SET_ECHO_STATE; disable unrelated NS/AGC and score the outputs separately.', 'Tagged reset does not clear full multichannel arrays; recreate off the real-time thread or verify a fix, including implicit reset. Test fresh-state parity.', No fullband M-channel public echo-estimate tap; do not infer it from raw input minus the notch-filtered output.]
+  sources: ['https://www.speex.org/docs/manual/speex-manual/node7.html', 'https://github.com/xiph/speexdsp/blob/SpeexDSP-1.2.1/include/speex/speex_echo.h', 'https://github.com/xiph/speexdsp/blob/SpeexDSP-1.2.1/libspeexdsp/mdf.c', 'https://github.com/xiph/speexdsp/blob/SpeexDSP-1.2.1/COPYING', 'https://github.com/xiph/speexdsp/commit/7a158783df74efe7c2d1c6ee8363c1e695c71226']
   verified: partial
 
 - id: aec_speex_decorrelator
@@ -1698,7 +1698,7 @@
   weights_license: null
   patent_risk: WebRTC PATENTS grant and termination terms; audit dependencies and FTO separately.
   language: C++
-  channels: {mics: 'M→M with float StreamConfig M in/out and multi_channel_capture enabled and supported; verify 4/6/8/12 in build', refs: 'R=1 default; R=2 needs APM support/flag and AEC3 content/config path', variable: true, geometry_bound: false}
+  channels: {mics: 'Native 1→1 with mono StreamConfig; M→M requires float StreamConfig M in/out and supported multi_channel_capture', refs: 'R=1 default; R=2 needs APM support/flag and AEC3 content/config path even when C=1', variable: true, geometry_bound: false}
   fs_native: [16000, 32000, 48000]
   frame_ms: 10
   hop_ms: 10
@@ -1834,8 +1834,8 @@
   repo: https://github.com/microsoft/AEC-Challenge/tree/main/baseline/icassp2022
   version: f72bce1fbde4c0de466f26dbf2b8c81538b87877
   last_maintained: '2026-10-05'
-  license: MIT code; ONNX artifact license UNVERIFIED
-  weights_license: UNVERIFIED per ONNX artifact
+  license: MIT code (repo LICENSE covers the committed ONNX)
+  weights_license: 'DECIDED 2026-12-10: no separate weights licence (repo MIT); trained on AEC Challenge data (mixed terms) -> used for RESEARCH / EVALUATION ONLY, marked ‡ in results; commercial use needs legal review'
   patent_risk: UNVERIFIED; no freedom-to-operate determination
   language: Python/ONNX
   channels: {mics: mono capture × mono render, refs: '1', variable: false, geometry_bound: false}

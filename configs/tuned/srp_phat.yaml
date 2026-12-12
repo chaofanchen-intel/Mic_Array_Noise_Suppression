@@ -1,0 +1,30 @@
+# written by scripts/tune_dev.py (dev set only; protocol §1.2)
+study: srp_phat
+task: doa
+type: srp_phat
+dev_manifest: syn_dev_enh_16k
+objective:
+- -doa_mae_deg
+guard:
+  metric: doa_recall
+  sign: 1
+  tolerance: 0.02
+params:
+  avg_tau_s: 0.25
+  gate_db: 6
+  track_gate_deg: 15
+  track_smooth: 0.8
+  track_confirm: 2
+defaults:
+  avg_tau_s: 0.25
+  gate_db: 3
+  track_gate_deg: 25
+  track_smooth: 0.5
+  track_confirm: 3
+dev_default:
+  objective: -36.88707962996362
+  doa_recall: 0.6929788816664627
+dev_tuned:
+  objective: -35.115589689312316
+  doa_recall: 0.713493077733581
+runs: 11
