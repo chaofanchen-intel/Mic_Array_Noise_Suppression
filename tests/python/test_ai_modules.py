@@ -350,3 +350,35 @@ def test_pipeline_structure_b_res_on_beam(tmp_path):
     m = n - 1024      # end-of-stream flush differs (the chain pads its input, the two-pass run its intermediate)
     err = np.abs(y[:m] - r[:m]).max() / np.abs(r[:m]).max()
     assert err < 1e-5, err
+
+
+@pytest.mark.skipif(not (EXE.exists() and (DTLNAEC / "dtln_aec_128_1.tflite").exists()),
+                    reason="C++ not built or model not downloaded")
+def test_pipeline_bf_switch(tmp_path):
+    """BF switch (sw=, structure B): sw=log leaves the beam path bit-identical; with the weight pinned to 0 the output
+    is the second RES on the ref mic, i.e. dtln_aec on pbfdaf ch 0 delayed by L_bf (same render delay as the beam)."""
+    fs, n, M, lead = 16000, 16000 * 4, 4, 8000
+    rng = np.random.default_rng(13)
+    far = (0.1 * rng.standard_normal(n)).astype(np.float32)
+    s = _noisy(n, fs, 14)
+    echo = [np.convolve(far, rng.standard_normal(200) * np.exp(-np.arange(200) / 40) * 0.2)[:n] for _ in range(M)]
+    mic = np.stack([s + echo[m] + 0.01 * rng.standard_normal(n) for m in range(M)]).astype(np.float32)
+    mic[:, :lead] = 0
+    far[:lead] = 0
+    geo = "".join(f"mic {0.03*np.cos(2*np.pi*m/M):.6f} {0.03*np.sin(2*np.pi*m/M):.6f} 0.000000\n" for m in range(M))
+    aux = "ref_mic 0\nsteer 0 0 90\n" + geo
+    base = "aec=pbfdaf_vss,aec_filter_ms=200,bf=das,res=dtln_aec,res_units=128"
+    y0 = _run(tmp_path / "p", "pipeline", "pipeline", mic, fs, ref=far[None], aux=aux, params=base)[0]
+    yl = _run(tmp_path / "l", "pipeline", "pipeline", mic, fs, ref=far[None], aux=aux, params=base + ",sw=log")[0]
+    assert np.array_equal(y0, yl)
+    log = [__import__("json").loads(l) for l in (tmp_path / "l" / "out" / "switch.jsonl").read_text().splitlines()]
+    assert log and all(e["w"] == 1.0 for e in log)
+    yz = _run(tmp_path / "z", "pipeline", "pipeline", mic, fs, ref=far[None], aux=aux,
+              params=base + ",sw=gain,sw_lo=1000,sw_hi=2000,sw_w0=0")[0]
+    a = _run(tmp_path / "a", "aec", "pbfdaf_vss", mic, fs, ref=far[None], params="filter_ms=200", hop_ms=8)
+    z = np.zeros(128, np.float32)
+    r = _run(tmp_path / "r", "aec", "dtln_aec", np.concatenate([z, a[0]])[None], fs,
+             ref=np.concatenate([z, far])[None], params="units=128", hop_ms=8)[0][128:]
+    m = n - 1024
+    err = np.abs(yz[:m] - r[:m]).max() / np.abs(r[:m]).max()
+    assert err < 1e-5, err

@@ -72,6 +72,19 @@ STUDIES = {
                                  "cov_tau_s": [0.5, 1.0, 2.0, 4.0, 8.0, 16.0],
                                  "noise_tau_s": [0.5, 1.0, 2.0, 4.0, 8.0], "spp_delta": [3, 5, 8, 12, 16]},
                            defaults={"cov_tau_s": 4.0, "loading": 0.05, "noise_tau_s": 1.0, "spp_delta": 8}),
+    # chain-level BF switch (structure B + MVDR, wake-word lock steering) on the interferer dev set: the beam and a
+    # ref-mic DTLN path are cross-faded by the post-RES beamforming gain G; w = clamp((G - lo) / (hi - lo), 0, 1).
+    "bf_switch": dict(task="pipeline", params_at="sw",
+                      module={"impl": "cpp", "type": "pipeline", "steer": "lock_quiet",
+                              "aec": {"type": "pbfdaf_vss", "params": {"filter_ms": 200}},
+                              "bf": {"type": "mvdr"},
+                              "res": {"type": "dtln_aec", "params": {"units": 512, "threads": 1}},
+                              "sw": {"type": "gain"}},
+                      data={"manifest": "syn_dev_aeci_16k"}, eval=AEC_EVAL,
+                      objective=["near_si_sdr_mean"], guard=("erle_mean", +1, 1.0),
+                      grid={"lo": [0, 1, 2, 3, 4, 5, 6, 7], "hi": [2, 3, 4, 5, 6, 7, 8, 10],
+                            "tau": [0.5, 1.0, 2.0, 4.0, 8.0]},
+                      defaults={"lo": 1, "hi": 3, "tau": 2.0}),
 }
 
 

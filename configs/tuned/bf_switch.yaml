@@ -1,0 +1,26 @@
+# written by scripts/tune_dev.py (dev set only; protocol §1.2)
+study: bf_switch
+task: pipeline
+type: gain
+dev_manifest: syn_dev_aeci_16k
+objective:
+- near_si_sdr_mean
+guard:
+  metric: erle_mean
+  sign: 1
+  tolerance: 1.0
+params:
+  lo: 0
+  hi: 7
+  tau: 8.0
+defaults:
+  lo: 1
+  hi: 3
+  tau: 2.0
+dev_default:
+  objective: 3.605281828204768
+  erle_mean: 15.91912432630051
+dev_tuned:
+  objective: 4.826460886841209
+  erle_mean: 15.045655663370164
+runs: 19

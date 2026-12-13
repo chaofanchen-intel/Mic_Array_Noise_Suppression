@@ -15,7 +15,7 @@ Reproduce (environment, model download / DF3 export and data preparation: `READM
     python -m mapoc.cli derive syn configs/synth/syn_bench_aecn.yaml   # + syn_dev_aecn.yaml: low-SNR echo sets (full chain)
     python -m mapoc.cli derive syn configs/synth/syn_bench_aeci.yaml   # + syn_dev_aeci.yaml: echo + interfering talker
     python scripts/tune_dev.py                            # dev-set tuning -> configs/tuned/*.yaml (committed; about 40 min)
-    python scripts/gen_w3_configs.py                      # 272 configs in configs/experiments/w3/ (ls configs/experiments/w3 | wc -l)
+    python scripts/gen_w3_configs.py                      # 278 configs in configs/experiments/w3/ (ls configs/experiments/w3 | wc -l)
     python scripts/fetch_models.py                       # pinned model files, checksummed
     <py3.11 env>/bin/python -I scripts/export_dfn3.py [--fp16]   # DF3 streaming ONNX, CPU / NPU graph (README step 2)
     python -m mapoc.cli run configs/experiments/w3/<cfg>.yaml --results results/w3
@@ -532,15 +532,52 @@ the oracle runs; the near-end score is not defined there). Near-end SI-SDR paire
   of the SIR 0 / 5 dB items and the gain is gone (+0.4 dB n.s.). The continuous tracker is worst (−0.8 dB at 0 dB SIR,
   −2.4 dB overall).
 - **The BF should be switched by the interference level:** even with the right direction it loses 1.6–3 dB at SIR
-  5–10 dB. A chain that enables the BF only for a strong directional interferer (SIR ≲ 0–3 dB) would keep the
-  +2 dB where it helps and the no-BF quality elsewhere; that switch (an SIR / coherence estimate) is not built yet.
+  5–10 dB. Switch below.
+
+**BF switch: beam ↔ ref-mic path by the measured beamforming gain.** `sw: {type: gain, params: {lo, hi, tau}}`
+(pipeline stage after the RES, structure B only; `cpp/app/mapoc_run.cpp`). A second DTLN ‡ instance runs on the
+reference mic (delayed to the beam's alignment), and the two echo-suppressed outputs are cross-faded with
+w = clamp((G − lo) / (hi − lo), 0, 1), where G = 10 log10(P_ref / P_beam) and both powers are measured *after* the
+RES and smoothed over tau. Measuring G before the RES does not work: the beam also removes residual echo, so G is
+7–8 dB on far-end-only items whether or not an interferer is present. Gating G on far-end silence does not work
+either, because these scenes have almost no far-silent time. The beam weight is written per item
+(`outputs/<item>/switch.jsonl`, `switch_w_mean` in run_item.json). Tuned on syn_dev_aeci (all four arrays, study
+`bf_switch`, objective near-end SI-SDR, ERLE guard 1 dB): lo 1 → 0, hi 3 → 7, tau 2 → 8 s (tau at the grid edge).
+Dev near-end SI-SDR 3.6 → 4.8 dB; on the same dev set, always-beam gives 3.5 dB and no beam 3.4 dB. All bench rows
+below are B + MVDR with the quiet wake-word lock. Near-end SI-SDR is paired against res → – → – (uca6 + ula6 for
+syn_bench_aeci):
+
+| B + MVDR (quiet lock) | near uca6 / ula6 | ERLE* uca6 / ula6 | SIR 0 dB | SIR 5 dB | SIR 10 dB | all | RTF (1 core) |
+|---|---|---|---|---|---|---|---|
+| always beam | 2.8 / 1.9 | 15.4 / 14.9 | +1.9 [+0.5, +3.4] | −1.6 [−3.5, +0.9] | −2.9 [−5.4, +0.1] | −0.6 [−1.9, +0.9] | 0.45 |
+| **switch (dev-tuned)** | **4.2 / 4.0** | 14.4 / 13.8 | **+2.1 [+1.2, +3.3]** | **+0.6 [+0.3, +0.9]** | +0.3 [+0.0, +0.7] | **+1.1 [+0.7, +1.7]** | 0.89 |
+| fixed 50/50 blend (ablation) | 4.7 / 3.9 | 12.5 / 12.5 | +2.3 [+1.5, +3.2] | +1.1 [+0.2, +2.5] | +0.3 [−1.2, +2.4] | +1.4 [+0.6, +2.2] | 0.89 |
+| no BF (res ‡ per mic) | 3.3 / 2.5 | 8.9 / 9.3 | 0 | 0 | 0 | 0 | 2.6 |
+
+No interferer (syn_bench_aecn, 0–10 dB diffuse / point noise, uca6), paired against res → – → –: always-beam
+near-end −6.3 dB [−8.8, −3.9] and ERLE +6.0 dB; with the switch near-end −0.8 dB [−1.6, −0.1] and ERLE +5.7 dB
+[+3.9, +7.6] (9.3 vs 10.1 dB near-end SI-SDR).
+
+- **The switch makes the BF chain at least as good as no BF at every SIR.** It keeps the +2 dB at SIR 0 dB and turns
+  the 1.6–2.9 dB losses at SIR 5–10 dB into small gains (CIs at or above 0). Without an interferer it gives back
+  0.8 dB of near-end for 5.7 dB more ERLE, where always-beam lost 6.3 dB. On syn_bench_aeci it is the best chain
+  measured in near-end SI-SDR.
+- **It acts as a soft blend, not an on/off switch:** the mean beam weight is 0.6–0.7 at SIR 0–5 dB, 0.3–0.4 at
+  10 dB, and 0.4–0.6 without an interferer. Most of the near-end gain comes from blending the two DTLN paths: the
+  fixed 50/50 blend scores about as well (+1.4 dB overall, the same within CIs) but loses 2 dB of ERLE (12.5 vs
+  14.1 dB). The G-driven weight leans to the beam when interference or echo dominates, which keeps ERLE within
+  1 dB of always-beam. The dev guard rejected the fixed blend for that reason (ERLE 12.7 vs the 14.9 dB floor).
+- **Cost:** two single-channel DTLN ‡ instances instead of one (RTF 0.45 → 0.89 on one core), still a third of the
+  per-mic cascade (RTF 2.6 for 6 mics). A licence-clean RES would have to run twice as well.
+- Limits: static talkers with a held lock direction; 16 near-end items per array (per-SIR n = 9–13); hi and tau came
+  from one coordinate-descent pass on 16 dev near-end items, and tau stopped at the grid edge.
 
 ### Parameter tuning on the dev sets (protocol §1.2)
 
 `scripts/tune_dev.py` does one pass of coordinate descent per module on `syn_dev_*` (32 items each; nothing from the
 test sets), with one objective and a guard metric that may not get worse than at the defaults by more than a tolerance.
 The chosen values are in `configs/tuned/*.yaml`; the `*_tuned_*` configs run them on the test sets, so these are
-protocol results, not "tuned on test". Total tuning time ≈ 40 min (chain study ≈ 25 min).
+protocol results, not "tuned on test". Total tuning time ≈ 55 min (chain studies: chain_mvdr_rtf ≈ 25 min, bf_switch ≈ 15 min).
 
 | module | objective / guard (tolerance) | changed parameters (default → tuned) | dev objective |
 |---|---|---|---|
@@ -550,6 +587,7 @@ protocol results, not "tuned on test". Total tuning time ≈ 40 min (chain study
 | mvdr | SNR gain / SDI (1 dB) | loading 0.05 → 0.02, noise_tau_s 1 → 0.5, spp_delta 5 → 3 | −0.21 → 0.34 dB |
 | mvdr_rtf | SNR gain / SDI (1 dB) | cov_tau_s 0.5 → 4, spp_delta 5 → 8 | 1.54 → 2.81 dB |
 | chain_mvdr_rtf (in chain B on syn_dev_aecn) | near SI-SDR / ERLE (1 dB) | from the mvdr_rtf values: loading 0.05 → 20, cov_tau_s 4 → 16, noise_tau_s 1 → 0.5, spp_delta 8 → 16 | 4.04 → 8.15 dB (no BF: 9.19) |
+| bf_switch (chain B + MVDR, quiet lock, on syn_dev_aeci) | near SI-SDR / ERLE (1 dB) | lo 1 → 0, hi 3 → 7, tau 2 → 8 s | 3.61 → 4.83 dB (always beam 3.51, no BF 3.36) |
 
 Notes: pbfdaf_vss computes its own per-bin step, so `mu`, `delta` and `avg_tau_s` (fixed-step mode only) have no
 effect and only the filter length is tunable. `cov_tau_s` does not act on SPP-MVDR (only R_n is used). The guard
@@ -735,10 +773,12 @@ stays a CPU model unless an FP16-aware variant is made. The NPU executed every i
   its place:** steered MVDR removes 6–9 dB of the interferer, and at SIR 0 dB structure B + MVDR beats the no-BF chain
   by +2.0 dB near-end SI-SDR. **Steering: use a wake-word (enrollment) lock, not the continuous tracker** — one
   SRP-PHAT estimate from a second of target-only speech reaches the oracle gain (+1.9 dB), the tracker loses it
-  (−0.8 dB). Recommended: structure B (linear AEC per mic → MVDR → RES on the beam → optional NS), steered by a held
-  wake-word direction, and enabled only for strong directional interference. **Next:** the BF on/off switch (SIR /
-  coherence estimate, chosen on syn_dev_aeci), re-locking for moving talkers, and a licence-clean RES (DTLN ‡ does most
-  of the chain's echo and noise reduction).
+  (−0.8 dB). **The BF switch** (a second RES on the ref mic, cross-faded with the beam by the post-RES beamforming
+  gain, tuned on syn_dev_aeci) keeps that gain and removes the losses at SIR 5–10 dB: +1.1 dB [+0.7, +1.7] near-end
+  over the no-BF chain across all SIRs, and −0.8 dB near-end / +5.7 dB ERLE without an interferer. Recommended:
+  structure B (linear AEC per mic → MVDR → RES on the beam ∥ RES on the ref mic → G-weighted blend → optional NS),
+  steered by a held wake-word direction. **Next:** re-locking for moving talkers; a licence-clean RES (DTLN ‡ does
+  most of the chain's echo and noise reduction and now runs twice); test the switch on real recordings.
 - **Data:** real multi-mic echo recordings on the PTL 358H remain the main gap (protocol §7).
 
 ## Not done in this round
@@ -749,8 +789,9 @@ stays a CPU model unless an FP16-aware variant is made. The NPU executed every i
   preprocessor's noise suppression, so its output could not be scored as AEC alone.
 - Full chain (structures A and B): uca6 on syn_bench_aec (high SNR) and syn_bench_aecn (0–10 dB); uca6 and ula6 on
   syn_bench_aeci (interferer, 16 near-end items per array, so per-SIR cells are small); no SMARD / real recordings;
-  steering: tracker, oracle and the emulated wake-word lock (static talkers only; no BF on/off switch); BFs inside the
-  interferer chains use default parameters (no tuning on syn_dev_aeci yet). Inside the chains the AEC runs with filter_ms 200, not the tuned 100.
+  steering: tracker, oracle and the emulated wake-word lock (static talkers only); the BF switch was tuned on
+  syn_dev_aeci and run with MVDR + quiet lock only (not with MPDR, oracle or tracker steering, nor on syn_bench_aec);
+  the BFs themselves use default parameters in the interferer chains (not tuned on syn_dev_aeci). Inside the chains the AEC runs with filter_ms 200, not the tuned 100.
 - AI modules: the 16 kHz models (GTCRN, DenseUNet, MS AEC, DTLN-aec) have no DNS 5 / 48 kHz runs, and DF3 (48 kHz only) has no
   DiPCo / AMI runs (16 kHz recordings). No LOCATA / STARSS runs. Idle timing covers 16 SYN items per module, not the full
   sets. No GPU runs of the test sets (only the per-device micro-benchmark); no GTCRN on the NPU (does not compile); no
@@ -1034,6 +1075,10 @@ Generated by `python scripts/w3_report.py results/w3`.
 | pipeB_lin_mpdr_dtln_nons_synaeci16k_ula6 ‡ | syn_bench_aeci_16k | 32 | 13.5 (12.3) | -1.1 (-0.6) | -1.3 (-0.8) | 1.9 (2.1) | 2.2 (2.3) | 3.1 (3.2) | 32.0 (32.0) | 3890.5 (3380.1) | 0.455 (0.395) |
 | pipeB_lin_mvdr_dtln_nons_lockn_synaeci16k_uca6 ‡ | syn_bench_aeci_16k | 32 | 15.1 (14.9) | 2.0 (2.2) | 2.0 (2.3) | 2.1 (2.4) | 2.4 (2.4) | 3.5 (3.6) | 32.0 (32.0) | 3867.2 (3396.5) | 0.454 (0.399) |
 | pipeB_lin_mvdr_dtln_nons_lockn_synaeci16k_ula6 ‡ | syn_bench_aeci_16k | 32 | 14.4 (12.3) | 0.932 (0.870) | 0.9 (1.0) | 1.9 (2.1) | 2.2 (2.2) | 3.2 (3.4) | 32.0 (32.0) | 3929.8 (3419.8) | 0.456 (0.400) |
+| pipeB_lin_mvdr_dtln_nons_lockq_mix05_synaeci16k_uca6 ‡ | syn_bench_aeci_16k | 32 | 12.5 (11.8) | 4.7 (5.0) | 4.7 (5.0) | 2.1 (2.4) | 2.3 (2.3) | 3.3 (3.4) | 32.0 (32.0) | 7505.8 (6404.9) | 0.887 (0.765) |
+| pipeB_lin_mvdr_dtln_nons_lockq_mix05_synaeci16k_ula6 ‡ | syn_bench_aeci_16k | 32 | 12.5 (9.6) | 3.9 (3.7) | 3.7 (4.0) | 1.9 (2.1) | 2.1 (2.3) | 3.0 (3.1) | 32.0 (32.0) | 7514.1 (6390.9) | 0.888 (0.765) |
+| pipeB_lin_mvdr_dtln_nons_lockq_sw_synaeci16k_uca6 ‡ | syn_bench_aeci_16k | 32 | 14.4 (13.6) | 4.2 (4.5) | 4.1 (4.5) | 2.1 (2.4) | 2.3 (2.3) | 3.4 (3.5) | 32.0 (32.0) | 7472.9 (6386.9) | 0.886 (0.763) |
+| pipeB_lin_mvdr_dtln_nons_lockq_sw_synaeci16k_ula6 ‡ | syn_bench_aeci_16k | 32 | 13.8 (12.5) | 4.0 (3.6) | 3.8 (3.5) | 1.9 (2.1) | 2.1 (2.2) | 3.1 (3.1) | 32.0 (32.0) | 7527.1 (6494.6) | 0.892 (0.770) |
 | pipeB_lin_mvdr_dtln_nons_lockq_synaeci16k_uca6 ‡ | syn_bench_aeci_16k | 32 | 15.4 (15.4) | 2.8 (3.1) | 2.8 (3.1) | 2.1 (2.4) | 2.4 (2.4) | 3.5 (3.5) | 32.0 (32.0) | 3874.4 (3388.0) | 0.453 (0.395) |
 | pipeB_lin_mvdr_dtln_nons_lockq_synaeci16k_ula6 ‡ | syn_bench_aeci_16k | 32 | 14.9 (13.0) | 1.9 (1.8) | 1.9 (1.8) | 1.9 (2.1) | 2.2 (2.4) | 3.3 (3.4) | 32.0 (32.0) | 3874.2 (3330.0) | 0.453 (0.395) |
 | pipeB_lin_mvdr_dtln_nons_oracle_synaeci16k_uca6 ‡ | syn_bench_aeci_16k | 32 | 15.4 (15.4) | 2.9 (3.3) | 2.9 (3.3) | 2.1 (2.4) | 2.4 (2.4) | 3.5 (3.5) | 32.0 (32.0) | 3837.8 (3318.2) | 0.449 (0.390) |
@@ -1054,6 +1099,8 @@ Generated by `python scripts/w3_report.py results/w3`.
 | pipe_res_none_gtcrn_synaeci16k_ula6 ‡ | syn_bench_aeci_16k | 32 | 9.9 (7.7) | 2.0 (1.5) | 1.8 (1.6) | 1.9 (2.1) | 2.5 (2.5) | 3.6 (3.8) | 48.0 (48.0) | 22714.1 (19217.3) | 2.7 (2.3) |
 | pipe_res_none_nons_synaeci16k_uca6 ‡ | syn_bench_aeci_16k | 32 | 8.9 (7.6) | 3.3 (4.2) | 3.3 (4.3) | 2.1 (2.4) | 2.2 (2.3) | 3.2 (3.4) | 24.0 (24.0) | 21907.2 (18469.7) | 2.6 (2.2) |
 | pipe_res_none_nons_synaeci16k_ula6 ‡ | syn_bench_aeci_16k | 32 | 9.3 (7.3) | 2.5 (2.2) | 2.3 (2.1) | 1.9 (2.1) | 2.0 (1.9) | 2.7 (2.7) | 24.0 (24.0) | 21886.3 (18487.4) | 2.6 (2.2) |
+| pipeB_lin_mvdr_dtln_nons_lockq_sw_synaecn16k ‡ | syn_bench_aecn_16k | 32 | 33.7 (35.0) | 9.3 (9.3) | 9.0 (9.2) | 2.1 (2.0) | 2.0 (1.9) | 3.7 (3.8) | 32.0 (32.0) | 7518.8 (6450.9) | 0.892 (0.772) |
+| pipeB_lin_mvdr_dtln_nons_lockq_synaecn16k ‡ | syn_bench_aecn_16k | 32 | 34.1 (34.3) | 3.8 (3.3) | 3.7 (3.2) | 2.1 (2.0) | 2.2 (2.0) | 3.8 (3.8) | 32.0 (32.0) | 3872.5 (3424.9) | 0.453 (0.394) |
 | pipeB_lin_mvdrrtf_dtln_gtcrn_synaecn16k ‡ | syn_bench_aecn_16k | 32 | 30.7 (29.3) | 4.2 (3.9) | 4.1 (4.0) | 2.1 (2.0) | 2.1 (2.0) | 3.9 (3.9) | 56.0 (56.0) | 4773.3 (4290.9) | 0.503 (0.452) |
 | pipeB_lin_mvdrrtf_dtln_nons_synaecn16k ‡ | syn_bench_aecn_16k | 32 | 28.6 (26.9) | 4.5 (4.1) | 4.3 (4.1) | 2.1 (2.0) | 2.0 (1.9) | 3.7 (3.8) | 32.0 (32.0) | 3893.8 (3370.7) | 0.452 (0.390) |
 | pipeB_lin_mvdrrtfc_dtln_nons_synaecn16k ‡ | syn_bench_aecn_16k | 32 | 29.8 (31.2) | 7.6 (7.5) | 7.4 (7.3) | 2.1 (2.0) | 1.9 (1.8) | 3.6 (3.8) | 32.0 (32.0) | 3946.9 (3439.5) | 0.461 (0.403) |

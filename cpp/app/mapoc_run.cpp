@@ -16,6 +16,9 @@
 //   aec=<type>|none bf=<type> ns=<type>|none, aec_<k>=<v> / bf_<k>=<v> / ns_<k>=<v> -> stage parameter <k>.
 //   The stream moves in the AEC's native block (else the hop); BF / DoA are prepared with that block, the NS runs
 //   through a MonoBlockAdapter. Output 1 ch aligned with the ref mic; latency = L_aec + L_bf + D_ns + L_ns.
+//   sw=none|gain|log (+ sw_lo, sw_hi dB, sw_tau s, sw_w0): BF switch for structure B. A second RES runs on the ref
+//   mic; the beam and ref-mic RES outputs are cross-faded by the gain the beam adds after echo suppression
+//   (log: always beam, only writes switch.jsonl). Costs one extra RES instance.
 // Writes per item: out.wav (ns/bf/aec/pipeline), doa.jsonl (doa), shadow_<name>.wav (bf), perf.csv, run_item.json.
 #include <algorithm>
 #include <cmath>
@@ -363,6 +366,25 @@ void run_pipeline(const Args& a, const std::string& mic_path, const std::string&
   const int R = ref ? ref->channels() : 0, Dr = La + Lb;
   std::vector<std::vector<float>> rq(size_t(R), std::vector<float>(size_t(Dr), 0.f));
   AudioBuf rdel(std::max(R, 1), B);
+  // BF switch (sw=gain, structure B only): a second RES instance runs on the ref mic (delayed by Lb to the beam's
+  // alignment); the two echo-suppressed outputs are cross-faded by G = 10 log10(P_ref / P_beam), both measured after
+  // the RES (powers smoothed with sw_tau s), so residual echo the beam removes does not count:
+  // w = clamp((G - sw_lo) / (sw_hi - sw_lo), 0, 1). A directional interferer the beam cancels raises G.
+  const std::string sw = p.str("sw", "none");
+  if (sw != "none" && sw != "gain" && sw != "log") throw std::invalid_argument("pipeline: sw must be none|gain|log");
+  if (sw != "none" && !res) throw std::invalid_argument("pipeline: sw= needs structure B (bf + res)");
+  const double sw_lo = p.num("sw_lo", 1.0), sw_hi = p.num("sw_hi", 3.0), sw_tau = p.num("sw_tau", 2.0);
+  const double sw_a = std::exp(-double(B) / (sw_tau * mic.fs()));
+  std::unique_ptr<Aec> res2;
+  if (sw != "none") {
+    res2 = make_aec(tr);
+    res2->prepare(StreamInfo{mic.fs(), hop, 1, ref->channels(), nullptr}, pr);
+  }
+  double p_ref = 0.0, p_bf = 0.0, sw_w = p.num("sw_w0", 1.0), sw_wsum = 0.0;
+  long sw_n = 0;
+  std::vector<float> dq(size_t(Lb), 0.f);
+  AudioBuf dref(1, B);
+  std::vector<std::array<double, 3>> sw_log;  // sample (end of block), G dB, w
   size_t si_idx = 0;
   long n_steer = 0;
   std::vector<std::array<double, 4>> steer_log;   // estimated steering: sample (end of block), az, el, confidence
@@ -388,6 +410,11 @@ void run_pipeline(const Args& a, const std::string& mic_path, const std::string&
                            while (si_idx + 1 < aux.steer.size() && aux.steer[si_idx + 1][0] <= last) ++si_idx;
                            ctx.oracle_doa = Doa{float(aux.steer[si_idx][1]), float(aux.steer[si_idx][2]), 1.f};
                          }
+                         if (sw != "none") {   // ref mic before the BF, delayed to the beam's alignment
+                           dq.insert(dq.end(), w.ch(aux.ref_mic), w.ch(aux.ref_mic) + B);
+                           std::copy(dq.begin(), dq.begin() + B, dref.view().ch(0));
+                           dq.erase(dq.begin(), dq.begin() + B);
+                         }
                          if (bf) bf->process(w, o, ctx);
                          else std::copy(w.ch(aux.ref_mic), w.ch(aux.ref_mic) + B, o.ch(0));
                          if (res) {
@@ -402,6 +429,25 @@ void run_pipeline(const Args& a, const std::string& mic_path, const std::string&
                            AudioView ov{o.ch(0), 1, B, o.stride};
                            res->push_render(rv);
                            res->process_capture(ov, ctx);
+                           if (res2) {
+                             AudioView dv = dref.view();
+                             res2->push_render(rv);
+                             res2->process_capture(dv, ctx);
+                             const float* x0 = dv.ch(0);
+                             float* y = o.ch(0);
+                             double er = 0.0, eb = 0.0;
+                             for (int i = 0; i < B; ++i) { er += double(x0[i]) * x0[i]; eb += double(y[i]) * y[i]; }
+                             p_ref = sw_a * p_ref + (1.0 - sw_a) * er / B;
+                             p_bf = sw_a * p_bf + (1.0 - sw_a) * eb / B;
+                             const double G = 10.0 * std::log10((p_ref + 1e-12) / (p_bf + 1e-12));
+                             const double w1 = sw == "log" ? 1.0 : std::clamp((G - sw_lo) / std::max(sw_hi - sw_lo, 1e-6), 0.0, 1.0);
+                             for (int i = 0; i < B; ++i) {   // linear ramp from the previous block's weight (no clicks)
+                               const double wi = sw_w + (w1 - sw_w) * double(i + 1) / B;
+                               y[i] = float(wi * y[i] + (1.0 - wi) * x0[i]);
+                             }
+                             sw_w = w1; sw_wsum += w1; ++sw_n;
+                             if (sw_n % 10 == 0) sw_log.push_back({double(ctx.first_sample + B - 1), G, w1});
+                           }
                          }
                          if (ns) nsa.process(o.ch(0), [&](float* x, int n) { AudioView v{x, 1, n, n}; ns->process(v, ctx); });
                        },
@@ -413,12 +459,17 @@ void run_pipeline(const Args& a, const std::string& mic_path, const std::string&
     for (const auto& s : steer_log)
       f << "{\"sample\":" << long(s[0]) << ",\"az_deg\":" << s[1] << ",\"el_deg\":" << s[2] << ",\"conf\":" << s[3] << "}\n";
   }
+  if (sw != "none") {
+    std::ofstream f(out_dir / "switch.jsonl");
+    for (const auto& s : sw_log) f << "{\"sample\":" << long(s[0]) << ",\"gain_db\":" << s[1] << ",\"w\":" << s[2] << "}\n";
+  }
   auto obj = [](const Module* m) { return m ? "{" + m->stats_json() + "}" : std::string("null"); };
   info.stats = "\"stages\":{\"aec\":\"" + ta + "\",\"bf\":\"" + tb + "\",\"res\":\"" + tr + "\",\"ns\":\"" + tn +
                "\"},\"latency_aec\":" + std::to_string(La) + ",\"latency_bf\":" + std::to_string(Lb) +
                ",\"latency_res\":" + std::to_string(Lr) + ",\"latency_ns\":" + std::to_string(Ln) +
                ",\"aec_stats\":" + obj(aec.get()) + ",\"bf_stats\":" + obj(bf.get()) + ",\"res_stats\":" + obj(res.get()) +
                ",\"ns_stats\":" + obj(ns.get()) +
+               ",\"switch\":\"" + sw + "\",\"switch_w_mean\":" + std::to_string(sw_n ? sw_wsum / sw_n : 1.0) +
                ",\"linear_subtractive\":false";
   write_item_json(out_dir, st, B, mic.fs(), hop, info,
                   doa ? "\"steer_doa\":\"" + aux.steer_doa + "\",\"steer_updates\":" + std::to_string(n_steer) : "");

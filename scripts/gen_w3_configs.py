@@ -298,6 +298,11 @@ def tuned_configs() -> None:
     # interfering talker (syn_bench_aeci): uca6 (9 cm ring) and ula6 (17.5 cm line). SPP-driven MVDR / mvdr_rtf treat
     # the interferer as speech; MPDR (mixture covariance, steered) can null it; oracle = true target DoA.
     crtf_p = _tuned("chain_mvdr_rtf")
+    sw_p = _tuned("bf_switch")
+    sw = f"sw: {{type: gain, params: {sw_p}}}"
+    if sw_p:   # no-harm check of the switch without an interferer (low SNR, same lock steering)
+        chains_n["pipeB_lin_mvdr_dtln_nons_lockq"] = ("lock_quiet", [f"aec: {lin}", "bf: {type: mvdr}", dtln])
+        chains_n["pipeB_lin_mvdr_dtln_nons_lockq_sw"] = ("lock_quiet", [f"aec: {lin}", "bf: {type: mvdr}", dtln, sw])
     for arr, ak in (("uca6_r4.63cm", "uca6"), ("ula6_d3.5cm", "ula6")):
         wi = f"{{array_id: {arr}}}"
         ci = {
@@ -320,6 +325,11 @@ def tuned_configs() -> None:
         for bft in ("mvdr", "mpdr"):
             for lk, tag in (("lock_quiet", "lockq"), ("lock_noisy", "lockn")):
                 ci[f"pipeB_lin_{bft}_dtln_nons_{tag}"] = (lk, [f"aec: {lin}", f"bf: {{type: {bft}}}", dtln])
+        if sw_p:   # BF switch (dev-tuned): beam <-> ref-mic DTLN path by the post-RES beamforming gain
+            ci["pipeB_lin_mvdr_dtln_nons_lockq_sw"] = ("lock_quiet", [f"aec: {lin}", "bf: {type: mvdr}", dtln, sw])
+            # ablation: fixed 50/50 blend of the two DTLN paths (lo / hi far outside the range of G -> w = 0.5)
+            ci["pipeB_lin_mvdr_dtln_nons_lockq_mix05"] = ("lock_quiet", [f"aec: {lin}", "bf: {type: mvdr}", dtln,
+                                                                       "sw: {type: gain, params: {lo: -1000, hi: 1000}}"])
         for name, (st, stages) in ci.items():
             uses = [LICENSE_NOTE["dtln_aec"]] + ([LICENSE_NOTE["gtcrn"]] if any("gtcrn" in s for s in stages) else [])
             write(f"{name}{'_oracle' if st == 'oracle' else ''}_synaeci16k_{ak}".replace("_est_", "_"), "pipeline",

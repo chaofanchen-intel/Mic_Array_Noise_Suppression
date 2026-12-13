@@ -97,7 +97,7 @@ Manifests (`data/manifests/*.jsonl`) and derived audio (`data/derived/`), one bu
 Each run directory holds the outputs, `metrics.csv`, `summary.json` (with bootstrap CIs) and `run.json`. Quality runs
 use all cores (one worker pinned per CPU); the `--workers 1` runs are the idle timing numbers.
 
-Tuning (`scripts/tune_dev.py`, studies `pbfdaf_vss srp_phat omlsa mvdr mvdr_rtf` about 15 min, plus `chain_mvdr_rtf` (mvdr_rtf inside the full chain on `syn_dev_aecn`) about 25 min) does one
+Tuning (`scripts/tune_dev.py`, studies `pbfdaf_vss srp_phat omlsa mvdr mvdr_rtf` about 15 min, plus `chain_mvdr_rtf` (mvdr_rtf inside the full chain on `syn_dev_aecn`) about 25 min and `bf_switch` (BF switch in chain B on `syn_dev_aeci`) about 15 min) does one
 pass of coordinate descent per study on the dev sets, with a guard metric that may not get worse by more than a set
 tolerance. The chosen parameters in `configs/tuned/` are committed; `gen_w3_configs.py` turns them into `*_tuned_*`
 test configs. Do not rebuild `build/` while runs are going: the runner starts `build/mapoc_run` once per worker.

@@ -20,7 +20,8 @@ Full chain (C++ only)::
                aec: {type: cascade, params: {res: dtln_aec}},     # optional
                bf:  {type: mvdr, params: {}},
                res: {type: dtln_aec, params: {}},                # optional: residual echo on the beam (structure B)
-               ns:  {type: dfn3, params: {}}}                    # optional
+               ns:  {type: dfn3, params: {}},                    # optional
+               sw:  {type: gain, params: {lo: 1, hi: 3, tau: 2}}}  # optional BF switch (none|gain|log), after the BF
 """
 from __future__ import annotations
 
@@ -230,9 +231,9 @@ def process_items_cpp(task: str, acfg: dict, items: list[Item], run_dir: Path, h
         ref = str(it.path(it.references["render_ref"])) if it.has("render_ref") else "-"
         rows.append(f"{it.key}\t{it.path(it.mic)}\t{ref}\t{od}\t{aux}\n")
     params = ",".join(f"{k}={v}" for k, v in (acfg.get("params") or {}).items())
-    if task == "pipeline":   # stages -> aec=<type>,aec_<k>=<v>,bf=...,res=...,ns=...
+    if task == "pipeline":   # stages -> aec=<type>,aec_<k>=<v>,bf=...,res=...,ns=...,sw=... (BF switch)
         kv = []
-        for st in ("aec", "bf", "res", "ns"):
+        for st in ("aec", "bf", "res", "ns", "sw"):
             sc = acfg.get(st)
             if sc:
                 kv.append(f"{st}={sc['type']}")
