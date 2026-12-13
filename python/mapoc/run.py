@@ -16,7 +16,7 @@ Experiment YAML (generated for W3 by scripts/gen_w3_configs.py)::
 Full chain (C++ only)::
 
     task: pipeline
-    pipeline: {impl: cpp, type: pipeline, steer: oracle | estimated,
+    pipeline: {impl: cpp, type: pipeline, steer: oracle | estimated | lock_quiet | lock_noisy,
                aec: {type: cascade, params: {res: dtln_aec}},     # optional
                bf:  {type: mvdr, params: {}},
                res: {type: dtln_aec, params: {}},                # optional: residual echo on the beam (structure B)
@@ -81,6 +81,33 @@ def _estimated_steer(it: Item, mic: np.ndarray, hop: int) -> tuple[float, float]
     from mapoc.proto.doa import DoaProto
     rows = DoaProto("srp_phat", _geom(it), it.runner_fs, hop, window_s=2.0, update_s=1.0).process(mic)
     return float(np.median([r["sources"][0]["az_deg"] for r in rows])), 0.0
+
+
+def _lock_steer(it: Item, fs: int, hop: int, mode: str, lock_s: float = 1.0) -> tuple[float, float]:
+    """Wake-word lock emulation (steer: lock_quiet | lock_noisy): one SRP-PHAT estimate (Python prototype) over the
+    first ``lock_s`` of near-end activity, held for the whole item. lock_quiet: the target alone (near_truth) plus
+    white noise at 20 dB SNR, i.e. the wake word spoken while the interferer is silent; lock_noisy: near_truth +
+    noise_truth (background and interferer as in the scene, no echo), i.e. the wake word spoken over the interferer.
+    Uses truth signals only to build the lock segment; the direction itself is estimated."""
+    from mapoc.proto.doa import DoaProto
+    if not (it.has("near_truth") and it.has("activity")):   # callers fall back to the oracle track without near end
+        raise MissingTruth(f"{it.key}: steer {mode} needs near_truth and activity")
+    near, _ = read_wav(it.path(it.references["near_truth"]))
+    act = json.loads(Path(it.path(it.references["activity"])).read_text())
+    starts = [a for k in ("near_st", "double_talk") for a, _ in act.get(k, [])]
+    if not starts:
+        return 0.0, 0.0                        # no near end: nothing to lock on (the BF output is not scored there)
+    s0, n = min(starts), int(lock_s * fs)
+    x = near[:, s0: s0 + n].astype(np.float64)
+    if mode == "lock_noisy":
+        noise, _ = read_wav(it.path(it.references["noise_truth"]))
+        x = x + noise[:, s0: s0 + n]
+    else:
+        rng = np.random.default_rng(int(it.seed or 0))
+        x = x + rng.standard_normal(x.shape) * np.sqrt(np.mean(x[0] ** 2) / 100.0)
+    rows = DoaProto("srp_phat", _geom(it), fs, hop, window_s=lock_s, update_s=lock_s).process(x.astype(np.float32))
+    src = rows[-1]["sources"][0]
+    return float(src["az_deg"]), float(src["el_deg"])
 
 
 def process_item_python(task: str, acfg: dict, it: Item, out_dir: Path, hop: int) -> dict:
@@ -166,6 +193,12 @@ def _write_aux(task: str, acfg: dict, it: Item, od: Path) -> Path:
         steer = acfg.get("steer", "oracle")
         if steer == "oracle":
             lines += [f"steer {s} {a:.3f} {e:.3f}" for s, a, e in _steer_track(it, it.runner_fs)]
+        elif steer in ("lock_quiet", "lock_noisy"):     # wake-word lock: one estimate, held (static steering)
+            if it.has("near_truth"):
+                a, e = _lock_steer(it, it.runner_fs, it.runner_fs // 100, steer)   # 10 ms STFT hop for the estimate
+                lines.append(f"steer 0 {a:.3f} {e:.3f}")
+            else:   # no near-end talker (far-end-only scene): nothing to lock on; oracle track, as in the oracle runs
+                lines += [f"steer {s} {a:.3f} {e:.3f}" for s, a, e in _steer_track(it, it.runner_fs)]
         else:   # causal: the C++ DoA tracker runs on the same blocks inside mapoc_run
             dp = ",".join(f"{k}={v}" for k, v in (acfg.get("steer_params") or {}).items())
             lines.append(f"steer_doa {acfg.get('steer_doa', 'srp_phat')} {dp}".rstrip())

@@ -310,10 +310,16 @@ def tuned_configs() -> None:
             "pipeB_lin_mpdr_dtln_nons": ("oracle", [f"aec: {lin}", "bf: {type: mpdr}", dtln]),
             "pipeB_lin_mpdr_dtln_nons_est": ("estimated", [f"aec: {lin}", "bf: {type: mpdr}", dtln]),
             "pipeB_lin_mvdr_dtln_nons": ("oracle", [f"aec: {lin}", "bf: {type: mvdr}", dtln]),
+            "pipeB_lin_mvdr_dtln_nons_est": ("estimated", [f"aec: {lin}", "bf: {type: mvdr}", dtln]),
         }
         if crtf_p:
             ci["pipeB_lin_mvdrrtfc_dtln_nons"] = ("estimated", [f"aec: {lin}", f"bf: {{type: mvdr_rtf, params: {crtf_p}}}",
                                                               dtln])
+        # wake-word lock (python/mapoc/run.py _lock_steer): one SRP-PHAT estimate over the first 1 s of near-end speech,
+        # held; lock_quiet = target alone (interferer silent during the wake word), lock_noisy = over the interferer
+        for bft in ("mvdr", "mpdr"):
+            for lk, tag in (("lock_quiet", "lockq"), ("lock_noisy", "lockn")):
+                ci[f"pipeB_lin_{bft}_dtln_nons_{tag}"] = (lk, [f"aec: {lin}", f"bf: {{type: {bft}}}", dtln])
         for name, (st, stages) in ci.items():
             uses = [LICENSE_NOTE["dtln_aec"]] + ([LICENSE_NOTE["gtcrn"]] if any("gtcrn" in s for s in stages) else [])
             write(f"{name}{'_oracle' if st == 'oracle' else ''}_synaeci16k_{ak}".replace("_est_", "_"), "pipeline",

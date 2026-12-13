@@ -365,6 +365,7 @@ void run_pipeline(const Args& a, const std::string& mic_path, const std::string&
   AudioBuf rdel(std::max(R, 1), B);
   size_t si_idx = 0;
   long n_steer = 0;
+  std::vector<std::array<double, 4>> steer_log;   // estimated steering: sample (end of block), az, el, confidence
   Runner runner(mic, ref.get(), hop);
   std::vector<float> out;
   auto st = runner.run(B, info.latency, 1,
@@ -379,6 +380,9 @@ void run_pipeline(const Args& a, const std::string& mic_path, const std::string&
                            ctx.doa.clear();
                            doa->process(w, ctx);
                            n_steer += !ctx.doa.empty();
+                           if (!ctx.doa.empty())
+                             steer_log.push_back({double(ctx.first_sample + B - 1), ctx.doa[0].az_deg, ctx.doa[0].el_deg,
+                                                  ctx.doa[0].conf});
                          } else if (bf) {   // oracle track, shifted by the AEC latency (the BF sees the delayed signal)
                            const double last = double(ctx.first_sample + B - 1 - La);
                            while (si_idx + 1 < aux.steer.size() && aux.steer[si_idx + 1][0] <= last) ++si_idx;
@@ -404,6 +408,11 @@ void run_pipeline(const Args& a, const std::string& mic_path, const std::string&
                        out, mic.length());
   fs::create_directories(out_dir);
   write_wav((out_dir / "out.wav").string(), out.data(), 1, st.out_frames, mic.fs());
+  if (doa) {                                 // steering track (input sample index, before the AEC latency shift)
+    std::ofstream f(out_dir / "steer.jsonl");
+    for (const auto& s : steer_log)
+      f << "{\"sample\":" << long(s[0]) << ",\"az_deg\":" << s[1] << ",\"el_deg\":" << s[2] << ",\"conf\":" << s[3] << "}\n";
+  }
   auto obj = [](const Module* m) { return m ? "{" + m->stats_json() + "}" : std::string("null"); };
   info.stats = "\"stages\":{\"aec\":\"" + ta + "\",\"bf\":\"" + tb + "\",\"res\":\"" + tr + "\",\"ns\":\"" + tn +
                "\"},\"latency_aec\":" + std::to_string(La) + ",\"latency_bf\":" + std::to_string(Lb) +
