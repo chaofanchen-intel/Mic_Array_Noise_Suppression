@@ -37,6 +37,15 @@ def make_lists(subset: str = "test-clean", seed: int = 0) -> dict[str, Path]:
             q = data_root() / "lists" / f"librispeech_{subset}_{role}_{split}_rel.txt"
             q.write_text(rel(fl))
             out[f"{role}_{split}"] = q
+            if role == "far":
+                # interfering-talker sets (syn_*_aeci): far pool split again by speaker, first half (sorted, by
+                # number) -> echo ('farecho'), rest -> interferer, so target / echo / interferer never share a speaker
+                sn = sorted(sp, key=int)
+                k = (len(sn) + 1) // 2
+                for sub, ids in (("farecho", set(sn[:k])), ("interf", set(sn[k:]))):
+                    q2 = data_root() / "lists" / f"librispeech_{subset}_{sub}_{split}_rel.txt"
+                    q2.write_text(rel([f for f in fl if Path(f).parts[-3] in ids]))
+                    out[f"{sub}_{split}"] = q2
     return out
 
 

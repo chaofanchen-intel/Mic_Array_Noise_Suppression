@@ -1,0 +1,37 @@
+# W3 SYN-AEC interfering-talker set: echo + near-end + a competing talker (directional speech, SIR 0 / 5 / 10 dB,
+# 45-180 deg from the target) + diffuse background at 20 dB SNR. For the AEC -> BF -> NS chain: the case where a BF's
+# spatial selectivity should count. Interferer speakers are disjoint from near-end and echo speakers
+# (librispeech_test-clean_interf_dev_rel.txt vs _farecho_ / _near_; mapoc.datasets.librispeech).
+# The interferer is part of noise_truth. Scenarios as syn_dev_aec.
+# 16 kHz: python -m mapoc.cli derive syn configs/synth/syn_dev_aeci.yaml
+name: syn_dev_aeci
+license_class: commercial_ok
+fs: 16000
+source_fs: 16000
+arrays: [uca6_r4.63cm, uca4_r4.63cm, uca8_r4.63cm, ula6_d3.5cm]
+n_items_per_array: 8
+seed: 4104
+duration_s: 10
+workers: 8
+balance: [scenario]
+noise_per_scene: 1
+noise_label: musan_background+talker
+sources:
+  near: lists/librispeech_test-clean_near_dev_rel.txt
+  far: lists/librispeech_test-clean_farecho_dev_rel.txt
+  noise: lists/musan_noise_background_dev.txt
+  interf: lists/librispeech_test-clean_interf_dev_rel.txt
+sample:
+  rt60_s: [0.2, 0.3, 0.4, 0.5, 0.6]
+  snr_db: [20]                 # diffuse background vs near-end
+  ser_db: [-10, -5, 0, 5]
+  noise_kind: [diffuse]
+  interf_sir_db: [0, 5, 10]    # near-end vs interferer (vs echo in far-end-only scenes)
+  interf_sep_deg: [45, 90, 135, 180]
+  interf_dist_m: "range:1.0,2.0"
+  interf_el_deg: [0]
+  talker_az_deg: "range:-180,180"
+  talker_el_deg: "range:0,20"
+  talker_dist_m: "range:0.7,1.5"
+  num_refs: [1]
+  scenario: [far_st, far_st_then_dt, double_talk, far_st_path_change]

@@ -56,13 +56,15 @@ classes per dataset: `docs/W1_Data_Audit_and_Authorization.md`; per-dataset deta
 
 Manifests (`data/manifests/*.jsonl`) and derived audio (`data/derived/`), one builder per dataset:
 
-    python -m mapoc.datasets.librispeech                          # speaker-disjoint dev / bench lists (SYN sources)
+    python -m mapoc.datasets.librispeech                          # speaker-disjoint dev / bench lists (SYN sources; incl. echo / interferer split)
     python -m mapoc.cli derive syn configs/synth/syn_bench_enh.yaml [--fs 48000]   # SYN NS/BF/DoA bench
     python -m mapoc.cli derive syn configs/synth/syn_bench_aec.yaml [--fs 48000]   # SYN AEC bench
     python -m mapoc.cli derive syn configs/synth/syn_dev_enh.yaml   [--fs 48000]   # dev sets (tuning only)
     python -m mapoc.cli derive syn configs/synth/syn_dev_aec.yaml   [--fs 48000]
     python -m mapoc.cli derive syn configs/synth/syn_bench_aecn.yaml           # SYN AEC low-SNR (0/5/10 dB), full chain
     python -m mapoc.cli derive syn configs/synth/syn_dev_aecn.yaml
+    python -m mapoc.cli derive syn configs/synth/syn_bench_aeci.yaml           # SYN AEC + interfering talker, full chain
+    python -m mapoc.cli derive syn configs/synth/syn_dev_aeci.yaml
     python -m mapoc.datasets.realman all                          # RealMAN test, 16 + 48 kHz, verify
     python -m mapoc.datasets.locata all                           # LOCATA dev, DICIT + benchmark2
     python -m mapoc.datasets.smard                                # SMARD UCA echo, 16 + 48 kHz

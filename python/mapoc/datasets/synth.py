@@ -9,7 +9,7 @@ All components are stored separately, so every metric has exact truth:
   near_truth   = near-end speech at every mic               (M ch, reverberant)
   clean_target = direct + early (50 ms) near-end at ref mic (1 ch)  -> NS/BF SI-SDR target
   echo_truth   = echo at every mic                          (M ch)
-  noise_truth  = noise at every mic                         (M ch)
+  noise_truth  = noise at every mic                         (M ch; includes the interfering talker, if any)
   render_ref   = loudspeaker driving signals                (R ch, before loudspeaker nonlinearity)
   doa_truth    = JSON {az, el, dist} of the near-end talker (static) in the array frame
   activity     = JSON sample masks: far_st, near_st, double_talk, silence (activity thresholds on truth)
@@ -66,6 +66,13 @@ class SceneSpec:
     path_change_frac: float | None = None
     path_change_move_m: tuple[float, float, float] = (0.4, -0.3, 0.0)
     path_change_yaw_deg: float = 60.0
+    # interfering talker (directional, speech): None = none (default, original behaviour). Placed at
+    # talker_az_deg + interf_sep_deg in the array frame, scaled to interf_sir_db (near vs interferer at the ref mic,
+    # near-active samples; echo instead in scenes without near end) and added to the noise (noise_truth).
+    interf_sir_db: float | None = None
+    interf_sep_deg: float = 90.0
+    interf_dist_m: float = 1.5
+    interf_el_deg: float = 0.0
 
 
 def speechlike(n: int, fs: int, rng: np.random.Generator, f0: float = 140.0) -> np.ndarray:
@@ -158,7 +165,8 @@ def _active(x: np.ndarray, fs: int) -> np.ndarray:
 
 
 def generate_scene(spec: SceneSpec, geom: ArrayGeometry, near_src: np.ndarray,
-                   far_src: list[np.ndarray] | None = None, noise_src: list[np.ndarray] | None = None) -> dict:
+                   far_src: list[np.ndarray] | None = None, noise_src: list[np.ndarray] | None = None,
+                   interf_src: np.ndarray | None = None) -> dict:
     """Return a dict of planar float32 arrays + metadata. Inputs are mono signals at spec.fs."""
     rng = np.random.default_rng(spec.seed)
     fs, n = spec.fs, int(spec.duration_s * spec.fs)
@@ -170,8 +178,15 @@ def generate_scene(spec: SceneSpec, geom: ArrayGeometry, near_src: np.ndarray,
         k = 1 if spec.noise_kind == "point" else spec.n_noise_src
         lo, hi = np.full(3, 0.3), np.asarray(spec.room_dim) - 0.3
         noise_pos = [rng.uniform(lo, hi) for _ in range(k)]
-    rirs = compute_rirs(spec, mics, srcs + noise_pos)
-    h_talk, h_spk, h_noise = rirs[0], rirs[1: 1 + len(spk)], rirs[1 + len(spk):]
+    interf_pos = []
+    if spec.interf_sir_db is not None:
+        from mapoc.geometry import unit_vector
+        Rz, center = _place(spec, geom)[:2]
+        interf_pos = [center + Rz @ (spec.interf_dist_m * unit_vector(spec.talker_az_deg + spec.interf_sep_deg,
+                                                                        spec.interf_el_deg))]
+    rirs = compute_rirs(spec, mics, srcs + noise_pos + interf_pos)
+    h_talk, h_spk = rirs[0], rirs[1: 1 + len(spk)]
+    h_noise = rirs[1 + len(spk): 1 + len(spk) + len(noise_pos)]
 
     near_dry = _fit(near_src, n, rng) * _window_mask(n, spec.near_on_s)
     near = _conv(near_dry, h_talk, n)
@@ -225,6 +240,14 @@ def generate_scene(spec: SceneSpec, geom: ArrayGeometry, near_src: np.ndarray,
         # SNR is near-end (active samples) vs noise; scenes without near-end use echo-to-noise (ENR) instead
         lvl = _pow(near[r], near_on) if near_on.any() else _pow(echo[r], _active(echo[r], fs))
         noise *= np.sqrt(lvl / _pow(noise[r]) / 10 ** (spec.snr_db / 10))
+    interf = np.zeros_like(near)
+    if spec.interf_sir_db is not None:
+        assert interf_src is not None, "interf_sir_db needs an interferer signal"
+        ri = np.random.default_rng([spec.seed, 3])         # own stream: the rest of the scene is unchanged
+        interf = _conv(_fit(interf_src, n, ri).astype(np.float32), rirs[-1], n)
+        lvl = _pow(near[r], near_on) if near_on.any() else _pow(echo[r], _active(echo[r], fs))
+        interf *= np.sqrt(lvl / _pow(interf[r], _active(interf[r], fs)) / 10 ** (spec.interf_sir_db / 10))
+        noise = noise + interf
     mic = near + echo + noise
     peak = np.abs(mic).max()
     scale = 0.9 / peak if peak > 0.9 else 1.0
@@ -248,6 +271,8 @@ def generate_scene(spec: SceneSpec, geom: ArrayGeometry, near_src: np.ndarray,
                        if spec.snr_db is not None and far_act.any() else None),
             "ser_db": (10 * np.log10(_pow(near[r], near_on) / _pow(echo[r], far_act))
                        if spec.num_refs and near_on.any() and far_act.any() else None),
+            "sir_db": (10 * np.log10(_pow(near[r], near_on) / _pow(interf[r], _active(interf[r], fs)))
+                       if spec.interf_sir_db is not None and near_on.any() else None),
         },
     }
     return out

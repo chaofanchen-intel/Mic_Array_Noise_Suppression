@@ -1,6 +1,6 @@
 {
  "locked": "2026-12-13",
- "eval_code_sha256": "600a4cc0a04cdafcdf508c62aae7851591cb7fc0d8bd9db309d9118c7a3b9ba9",
+ "eval_code_sha256": "7363e265706b67ccc059b08e83d5b896cce052bebb8e2677e6c19984fa175116",
  "eval_files": {
   "python/mapoc/eval/registry.py": "072387eb515bb072084bf6465d7495ee4cff3baf271251804ac41114438662a2",
   "python/mapoc/eval/metrics.py": "c5ebb7348730d655eca658eb7c8d24023c3056b30a3cf689bdce8b58187f2046",
@@ -8,7 +8,7 @@
   "python/mapoc/eval/compare.py": "08987c727910775d3f9498ee6a3367bf1f85ad6842bb7e79395fb7ae14da1eca",
   "python/mapoc/eval/dnsmos.py": "de4816204537d37475d74bd5ccd4873cd4084ae53285635ba3424f044b69dcbb",
   "python/mapoc/eval/3rdparty/dnsmos/sig_bak_ovr.onnx": "269fbebdb513aa23cddfbb593542ecc540284a91849ac50516870e1ac78f6edd",
-  "docs/W3_eval_protocol.md": "a9738656ec6e4132358cc33db9f0d95ee4ff1ae5abf07c9e141497222753c428"
+  "docs/W3_eval_protocol.md": "48cb60a1859aab8a83b5afb38d7aa480ec1cbe8d88e0b9cdb77e24af4d801602"
  },
  "manifests": {
   "test": {
@@ -33,7 +33,8 @@
    "syn_bench_aec_48k_mic0": "e732f316da310309f4c7d473811afe5f8452d689af64abe9d65af09c9cf31a0c",
    "smard_uca_sub6_16k_mic0": "bd9bb207f9f082364f2080286c1b68eb5ce61597cc7182f060edaae8b6f5aa77",
    "smard_uca_sub6_48k_mic0": "6e732ed806cdbcfe8aec74be9c6b5b61abe04d74744e5f091e9e95d04c8e7b3c",
-   "syn_bench_aecn_16k": "ec3bf8066ccc86ccc359fc2dbc6c5a9237bdb483ca52dea4dc89e60779a76e14"
+   "syn_bench_aecn_16k": "ec3bf8066ccc86ccc359fc2dbc6c5a9237bdb483ca52dea4dc89e60779a76e14",
+   "syn_bench_aeci_16k": "f242b9990918104d1421b31927d0e2fc7a52f5230138b562dab8c91f230e4743"
   },
   "dev": {
    "syn_dev_enh_16k": "f35f569f31c0a73c9ff5aa17435630d4d0fb74adf502cb56f78f45c59821a085",
@@ -43,6 +44,7 @@
    "syn_dev_aec_16k_mic0": "6f9455e867c977b4469e2f0188d51ac38868fbff89a4dd962ec63615b5bdfd0a",
    "syn_dev_aec_48k_mic0": "8020d6a12961d3b6a50b8839ee362ea0aa663c1f234b20acd8b40ac3ef1760de",
    "syn_dev_aecn_16k": "2ac9bc75da2241eb743f62613b83ee5a74c6b0c1627f89ac195bce647adddf81",
+   "syn_dev_aeci_16k": "aed34e0aead4bdbbfb04c9039cf15a3ff4da5c7765600aa882bed52eee12e988",
    "dipco_dev_u03_min2s": "9648a527ee5ad2997373d5c6bdce184e190d098bd0f45411bc9034985747e959",
    "starss23_mic_dev_speech": "0950ce24c59fbf5cd155c2ec58d96100326492dbefafc5882161969f8dc09729"
   }

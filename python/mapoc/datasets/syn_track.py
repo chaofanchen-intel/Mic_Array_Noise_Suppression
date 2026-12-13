@@ -29,6 +29,8 @@ Optional keys (absent = original behaviour):
                               # cycling the first n_noise_src files of the pool; point sources take random
                               # segments of the drawn recording(s)
     workers: 8                # parallel scene generation (results identical to workers: 1)
+    sources.interf: <list>    # interfering-talker speech (with sample key interf_sir_db); one file per scene,
+                              # drawn from a separate RNG stream, so the scene itself is unchanged
     balance: [scenario]       # these sample keys cycle through their value list (item k -> value k % len)
                               # instead of a random draw, so every array gets the same counts
 List files may contain paths relative to the data root.
@@ -109,9 +111,13 @@ def _make_item(ctx: dict, array_id: str, k: int, seed: int) -> Item:
         noise_src = [noise_pool[i] for i in rn.choice(len(noise_pool), int(cfg["noise_per_scene"]), replace=False)]
     else:
         noise_src = noise_pool
+    interf_src = None
+    if spec.interf_sir_db is not None:
+        pool = ctx["interf_pool"]
+        interf_src = pool[np.random.default_rng([seed, 2]).integers(len(pool))]
     scene = generate_scene(spec, geom, near_pool[r.integers(len(near_pool))],
                            [far_pool[r.integers(len(far_pool))] for _ in range(spec.num_refs)],
-                           noise_src)
+                           noise_src, interf_src)
     item_id = f"{array_id}_{k:04d}"
     refs = write_scene(scene, out_dir / item_id, root)
     mic = refs.pop("mic")
@@ -124,6 +130,10 @@ def _make_item(ctx: dict, array_id: str, k: int, seed: int) -> Item:
             "achieved_enr_db": ach["enr_db"],
             "talker_az_deg": spec.talker_az_deg, "talker_dist_m": spec.talker_dist_m,
             "ambiguity": geom.ambiguity, "num_sources": 1, "moving_source": False}
+    if spec.interf_sir_db is not None:
+        cond.update(num_sources=2, interf_sir_db=spec.interf_sir_db, achieved_sir_db=ach["sir_db"],
+                    interf_sep_deg=spec.interf_sep_deg, interf_az_deg=(spec.talker_az_deg + spec.interf_sep_deg + 180) % 360 - 180,
+                    interf_dist_m=spec.interf_dist_m)
     if "source_fs" in cfg:
         cond["source_bandwidth_hz"] = src_fs // 2
     if scene["meta"].get("path_change_sample") is not None:
@@ -158,11 +168,14 @@ def build(spec_path: str, out_name: str | None = None) -> Path:
     near_pool = _sources(cfg["sources"]["near"], fs, n_src, rng)
     far_pool = _sources(cfg["sources"].get("far", "speechlike"), fs, n_src, rng, f0=220.0)
     noise_pool = _sources(cfg["sources"].get("noise", "white"), fs, n_src, rng)
+    # after the other pools, so specs without an interferer draw exactly as before
+    interf_pool = _sources(cfg["sources"]["interf"], fs, n_src, rng, f0=180.0) if "interf" in cfg["sources"] else []
     jobs = []
     for array_id in cfg["arrays"]:
         for k in range(cfg.get("n_items_per_array", 4)):
             jobs.append((array_id, k, int(rng.integers(2 ** 31))))
-    ctx = dict(cfg=cfg, fs=fs, root=root, out_dir=out_dir, near_pool=near_pool, far_pool=far_pool, noise_pool=noise_pool)
+    ctx = dict(cfg=cfg, fs=fs, root=root, out_dir=out_dir, near_pool=near_pool, far_pool=far_pool, noise_pool=noise_pool,
+               interf_pool=interf_pool)
     workers = int(cfg.get("workers", 1))
     if workers > 1:
         import multiprocessing as mp

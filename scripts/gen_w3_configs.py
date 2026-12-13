@@ -295,6 +295,30 @@ def tuned_configs() -> None:
         crtf = f"bf: {{type: mvdr_rtf, params: {p}}}"
         chains_n["pipe_res_mvdrrtfc_nons"] = ("estimated", [f"aec: {res}", crtf])
         chains_n["pipeB_lin_mvdrrtfc_dtln_nons"] = ("estimated", [f"aec: {lin}", crtf, dtln])
+    # interfering talker (syn_bench_aeci): uca6 (9 cm ring) and ula6 (17.5 cm line). SPP-driven MVDR / mvdr_rtf treat
+    # the interferer as speech; MPDR (mixture covariance, steered) can null it; oracle = true target DoA.
+    crtf_p = _tuned("chain_mvdr_rtf")
+    for arr, ak in (("uca6_r4.63cm", "uca6"), ("ula6_d3.5cm", "ula6")):
+        wi = f"{{array_id: {arr}}}"
+        ci = {
+            "pipe_res_none_nons": ("estimated", [f"aec: {res}", "bf: {type: none}"]),
+            "pipe_res_none_gtcrn": ("estimated", [f"aec: {res}", "bf: {type: none}", gtcrn]),
+            "pipe_res_das_nons": ("oracle", [f"aec: {res}", "bf: {type: das}"]),
+            "pipe_res_mvdr_nons": ("oracle", [f"aec: {res}", "bf: {type: mvdr}"]),
+            "pipe_res_mpdr_nons": ("oracle", [f"aec: {res}", "bf: {type: mpdr}"]),
+            "pipe_res_mpdr_nons_est": ("estimated", [f"aec: {res}", "bf: {type: mpdr}"]),
+            "pipeB_lin_mpdr_dtln_nons": ("oracle", [f"aec: {lin}", "bf: {type: mpdr}", dtln]),
+            "pipeB_lin_mpdr_dtln_nons_est": ("estimated", [f"aec: {lin}", "bf: {type: mpdr}", dtln]),
+            "pipeB_lin_mvdr_dtln_nons": ("oracle", [f"aec: {lin}", "bf: {type: mvdr}", dtln]),
+        }
+        if crtf_p:
+            ci["pipeB_lin_mvdrrtfc_dtln_nons"] = ("estimated", [f"aec: {lin}", f"bf: {{type: mvdr_rtf, params: {crtf_p}}}",
+                                                              dtln])
+        for name, (st, stages) in ci.items():
+            uses = [LICENSE_NOTE["dtln_aec"]] + ([LICENSE_NOTE["gtcrn"]] if any("gtcrn" in s for s in stages) else [])
+            write(f"{name}{'_oracle' if st == 'oracle' else ''}_synaeci16k_{ak}".replace("_est_", "_"), "pipeline",
+                  "syn_bench_aeci_16k", f"pipeline: {{impl: cpp, type: pipeline, steer: {st}, {', '.join(stages)}}}\n",
+                  wi, note="; ".join(uses))
     for name, (st, stages) in chains_n.items():
         uses = [k for k in ("dtln_aec", "gtcrn") if any(k.split("_")[0] in s or (k == "dtln_aec" and "cascade" in s)
                                                          for s in stages)]

@@ -15,12 +15,13 @@ and different weeks can be compared. It is enforced by `configs/protocol/lock.js
 | test | `smard_uca_sub6_16k/48k` | SMARD real loudspeaker playback, UCA 6, far-end single talk | AEC (real) | **unknown → internal only** |
 | test | `aecc_test_icassp2022_16k/48k` | AEC Challenge 2022 real test clips, mono | AEC (real, M=1) | **unknown → internal only** |
 | test | `syn_bench_aecn_16k` | as `syn_bench_aec` but noise at SNR 0 / 5 / 10 dB (diffuse ×2 : point ×1), seed 3103 | full chain AEC → BF → NS (low SNR) | commercial_ok |
+| test | `syn_bench_aeci_16k` | as `syn_bench_aec` plus an interfering talker (SIR 0 / 5 / 10 dB, 45–180° from the target, speakers disjoint from near and echo) over diffuse noise at 20 dB SNR, seed 3104; the interferer is part of `noise_truth` | full chain AEC → BF → NS (interferer) | commercial_ok |
 | test | `syn_bench_aec_16k/48k_mic0`, `smard_uca_sub6_16k/48k_mic0` | single-channel views (§1.5) of the two multi-mic AEC sets: mic 0 only | AEC 1×1 (C=1, R=1) | as the source set |
 | test | `dipco_eval_u03_min2s` | DiPCo eval, device U03, 1389 utterances ≥ 2 s, 5 dinner-party sessions, 7 mics (6 ring r = 35 mm + centre) | NS, BF (real meeting, no clean target) | commercial_ok (CDLA-Permissive-1.0) |
 | test | `ami_es2008a_array1_min2s` | AMI ES2008a (Edinburgh), circular Array1 (8 mics, r = 10 cm), 82 segments ≥ 2 s, 4 talkers | NS, BF (real meeting, no clean target) | commercial_ok (CC BY 4.0) |
 | test | `dns5_dev_test_headset`, `dns5_dev_test_speakerphone` | DNS Challenge 5 dev-test noisy calls, 48 kHz mono, 641 / 600 clips | NS (single channel, no clean target) | **unknown → internal only** |
 | test | `starss23_mic_eval_speech` | STARSS23 v1.2.0 eval, tetrahedral MIC 4 ch, 24 kHz, 73 recordings with speech | DoA (real, multi-event, speech scored) | commercial_ok (MIT) |
-| dev | `syn_dev_enh_*`, `syn_dev_aec_*` (incl. `_mic0` views), `syn_dev_aecn_16k` | same generator, different seeds, **disjoint speakers and noise recordings** (§1.1) | tuning only | commercial_ok |
+| dev | `syn_dev_enh_*`, `syn_dev_aec_*` (incl. `_mic0` views), `syn_dev_aecn_16k`, `syn_dev_aeci_16k` | same generator, different seeds, **disjoint speakers and noise recordings** (§1.1) | tuning only | commercial_ok |
 | dev | `dipco_dev_u03_min2s`, `starss23_mic_dev_speech` | DiPCo dev sessions (disjoint from eval), STARSS23 dev | tuning only | commercial_ok |
 
 1.1 SYN dev/test separation: LibriSpeech test-clean speakers are split near/far (disjoint), then each pool is split
@@ -152,7 +153,9 @@ not match. Amendment 2026-12-09 (b): added the single-channel AEC views (§1.5) 
 ref mic) and `pipeline` in the task list of the AEC, NS and perf metrics; no metric maths changed, so earlier scores stand
 and only runs scored between the edit and the re-lock were re-scored. Amendment 2026-12-13: added the low-SNR echo sets
 `syn_bench_aecn_16k` (test) and `syn_dev_aecn_16k` (dev), because the 20 / 30 dB noise of `syn_bench_aec` leaves a
-beamformer nothing to remove; no code changed, earlier scores stand. Changing a locked item means re-locking and re-scoring the affected runs. If only evaluation code changed,
+beamformer nothing to remove; no code changed, earlier scores stand. Amendment 2026-12-13 (b): added the
+interfering-talker sets `syn_bench_aeci_16k` (test) and `syn_dev_aeci_16k` (dev). The generator gained an optional
+interferer (`interf_*` scene keys, off by default; existing sets regenerate sample-identical); no metric code changed. Changing a locked item means re-locking and re-scoring the affected runs. If only evaluation code changed,
 `python -m mapoc.cli eval <run_dir> ...` re-scores the stored outputs and the audio does not need reprocessing. If a manifest
 changed, rerun the configs on that manifest.
 

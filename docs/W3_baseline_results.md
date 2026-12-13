@@ -1,7 +1,7 @@
 # W3 baselines (traditional and AI) — results (PTL 358H)
 
 Status: **protocol results.** All runs are scored under the protocol lock (2026-12-09; amendment b: single-channel AEC
-views, protocol §1.5; amendment 2026-12-12: full-chain task `pipeline`, no metric change; amendment 2026-12-13: low-SNR echo sets `syn_*_aecn_16k`) ([W3_eval_protocol.md](W3_eval_protocol.md), `configs/protocol/lock.json`; no † in the
+views, protocol §1.5; amendment 2026-12-12: full-chain task `pipeline`, no metric change; amendment 2026-12-13: low-SNR echo sets `syn_*_aecn_16k`; amendment 2026-12-13 b: interfering-talker sets `syn_*_aeci_16k`) ([W3_eval_protocol.md](W3_eval_protocol.md), `configs/protocol/lock.json`; no † in the
 tables). **‡ = model weights not cleared for commercial use (research / evaluation only)**; see
 [W3_external_sources.md](W3_external_sources.md). AI modules run through OpenVINO 2026.5 on the CPU, 1 thread, fp32
 (quality tables); the `_npu` reruns on the NPU give the same quality, except DTLN-aec, which loses ERLE there (see "Latency and compute"). Default parameters unless a run is named `*_tuned_*` (dev-set tuning, see "Parameter tuning"): the DoA tracker and the pbfdaf two-path constants were set a priori, not on
@@ -13,8 +13,9 @@ Reproduce (environment, model download / DF3 export and data preparation: `READM
     python -m mapoc.datasets.channel_view syn_bench_aec_16k syn_bench_aec_48k smard_uca_sub6_16k smard_uca_sub6_48k \
         syn_dev_aec_16k syn_dev_aec_48k --mic 0          # single-channel AEC views (protocol §1.5)
     python -m mapoc.cli derive syn configs/synth/syn_bench_aecn.yaml   # + syn_dev_aecn.yaml: low-SNR echo sets (full chain)
+    python -m mapoc.cli derive syn configs/synth/syn_bench_aeci.yaml   # + syn_dev_aeci.yaml: echo + interfering talker
     python scripts/tune_dev.py                            # dev-set tuning -> configs/tuned/*.yaml (committed; about 40 min)
-    python scripts/gen_w3_configs.py                      # 242 configs in configs/experiments/w3/ (ls configs/experiments/w3 | wc -l)
+    python scripts/gen_w3_configs.py                      # 262 configs in configs/experiments/w3/ (ls configs/experiments/w3 | wc -l)
     python scripts/fetch_models.py                       # pinned model files, checksummed
     <py3.11 env>/bin/python -I scripts/export_dfn3.py [--fp16]   # DF3 streaming ONNX, CPU / NPU graph (README step 2)
     python -m mapoc.cli run configs/experiments/w3/<cfg>.yaml --results results/w3
@@ -433,7 +434,7 @@ next section). Estimated steering unless marked oracle. The last column scores t
   mvdrrtf). The ranking is the same against the direct + 50 ms target, so it is not caused by scoring against the
   reverberant mic-0 image.
 - **Why: DTLN-aec already removes the noise, and the BF adds distortion, not noise reduction.** A joint least-squares
-  decomposition (256-tap FIR per truth component, near-active samples) of the output: the linear AEC leaves noise at
+  decomposition (`scripts/chain_decomp.py`; 256-tap FIR per truth component, near-active samples) of the output: the linear AEC leaves noise at
   −5.4 dB relative to the near-end, after DTLN it is −20.0 dB; mvdrrtf adds 0.8 dB of noise reduction but raises the
   component that no linear filter of near / echo / noise explains from −11.5 to −5.9 dB (MVDR: −3.3 dB). The adaptive
   weights modulate the near-end. The chain tuning confirms it: near-end improves monotonically as mvdr_rtf is made less
@@ -446,6 +447,57 @@ next section). Estimated steering unless marked oracle. The last column scores t
   of the compute.
 - Scope of the conclusion: 9 cm uca6 ring, diffuse or single point noise, one talker. The set has no directional
   interfering talker, which is where a BF's spatial selectivity (and not just its noise reduction) would count.
+
+### Full chain with an interfering talker (where the BF pays off)
+
+`syn_bench_aeci_16k` (protocol amendment 2026-12-13 b): the AEC scenarios plus a **competing talker** (LibriSpeech
+speakers disjoint from near-end and echo) at SIR 0 / 5 / 10 dB and 45 / 90 / 135 / 180° from the target, 1–2 m away,
+over diffuse noise at 20 dB SNR. The interferer is part of `noise_truth`, so it counts as noise in every metric; in
+the far-end-only segments it is also in the ERLE denominator, so "ERLE" here is echo **and interferer** reduction.
+32 items per array, near-end on 16; uca6 (9 cm ring) and ula6 (17.5 cm line). Generator: `interf_*` scene keys
+(`python/mapoc/datasets/synth.py`; off by default, existing sets regenerate sample-identical; tests
+`tests/python/test_synth_interf.py`). B = lin → BF → DTLN ‡ on the beam; A = res ‡ per mic → BF.
+
+| chain (uca6 / ula6) | ERLE* dB | near SI-SDR dB | DNSMOS OVRL (uca6 / ula6), BAK (uca6 / ula6) | interferer + noise leak dB | unexplained dB |
+|---|---|---|---|---|---|
+| res ‡ → – → – | 8.9 / 9.3 | **3.3** / **2.5** | 2.2 / 2.0 , 3.2 / 2.7 | −7.1 / −5.2 | −8.4 / −9.3 |
+| res ‡ → – → GTCRN ‡ | 9.9 / 9.9 | 2.5 / 2.0 | **2.6 / 2.5** , **3.8 / 3.6** | – | – |
+| A: res ‡ → DAS (oracle) | 10.1 / 11.4 | 2.9 / 1.5 | 2.2 / 2.2 , 3.3 / 3.1 | −8.4 / −8.0 | −6.6 / −5.4 |
+| A: res ‡ → MVDR (oracle) | 14.0 / 13.3 | 2.2 / 0.6 | 2.3 / 2.1 , 3.4 / 3.0 | −12.1 / −10.3 | −4.5 / −3.6 |
+| A: res ‡ → MPDR (oracle) | 18.1 / 16.7 | −0.2 / −0.9 | 2.1 / 2.0 , 3.3 / 3.0 | −11.8 / −10.9 | −2.4 / −2.0 |
+| A: res ‡ → MPDR (estimated) | 14.6 / 13.2 | −2.3 / −2.2 | 2.3 / 2.1 , 3.4 / 2.9 | – | – |
+| B: MVDR (oracle) | 15.4 / 15.1 | 2.9 / 1.9 | 2.4 / 2.2 , 3.5 / 3.3 | **−13.7 / −13.0** | −5.2 / −4.5 |
+| B: MPDR (oracle) | **18.4 / 17.5** | 1.9 / 1.3 | 2.3 / 2.2 , 3.5 / 3.3 | −13.6 / **−14.0** | −4.6 / −4.0 |
+| B: MPDR (estimated) | 14.4 / 13.5 | −1.8 / −1.1 | 2.4 / 2.2 , 3.5 / 3.1 | – | – |
+| B: mvdrrtfc (chain-tuned) | 9.7 / 10.8 | 2.6 / 0.7 | 2.3 / 2.0 , 3.3 / 2.8 | −7.4 / −5.5 | −6.4 / −5.3 |
+
+(*ERLE includes the interferer, see above. Leak / unexplained: joint 256-tap least-squares decomposition of the output
+on the near-active samples, relative to the fitted near-end, as in the low-SNR section; `scripts/chain_decomp.py`, a diagnostic, not a protocol metric.)
+
+Near-end SI-SDR, paired against res → – → –, uca6 and ula6 pooled (bootstrap CI over items):
+
+| BF in the chain | SIR 0 dB (n = 13) | SIR 5 dB (n = 10) | SIR 10 dB (n = 9) | all (n = 32) |
+|---|---|---|---|---|
+| B: MVDR (oracle) | **+2.0 [+0.6, +3.6]** | −1.7 [−3.6, +0.8] | −3.0 [−5.6, +0.4] | −0.6 [−1.9, +0.9] |
+| B: MPDR (oracle) | +1.2 [−0.4, +3.1] | −2.6 [−4.9, +0.2] | −3.5 [−6.0, −0.2] | −1.3 [−2.8, +0.3] |
+| A: MVDR (oracle) | +0.5 [−0.5, +1.4] | −2.0 [−3.8, +0.4] | −3.9 [−6.2, −1.2] | −1.5 [−2.8, −0.3] |
+| B: MPDR (estimated) | −2.0 [−4.3, +0.4] | −6.0 [−8.4, −4.2] | −5.8 [−7.1, −4.6] | −4.3 [−5.7, −2.9] |
+| B: mvdrrtfc | −1.4 [−2.0, −0.9] | −1.2 [−2.4, +0.2] | −1.2 [−2.8, +0.7] | −1.3 [−1.9, −0.6] |
+
+- **With a competing talker the BF does what no single-channel stage can:** DTLN ‡ and GTCRN ‡ leave the interfering
+  speech in (leak −7 / −5 dB; GTCRN lowers near-end SI-SDR further), while steered MVDR / MPDR remove another
+  6–9 dB of it (more on the 17.5 cm line than on the 9 cm ring). Their target distortion grows by 3–4 dB, so
+  the net is positive only when the interferer is strong: **at SIR 0 dB, B + MVDR (oracle) is the first BF chain that
+  beats the no-BF chain (+2.0 dB near-end SI-SDR, CI excludes 0)**; at 5–10 dB SIR no-BF is still better.
+- **Steering is the bottleneck.** With the estimated DoA (single-target tracker on the AEC output) the same chains
+  lose 2–6 dB: with two talkers of similar level the tracker follows either. Oracle vs estimated, B + MPDR: +3.7 dB
+  (uca6) / +2.4 dB (ula6). A product BF for this case needs target-talker selection (e.g. the near-end direction
+  gated by the near-end VAD and away from the loudspeaker, a wake-word or speaker cue), not a better beamformer.
+- **SPP-driven methods cannot separate two talkers:** mvdr_rtf (chain-tuned) estimates the RTF of whatever speech
+  dominates and leaves the interferer leak unchanged (−7.4 vs −7.1 dB). MPDR nulls it best but cancels part of the
+  target (unexplained −2.4 dB in A), so it is worse than MVDR in the near-end score.
+- **B again beats A** with the same oracle BF (MVDR: B − A +0.7 dB uca6, +1.3 dB ula6) at a fifth of the cost:
+  the per-mic DTLN before the BF hurts the beamformer more than the DTLN after it.
 
 ### Parameter tuning on the dev sets (protocol §1.2)
 
@@ -641,14 +693,14 @@ stays a CPU model unless an FP16-aware variant is made. The NPU executed every i
     near-end (+11 dB over AEC3 in double talk); pbfdaf → ms_aec gives 7 dB more ERLE for 2 dB near-end and is cheaper.
     Both RES models are research-only, so the product path needs a licence-clean RES (classical post-filter or own
     training); the cascade structure itself is in place.
-- **Full chain:** on the uca6 ring the best measured chain is AEC (pbfdaf → DTLN ‡) → NS, without BF, at high SNR
-  (syn_bench_aec) **and at 0–10 dB SNR (syn_bench_aecn)**. No BF tested, adaptive or static, tuned in the chain or
-  oracle-steered, improves the near-end; the best one (B with chain-tuned mvdr_rtf) costs 2.5 dB near-end for +0.1
-  DNSMOS. Recommended chain for this array: linear AEC → neural RES → OM-LSA (or GTCRN ‡ / DF3 when more noise
-  reduction is wanted). Keep the BF stage for arrays and scenes where it has spatial work to do; when it is used, use
-  structure B with the chain-tuned mvdr_rtf (`configs/tuned/chain_mvdr_rtf.yaml`). **Next:** a SYN echo set with a
-  directional interfering talker (and a larger aperture, e.g. uca8 / ula6) to find where a BF pays off; a licence-clean
-  RES, because DTLN ‡ also does most of the chain's noise reduction.
+- **Full chain:** without an interfering talker (syn_bench_aec at 20–30 dB SNR, syn_bench_aecn at 0–10 dB) the best
+  chain is AEC (pbfdaf → DTLN ‡) → NS without BF; no BF tested (adaptive, static, chain-tuned, oracle-steered) improves
+  the near-end, because DTLN already removes the diffuse noise. **With a competing talker (syn_bench_aeci) the BF earns
+  its place:** steered MVDR / MPDR remove 6–9 dB of the interferer, and at SIR 0 dB structure B + MVDR beats the no-BF
+  chain by +2.0 dB near-end SI-SDR, but only with the oracle target direction. Recommended: structure B
+  (linear AEC per mic → BF → RES on the beam → optional NS), the BF switched in (or weighted) when a directional
+  interferer is present, and **target-talker steering as the next work item** (the estimated DoA loses 2–6 dB with two
+  talkers). Also open: a licence-clean RES, because DTLN ‡ does most of the chain's echo and noise reduction.
 - **Data:** real multi-mic echo recordings on the PTL 358H remain the main gap (protocol §7).
 
 ## Not done in this round
@@ -657,8 +709,10 @@ stays a CPU model unless an FP16-aware variant is made. The NPU executed every i
 - Single-channel AEC variants in the algorithm guide that are not implemented: NLMS (wiring check), FDKF (double-talk
   / re-convergence comparator, P1), and SpeexDSP's statistical residual echo suppressor. The latter is coupled to the
   preprocessor's noise suppression, so its output could not be scored as AEC alone.
-- Full chain (structures A and B): uca6 only, on syn_bench_aec (high SNR) and syn_bench_aecn (0–10 dB); no
-  interfering-talker scenes, no SMARD / other arrays. Inside the chains the AEC runs with filter_ms 200, not the tuned 100.
+- Full chain (structures A and B): uca6 on syn_bench_aec (high SNR) and syn_bench_aecn (0–10 dB); uca6 and ula6 on
+  syn_bench_aeci (interferer, 16 near-end items per array, so per-SIR cells are small); no SMARD / real recordings;
+  no target-talker steering (only the single-target tracker and the oracle); BFs inside the interferer chains use
+  default parameters (no tuning on syn_dev_aeci yet). Inside the chains the AEC runs with filter_ms 200, not the tuned 100.
 - AI modules: the 16 kHz models (GTCRN, DenseUNet, MS AEC, DTLN-aec) have no DNS 5 / 48 kHz runs, and DF3 (48 kHz only) has no
   DiPCo / AMI runs (16 kHz recordings). No LOCATA / STARSS runs. Idle timing covers 16 SYN items per module, not the full
   sets. No GPU runs of the test sets (only the per-device micro-benchmark); no GTCRN on the NPU (does not compile); no
@@ -932,6 +986,26 @@ Generated by `python scripts/w3_report.py results/w3`.
 | pipe_lin_mvdr_nons_synaec48k | syn_bench_aec_48k | 32 | 22.8 (22.4) | 2.6 (1.9) | 2.3 (1.5) | 2.8 (2.9) | 1.7 (1.4) | 2.5 (2.5) | 10.0 (10.0) | 1600.2 (1594.0) | 0.132 (0.132) |
 | pipe_lin_mvdr_omlsa_synaec48k | syn_bench_aec_48k | 32 | 25.1 (25.5) | 2.6 (1.9) | 2.3 (1.6) | 2.8 (2.9) | 2.0 (1.9) | 3.2 (3.4) | 20.0 (20.0) | 1676.9 (1643.9) | 0.141 (0.140) |
 | pipe_lin_none_dfn3_synaec48k | syn_bench_aec_48k | 32 | 27.4 (25.3) | 8.8 (8.4) | 8.6 (8.1) | 2.8 (2.9) | 2.4 (2.4) | 3.9 (3.9) | 30.0 (30.0) | 2913.9 (2738.2) | 0.271 (0.261) |
+| pipeB_lin_mpdr_dtln_nons_oracle_synaeci16k_uca6 ‡ | syn_bench_aeci_16k | 32 | 18.4 (18.2) | 1.9 (2.3) | 1.9 (2.3) | 2.1 (2.4) | 2.3 (2.3) | 3.5 (3.5) | 32.0 (32.0) | 3855.2 (3422.1) | 0.447 (0.392) |
+| pipeB_lin_mpdr_dtln_nons_oracle_synaeci16k_ula6 ‡ | syn_bench_aeci_16k | 32 | 17.5 (15.4) | 1.3 (0.8) | 1.2 (0.9) | 1.9 (2.1) | 2.2 (2.2) | 3.3 (3.4) | 32.0 (32.0) | 4272.8 (4297.1) | 0.454 (0.405) |
+| pipeB_lin_mpdr_dtln_nons_synaeci16k_uca6 ‡ | syn_bench_aeci_16k | 32 | 14.4 (12.6) | -1.8 (-1.0) | -1.7 (-1.0) | 2.1 (2.4) | 2.4 (2.5) | 3.5 (3.6) | 32.0 (32.0) | 3875.2 (3352.8) | 0.451 (0.390) |
+| pipeB_lin_mpdr_dtln_nons_synaeci16k_ula6 ‡ | syn_bench_aeci_16k | 32 | 13.5 (12.3) | -1.1 (-0.6) | -1.3 (-0.8) | 1.9 (2.1) | 2.2 (2.3) | 3.1 (3.2) | 32.0 (32.0) | 3890.5 (3380.1) | 0.455 (0.395) |
+| pipeB_lin_mvdr_dtln_nons_oracle_synaeci16k_uca6 ‡ | syn_bench_aeci_16k | 32 | 15.4 (15.4) | 2.9 (3.3) | 2.9 (3.3) | 2.1 (2.4) | 2.4 (2.4) | 3.5 (3.5) | 32.0 (32.0) | 3837.8 (3318.2) | 0.449 (0.390) |
+| pipeB_lin_mvdr_dtln_nons_oracle_synaeci16k_ula6 ‡ | syn_bench_aeci_16k | 32 | 15.1 (13.7) | 1.9 (1.7) | 1.8 (1.7) | 1.9 (2.1) | 2.2 (2.2) | 3.3 (3.4) | 32.0 (32.0) | 3911.1 (3453.8) | 0.453 (0.397) |
+| pipeB_lin_mvdrrtfc_dtln_nons_synaeci16k_uca6 ‡ | syn_bench_aeci_16k | 32 | 9.7 (8.3) | 2.6 (2.5) | 2.5 (2.5) | 2.1 (2.4) | 2.3 (2.3) | 3.3 (3.4) | 32.0 (32.0) | 3980.3 (3478.1) | 0.463 (0.403) |
+| pipeB_lin_mvdrrtfc_dtln_nons_synaeci16k_ula6 ‡ | syn_bench_aeci_16k | 32 | 10.8 (8.7) | 0.663 (0.877) | 0.572 (0.966) | 1.9 (2.1) | 2.0 (1.9) | 2.8 (3.0) | 32.0 (32.0) | 3949.8 (3449.4) | 0.463 (0.407) |
+| pipe_res_das_nons_oracle_synaeci16k_uca6 ‡ | syn_bench_aeci_16k | 32 | 10.1 (9.2) | 2.9 (3.5) | 2.8 (3.3) | 2.1 (2.4) | 2.2 (2.2) | 3.3 (3.4) | 32.0 (32.0) | 21965.3 (18672.2) | 2.6 (2.2) |
+| pipe_res_das_nons_oracle_synaeci16k_ula6 ‡ | syn_bench_aeci_16k | 32 | 11.4 (9.3) | 1.5 (1.4) | 1.4 (1.6) | 1.9 (2.1) | 2.2 (2.3) | 3.1 (3.3) | 32.0 (32.0) | 21897.8 (18452.9) | 2.6 (2.2) |
+| pipe_res_mpdr_nons_oracle_synaeci16k_uca6 ‡ | syn_bench_aeci_16k | 32 | 18.1 (18.2) | -0.187 (0.312) | -0.243 (0.115) | 2.1 (2.4) | 2.1 (2.2) | 3.3 (3.5) | 32.0 (32.0) | 21916.0 (18513.7) | 2.6 (2.2) |
+| pipe_res_mpdr_nons_oracle_synaeci16k_ula6 ‡ | syn_bench_aeci_16k | 32 | 16.7 (15.2) | -0.881 (-0.596) | -1.1 (-1.1) | 1.9 (2.1) | 2.0 (2.0) | 3.0 (3.1) | 32.0 (32.0) | 22073.5 (18606.2) | 2.6 (2.2) |
+| pipe_res_mpdr_nons_synaeci16k_uca6 ‡ | syn_bench_aeci_16k | 32 | 14.6 (13.4) | -2.3 (-2.4) | -2.4 (-2.4) | 2.1 (2.4) | 2.3 (2.3) | 3.4 (3.5) | 32.0 (32.0) | 21945.8 (18497.8) | 2.6 (2.2) |
+| pipe_res_mpdr_nons_synaeci16k_ula6 ‡ | syn_bench_aeci_16k | 32 | 13.2 (12.1) | -2.2 (-1.3) | -2.4 (-1.6) | 1.9 (2.1) | 2.1 (2.1) | 2.9 (3.1) | 32.0 (32.0) | 21937.9 (18539.1) | 2.6 (2.2) |
+| pipe_res_mvdr_nons_oracle_synaeci16k_uca6 ‡ | syn_bench_aeci_16k | 32 | 14.0 (13.8) | 2.2 (2.2) | 2.2 (2.2) | 2.1 (2.4) | 2.3 (2.3) | 3.4 (3.6) | 32.0 (32.0) | 21946.9 (18574.2) | 2.6 (2.2) |
+| pipe_res_mvdr_nons_oracle_synaeci16k_ula6 ‡ | syn_bench_aeci_16k | 32 | 13.3 (11.6) | 0.565 (0.797) | 0.500 (0.718) | 1.9 (2.1) | 2.1 (2.2) | 3.0 (3.2) | 32.0 (32.0) | 21946.5 (18524.2) | 2.6 (2.2) |
+| pipe_res_none_gtcrn_synaeci16k_uca6 ‡ | syn_bench_aeci_16k | 32 | 9.9 (8.3) | 2.5 (2.1) | 2.4 (2.2) | 2.1 (2.4) | 2.6 (2.5) | 3.8 (3.9) | 48.0 (48.0) | 22615.3 (19165.1) | 2.7 (2.3) |
+| pipe_res_none_gtcrn_synaeci16k_ula6 ‡ | syn_bench_aeci_16k | 32 | 9.9 (7.7) | 2.0 (1.5) | 1.8 (1.6) | 1.9 (2.1) | 2.5 (2.5) | 3.6 (3.8) | 48.0 (48.0) | 22714.1 (19217.3) | 2.7 (2.3) |
+| pipe_res_none_nons_synaeci16k_uca6 ‡ | syn_bench_aeci_16k | 32 | 8.9 (7.6) | 3.3 (4.2) | 3.3 (4.3) | 2.1 (2.4) | 2.2 (2.3) | 3.2 (3.4) | 24.0 (24.0) | 21907.2 (18469.7) | 2.6 (2.2) |
+| pipe_res_none_nons_synaeci16k_ula6 ‡ | syn_bench_aeci_16k | 32 | 9.3 (7.3) | 2.5 (2.2) | 2.3 (2.1) | 1.9 (2.1) | 2.0 (1.9) | 2.7 (2.7) | 24.0 (24.0) | 21886.3 (18487.4) | 2.6 (2.2) |
 | pipeB_lin_mvdrrtf_dtln_gtcrn_synaecn16k ‡ | syn_bench_aecn_16k | 32 | 30.7 (29.3) | 4.2 (3.9) | 4.1 (4.0) | 2.1 (2.0) | 2.1 (2.0) | 3.9 (3.9) | 56.0 (56.0) | 4773.3 (4290.9) | 0.503 (0.452) |
 | pipeB_lin_mvdrrtf_dtln_nons_synaecn16k ‡ | syn_bench_aecn_16k | 32 | 28.6 (26.9) | 4.5 (4.1) | 4.3 (4.1) | 2.1 (2.0) | 2.0 (1.9) | 3.7 (3.8) | 32.0 (32.0) | 3893.8 (3370.7) | 0.452 (0.390) |
 | pipeB_lin_mvdrrtfc_dtln_nons_synaecn16k ‡ | syn_bench_aecn_16k | 32 | 29.8 (31.2) | 7.6 (7.5) | 7.4 (7.3) | 2.1 (2.0) | 1.9 (1.8) | 3.6 (3.8) | 32.0 (32.0) | 3946.9 (3439.5) | 0.461 (0.403) |
