@@ -1,0 +1,28 @@
+# written by scripts/tune_dev.py (dev set only; protocol §1.2)
+study: chain_mvdr_rtf
+task: pipeline
+type: mvdr_rtf
+dev_manifest: syn_dev_aecn_16k
+objective:
+- near_si_sdr_mean
+guard:
+  metric: erle_mean
+  sign: 1
+  tolerance: 1.0
+params:
+  cov_tau_s: 16.0
+  loading: 20.0
+  noise_tau_s: 0.5
+  spp_delta: 16
+defaults:
+  cov_tau_s: 4.0
+  loading: 0.05
+  noise_tau_s: 1.0
+  spp_delta: 8
+dev_default:
+  objective: 4.04080107436634
+  erle_mean: 29.195216433186243
+dev_tuned:
+  objective: 8.152437206998137
+  erle_mean: 29.929565859910443
+runs: 22

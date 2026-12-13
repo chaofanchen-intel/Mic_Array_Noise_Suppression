@@ -58,6 +58,20 @@ STUDIES = {
                        # computes its own step, so filter length is the only free parameter here
                        grid={"filter_ms": [80, 100, 120, 150, 200, 250, 300]},
                        defaults={"filter_ms": 200}),
+    # chain-level: mvdr_rtf inside the full chain (structure B: linear AEC per mic -> BF -> DTLN-aec on the beam) on
+    # the low-SNR echo dev set, scored on near-end fidelity (the stand-alone study above maximises SNR gain and lets
+    # distortion grow). Starts from the stand-alone tuned values. Params go to the bf stage (params_at).
+    "chain_mvdr_rtf": dict(task="pipeline", params_at="bf",
+                           module={"impl": "cpp", "type": "pipeline", "steer": "estimated",
+                                   "aec": {"type": "pbfdaf_vss", "params": {"filter_ms": 200}},
+                                   "bf": {"type": "mvdr_rtf"},
+                                   "res": {"type": "dtln_aec", "params": {"units": 512, "threads": 1}}},
+                           data={"manifest": "syn_dev_aecn_16k"}, eval=AEC_EVAL,
+                           objective=["near_si_sdr_mean"], guard=("erle_mean", +1, 1.0),
+                           grid={"loading": [0.05, 0.1, 0.2, 0.5, 1.0, 2.0, 5.0, 10.0, 20.0],
+                                 "cov_tau_s": [0.5, 1.0, 2.0, 4.0, 8.0, 16.0],
+                                 "noise_tau_s": [0.5, 1.0, 2.0, 4.0, 8.0], "spp_delta": [3, 5, 8, 12, 16]},
+                           defaults={"cov_tau_s": 4.0, "loading": 0.05, "noise_tau_s": 1.0, "spp_delta": 8}),
 }
 
 
@@ -75,8 +89,13 @@ def run(study: str, st: dict, params: dict, cache: dict, log: list) -> dict:
         return cache[key]
     d = ROOT / "results" / "tune" / study
     d.mkdir(parents=True, exist_ok=True)
+    mod = json.loads(json.dumps(st["module"]))
+    if "params_at" in st:                     # params of one stage of a chain
+        mod[st["params_at"]]["params"] = params
+    else:
+        mod["params"] = params
     cfg = {"task": st["task"], "name": f"tune_{study}_{len(log):02d}", "data": st["data"],   # unique run dir per point
-           st["task"]: {**st["module"], "params": params}, "eval": st["eval"]}
+           st["task"]: mod, "eval": st["eval"]}
     p = d / "cfg.yaml"
     p.write_text(yaml.safe_dump(cfg, sort_keys=False))
     rd = run_experiment(str(p), str(d / "runs"))
@@ -107,7 +126,8 @@ def tune(study: str) -> None:
             if ok(r) and r["objective"] > cur["objective"] + 1e-9:
                 cur = r
         best = dict(cur["params"])
-    out = {"study": study, "task": st["task"], "type": st["module"]["type"], "dev_manifest": st["data"]["manifest"],
+    out = {"study": study, "task": st["task"],
+           "type": st["module"][st["params_at"]]["type"] if "params_at" in st else st["module"]["type"], "dev_manifest": st["data"]["manifest"],
            "objective": st["objective"], "guard": {"metric": gm, "sign": sign, "tolerance": tol},
            "params": best, "defaults": st["defaults"],
            "dev_default": {"objective": base["objective"], gm: base["guard"]},

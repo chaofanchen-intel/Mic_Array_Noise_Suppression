@@ -1,6 +1,6 @@
 {
- "locked": "2026-12-12",
- "eval_code_sha256": "d71c2df658bce6ccc63128ac56e48131fb45396730499527d921bfb08ffb84d5",
+ "locked": "2026-12-13",
+ "eval_code_sha256": "600a4cc0a04cdafcdf508c62aae7851591cb7fc0d8bd9db309d9118c7a3b9ba9",
  "eval_files": {
   "python/mapoc/eval/registry.py": "072387eb515bb072084bf6465d7495ee4cff3baf271251804ac41114438662a2",
   "python/mapoc/eval/metrics.py": "c5ebb7348730d655eca658eb7c8d24023c3056b30a3cf689bdce8b58187f2046",
@@ -8,7 +8,7 @@
   "python/mapoc/eval/compare.py": "08987c727910775d3f9498ee6a3367bf1f85ad6842bb7e79395fb7ae14da1eca",
   "python/mapoc/eval/dnsmos.py": "de4816204537d37475d74bd5ccd4873cd4084ae53285635ba3424f044b69dcbb",
   "python/mapoc/eval/3rdparty/dnsmos/sig_bak_ovr.onnx": "269fbebdb513aa23cddfbb593542ecc540284a91849ac50516870e1ac78f6edd",
-  "docs/W3_eval_protocol.md": "b07e709fa5f2077d8fc55f8c5455460e69bad54d0527d3c5ec054800b9e19350"
+  "docs/W3_eval_protocol.md": "a9738656ec6e4132358cc33db9f0d95ee4ff1ae5abf07c9e141497222753c428"
  },
  "manifests": {
   "test": {
@@ -32,7 +32,8 @@
    "syn_bench_aec_16k_mic0": "bc94b51a475aad6dcc26887216d7ab10aaa01ca7dfa11ad6f9cef9deb197cc35",
    "syn_bench_aec_48k_mic0": "e732f316da310309f4c7d473811afe5f8452d689af64abe9d65af09c9cf31a0c",
    "smard_uca_sub6_16k_mic0": "bd9bb207f9f082364f2080286c1b68eb5ce61597cc7182f060edaae8b6f5aa77",
-   "smard_uca_sub6_48k_mic0": "6e732ed806cdbcfe8aec74be9c6b5b61abe04d74744e5f091e9e95d04c8e7b3c"
+   "smard_uca_sub6_48k_mic0": "6e732ed806cdbcfe8aec74be9c6b5b61abe04d74744e5f091e9e95d04c8e7b3c",
+   "syn_bench_aecn_16k": "ec3bf8066ccc86ccc359fc2dbc6c5a9237bdb483ca52dea4dc89e60779a76e14"
   },
   "dev": {
    "syn_dev_enh_16k": "f35f569f31c0a73c9ff5aa17435630d4d0fb74adf502cb56f78f45c59821a085",
@@ -41,6 +42,7 @@
    "syn_dev_aec_48k": "93d671ad5a4159ee1cd090bcccc416978b9f6cd850f4cf319235c6dab6304fd3",
    "syn_dev_aec_16k_mic0": "6f9455e867c977b4469e2f0188d51ac38868fbff89a4dd962ec63615b5bdfd0a",
    "syn_dev_aec_48k_mic0": "8020d6a12961d3b6a50b8839ee362ea0aa663c1f234b20acd8b40ac3ef1760de",
+   "syn_dev_aecn_16k": "2ac9bc75da2241eb743f62613b83ee5a74c6b0c1627f89ac195bce647adddf81",
    "dipco_dev_u03_min2s": "9648a527ee5ad2997373d5c6bdce184e190d098bd0f45411bc9034985747e959",
    "starss23_mic_dev_speech": "0950ce24c59fbf5cd155c2ec58d96100326492dbefafc5882161969f8dc09729"
   }

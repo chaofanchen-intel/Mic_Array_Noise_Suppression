@@ -270,6 +270,37 @@ def tuned_configs() -> None:
     for name, stages in chains.items():
         write(name, "pipeline", m, f"pipeline: {{impl: cpp, type: pipeline, steer: estimated, {', '.join(stages)}}}\n", wh,
               note=lic + ("; " + LICENSE_NOTE["gtcrn"] if any("gtcrn" in s for s in stages) else ""))
+    # the same question at low SNR (syn_bench_aecn: noise 0 / 5 / 10 dB): does the BF earn its place in the chain?
+    m, wh = "syn_bench_aecn_16k", "{array_id: uca6_r4.63cm}"
+    lin_only = "{type: pbfdaf_vss, params: {filter_ms: 200}}"
+    omlsa = "ns: {type: omlsa}"
+    chains_n = {   # name: (steer, stages)
+        "pipe_lin_none_nons": ("estimated", [f"aec: {lin_only}", "bf: {type: none}"]),
+        "pipe_res_none_nons": ("estimated", [f"aec: {res}", "bf: {type: none}"]),
+        "pipe_res_none_omlsa": ("estimated", [f"aec: {res}", "bf: {type: none}", omlsa]),
+        "pipe_res_none_gtcrn": ("estimated", [f"aec: {res}", "bf: {type: none}", gtcrn]),
+        "pipe_res_mvdr_nons": ("estimated", [f"aec: {res}", "bf: {type: mvdr}"]),
+        "pipe_res_mvdrrtf_nons": ("estimated", [f"aec: {res}", rtf]),
+        "pipe_res_mvdrrtf_omlsa": ("estimated", [f"aec: {res}", rtf, omlsa]),
+        "pipe_res_mvdrrtf_gtcrn": ("estimated", [f"aec: {res}", rtf, gtcrn]),
+        # static beamformers (fixed weights per DoA): no adaptive near-end modulation; oracle = true talker DoA
+        "pipe_res_das_nons": ("estimated", [f"aec: {res}", "bf: {type: das}"]),
+        "pipe_res_das_nons_oracle": ("oracle", [f"aec: {res}", "bf: {type: das}"]),
+        "pipe_res_sd_nons": ("estimated", [f"aec: {res}", "bf: {type: sd}"]),
+        "pipe_res_sd_nons_oracle": ("oracle", [f"aec: {res}", "bf: {type: sd}"]),
+        "pipeB_lin_mvdrrtf_dtln_nons": ("estimated", [f"aec: {lin}", rtf, dtln]),
+        "pipeB_lin_mvdrrtf_dtln_gtcrn": ("estimated", [f"aec: {lin}", rtf, dtln, gtcrn]),
+    }
+    if (p := _tuned("chain_mvdr_rtf")):   # mvdr_rtf tuned inside the chain on syn_dev_aecn for near-end fidelity
+        crtf = f"bf: {{type: mvdr_rtf, params: {p}}}"
+        chains_n["pipe_res_mvdrrtfc_nons"] = ("estimated", [f"aec: {res}", crtf])
+        chains_n["pipeB_lin_mvdrrtfc_dtln_nons"] = ("estimated", [f"aec: {lin}", crtf, dtln])
+    for name, (st, stages) in chains_n.items():
+        uses = [k for k in ("dtln_aec", "gtcrn") if any(k.split("_")[0] in s or (k == "dtln_aec" and "cascade" in s)
+                                                         for s in stages)]
+        write(f"{name}_synaecn16k", "pipeline", m,
+              f"pipeline: {{impl: cpp, type: pipeline, steer: {st}, {', '.join(stages)}}}\n", wh,
+              note="; ".join([LICENSE_NOTE[k] for k in uses] + ([note] if "mvdr_rtf" in "".join(stages) else [])) or None)
 
 
 if __name__ == "__main__":

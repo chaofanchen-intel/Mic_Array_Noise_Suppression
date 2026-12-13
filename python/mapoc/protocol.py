@@ -34,9 +34,10 @@ MANIFESTS = {
              "dipco_eval_u03_min2s", "ami_es2008a_array1_min2s", "dns5_dev_test_headset",
              "dns5_dev_test_speakerphone", "starss23_mic_eval_speech",
              # single-channel (1x1) AEC views of the multi-mic AEC sets (§1.5, mapoc.datasets.channel_view)
-             "syn_bench_aec_16k_mic0", "syn_bench_aec_48k_mic0", "smard_uca_sub6_16k_mic0", "smard_uca_sub6_48k_mic0"],
+             "syn_bench_aec_16k_mic0", "syn_bench_aec_48k_mic0", "smard_uca_sub6_16k_mic0", "smard_uca_sub6_48k_mic0",
+             "syn_bench_aecn_16k"],  # low-SNR echo set for the full chain (amendment 2026-12-13)
     "dev": ["syn_dev_enh_16k", "syn_dev_enh_48k", "syn_dev_aec_16k", "syn_dev_aec_48k",
-            "syn_dev_aec_16k_mic0", "syn_dev_aec_48k_mic0",
+            "syn_dev_aec_16k_mic0", "syn_dev_aec_48k_mic0", "syn_dev_aecn_16k",
             "dipco_dev_u03_min2s", "starss23_mic_dev_speech"],
 }
 
