@@ -2,12 +2,14 @@
 
 Everything the C++ build needs ships in the repository. A fresh clone builds with
 `cmake -B build -G Ninja && cmake --build build`, with no download, except GoogleTest for the unit tests: the build uses the system
-package if present and fetches it otherwise.
+package if present and fetches it otherwise. RNNoise is the one exception on the model side: its weights are C
+source, fetched with the other models (`scripts/fetch_models.py`); CMake builds RNNoise only when they are present.
 
 | dir | upstream | version | licence | what we compile | modified |
 |---|---|---|---|---|---|
 | `kissfft/` | github.com/mborgerding/kissfft | 131.1.0 | BSD-3-Clause | `kiss_fft.c`, `kiss_fftr.c` (float). FFT for our own kernels (`cpp/kernels/kfft.c`) | no |
 | `speexdsp/` | github.com/xiph/speexdsp | SpeexDSP-1.2.1 (`1b28a0f`) | BSD-3-Clause | `mdf.c` (echo canceller), `preprocess.c` + `filterbank.c` (denoiser), `fftwrap.c` + `smallft.c` (FFT) | **yes**: multichannel `speex_echo_state_reset()` fix (`patches/speexdsp-1.2.1-mc-reset.patch`). Also added `include/speex/speexdsp_config_types.h`, which `configure` normally generates |
+| `rnnoise/` | github.com/xiph/rnnoise | `70f1d25` (2025-02-22) | BSD-3-Clause (code and model) | library sources (`denoise.c`, `rnn.c`, `nnet*.c`, `pitch.c`, `kiss_fft.c`, `celt_lpc.c`, `parse_lpcnet_weights.c`, `rnnoise_tables.c`), generic C; the model C source (`rnnoise_data.c`, 78 MB) is fetched into `models/rnnoise/` by `scripts/fetch_models.py` and compiled only if present | no |
 | `webrtc-audio-processing/` | gitlab.freedesktop.org/pulseaudio/webrtc-audio-processing | v2.1 (`846fe90`), incl. abseil-cpp 20240722.0 | BSD-3-Clause + WebRTC patent grant (`webrtc/LICENSE`, `webrtc/PATENTS`); abseil Apache-2.0; rnnoise BSD-3; pffft, ooura, spl_sqrt_floor, fft: their own permissive licences next to the code | 412 sources: the exact set the upstream meson build compiles for `libwebrtc-audio-processing-2` on x86-64, plus the headers they include and the public API headers | no |
 
 Each directory has a `VENDORED.md` (commit, subset, licences) and its own `CMakeLists.txt`.

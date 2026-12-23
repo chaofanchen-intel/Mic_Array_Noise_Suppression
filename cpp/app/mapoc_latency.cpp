@@ -44,7 +44,14 @@ int xcorr_lag(const std::vector<float>& a, const std::vector<float>& b, int max_
 
 struct Row { std::string task, type; int fs, block, declared, measured; };
 
-Row run_one(const std::string& task, const std::string& type, int fs) {
+// "type|k=v,.." -> (type, params): parameterised entries (cascade variants) share the probe
+std::pair<std::string, Params> split_type(const std::string& t) {
+  const size_t i = t.find('|');
+  return i == std::string::npos ? std::make_pair(t, Params{}) : std::make_pair(t.substr(0, i), Params::parse(t.substr(i + 1)));
+}
+
+Row run_one(const std::string& task, const std::string& type_spec, int fs) {
+  const auto [type, prm] = split_type(type_spec);
   const int hop = fs / 100, M = task == "ns" ? 1 : 6, n = fs * 3;
   ArrayGeometry geom;
   for (int m = 0; m < M; ++m)
@@ -60,7 +67,7 @@ Row run_one(const std::string& task, const std::string& type, int fs) {
   if (task == "ns") {
     auto ns = make_ns(type);
     StreamInfo si{fs, hop, 1, 0, nullptr};
-    ns->prepare(si, Params{});
+    ns->prepare(si, prm);
     block = ns->block_samples(); declared = ns->latency_samples();
     const int step = block > 0 ? block : hop;  // native block (e.g. 128 for denseunet_ll), else the hop
     std::vector<float> b(static_cast<size_t>(step));
@@ -85,7 +92,7 @@ Row run_one(const std::string& task, const std::string& type, int fs) {
   } else {
     auto aec = make_aec(type);
     StreamInfo si{fs, hop, M, 1, &geom};
-    aec->prepare(si, Params{});
+    aec->prepare(si, prm);
     block = aec->block_samples(); declared = aec->latency_samples();
     const int step = block > 0 ? block : hop;  // native block (e.g. 128 for dtln_aec), else the hop
     std::mt19937 g(9);
@@ -101,7 +108,7 @@ Row run_one(const std::string& task, const std::string& type, int fs) {
       std::copy(cap.begin(), cap.begin() + step, out.begin() + st);
     }
   }
-  return {task, type, fs, block, declared, xcorr_lag(x, out, 4096, fs / 2)};
+  return {task, type_spec, fs, block, declared, xcorr_lag(x, out, 4096, fs / 2)};
 }
 
 }  // namespace
@@ -112,10 +119,10 @@ int main(int argc, char** argv) {
     if (std::string(argv[i]) == "--json") json = argv[i + 1];
   std::vector<std::pair<std::string, std::string>> mods = {
       {"ns", "omlsa"}, {"ns", "lsa"}, {"ns", "wiener"},
-      {"bf", "das"}, {"bf", "sd"}, {"bf", "mpdr"}, {"bf", "mvdr"}, {"bf", "mvdr_rtf"}, {"bf", "mvdr_souden"},
-      {"aec", "pbfdaf_vss"}};
+      {"bf", "das"}, {"bf", "sd"}, {"bf", "mpdr"}, {"bf", "mvdr"}, {"bf", "mvdr_rtf"}, {"bf", "gev"}, {"bf", "mvdr_souden"},
+      {"aec", "pbfdaf_vss"}, {"aec", "nlms"}, {"aec", "cascade|res=pf"}};
 #ifdef MAPOC_WITH_SPEEX
-  mods.insert(mods.end(), {{"ns", "speex_ns"}, {"aec", "speex_mdf"}});
+  mods.insert(mods.end(), {{"ns", "speex_ns"}, {"aec", "speex_mdf"}, {"aec", "speex_mdf_res"}});
 #endif
 #ifdef MAPOC_WITH_WEBRTC
   mods.insert(mods.end(), {{"ns", "webrtc_ns"}, {"aec", "webrtc_aec3"}});
@@ -124,23 +131,31 @@ int main(int argc, char** argv) {
   mods.insert(mods.end(), {{"ns", "denseunet_ll"}, {"ns", "gtcrn"}, {"aec", "ms_aec_icassp2022"}});
   if (std::ifstream(std::string(MAPOC_MODELS_DIR) + "/dtln_aec/dtln_aec_512_1.tflite").good()) { mods.push_back({"aec", "dtln_aec"}); mods.push_back({"aec", "cascade"}); }   // cascade default: pbfdaf_vss -> dtln_aec
   // DeepFilterNet3 is exported locally (scripts/export_dfn3.py); checked once the model exists
-  if (std::ifstream(std::string(MAPOC_MODELS_DIR) + "/dfn3/dfn3_stream.onnx").good()) mods.push_back({"ns", "dfn3"});
+  if (std::ifstream(std::string(MAPOC_MODELS_DIR) + "/dfn3/dfn3_stream.onnx").good())
+    mods.insert(mods.end(), {{"ns", "dfn3"}, {"ns", "dfn3_rs"}, {"aec", "cascade|res=none,post=dfn3_rs"},
+                             {"aec", "cascade|res=pf,post=dfn3_rs"}, {"aec", "nsres_dfn3_rs"}});
+  mods.push_back({"aec", "cascade|res=none,post=denseunet_ll"});
+#endif
+#ifdef MAPOC_WITH_RNNOISE
+  mods.insert(mods.end(), {{"ns", "rnnoise"}, {"ns", "rnnoise_rs"}});
 #endif
   auto fs_ok = [](const std::string& type, int fs) {   // 16 kHz-only / 48 kHz-only models
-    if (type == "dfn3") return fs == 48000;
+    if (type == "dfn3" || type == "rnnoise") return fs == 48000;
+    if (type.find("denseunet_ll") != std::string::npos) return fs == 16000;
+    if (type.find("_rs") != std::string::npos) return true;   // 16 kHz: resampled; 48 kHz: pass-through
     return fs == 16000 || (type != "denseunet_ll" && type != "gtcrn" && type != "ms_aec_icassp2022" && type != "dtln_aec" && type != "cascade");
   };
   std::ofstream jf;
   if (!json.empty()) jf.open(json);
   int bad = 0;
-  std::printf("%-4s %-12s %6s %6s %9s %9s %8s  %s\n", "task", "type", "fs", "block", "declared", "measured", "alg_ms", "");
+  std::printf("%-4s %-34s %6s %6s %9s %9s %8s  %s\n", "task", "type", "fs", "block", "declared", "measured", "alg_ms", "");
   for (int fs : {16000, 48000})
     for (auto& [task, type] : mods) {
       if (!fs_ok(type, fs)) continue;
       const Row r = run_one(task, type, fs);
       const bool ok = std::abs(r.measured - r.declared) <= 2;
       bad += !ok;
-      std::printf("%-4s %-12s %6d %6d %9d %9d %8.2f  %s\n", r.task.c_str(), r.type.c_str(), r.fs, r.block, r.declared,
+      std::printf("%-4s %-34s %6d %6d %9d %9d %8.2f  %s\n", r.task.c_str(), r.type.c_str(), r.fs, r.block, r.declared,
                   r.measured, 1000.0 * r.declared / r.fs, ok ? "ok" : "MISMATCH");
       if (jf)
         jf << "{\"task\":\"" << r.task << "\",\"type\":\"" << r.type << "\",\"fs\":" << r.fs << ",\"block_samples\":" << r.block

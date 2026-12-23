@@ -15,11 +15,11 @@ Reproduce (environment, model download / DF3 export and data preparation: `READM
     python -m mapoc.cli derive syn configs/synth/syn_bench_aecn.yaml   # + syn_dev_aecn.yaml: low-SNR echo sets (full chain)
     python -m mapoc.cli derive syn configs/synth/syn_bench_aeci.yaml   # + syn_dev_aeci.yaml: echo + interfering talker
     python scripts/tune_dev.py                            # dev-set tuning -> configs/tuned/*.yaml (committed; about 40 min)
-    python scripts/gen_w3_configs.py                      # 278 configs in configs/experiments/w3/ (ls configs/experiments/w3 | wc -l)
+    python scripts/gen_w3_configs.py                      # 423 configs in configs/experiments/w3/ (ls configs/experiments/w3 | wc -l)
     python scripts/fetch_models.py                       # pinned model files, checksummed
     <py3.11 env>/bin/python -I scripts/export_dfn3.py [--fp16]   # DF3 streaming ONNX, CPU / NPU graph (README step 2)
     python -m mapoc.cli run configs/experiments/w3/<cfg>.yaml --results results/w3
-    python -m mapoc.cli run configs/experiments/w3/<cfg>.yaml --results results/w3_timing --workers 1 --limit 16   # idle timing
+    python -m mapoc.cli run configs/experiments/w3/<cfg>.yaml --results results/w3_timing_local --workers 1 --limit 16   # idle timing
     python scripts/w3_report.py results/w3 [--by g_array]
     python -m mapoc.cli compare <run A> <run B> --metrics <...>
 
@@ -33,8 +33,9 @@ Third-party sources, licences and patches: [W3_external_sources.md](W3_external_
 | NS | `speex_ns` | SpeexDSP 1.2.1 preprocess (denoise only) |
 | NS | `webrtc_ns` | WebRTC APM NS, one APM per channel |
 | DoA | `srp_phat`, `gcc_phat` | own C kernel `doa_gcc`: energy gate (3 dB over the noise floor), up to 4 SRP peaks, single-target tracker (25° continuity gate, 3-update confirmation, 3 s hold). `srp_phat_raw` = per-update estimate without gate and tracker |
-| BF | `das`, `sd`, `mpdr`, `mvdr`, `mvdr_rtf`, `mvdr_souden` | own C kernel `bf_mvdr` (method notes in `cpp/kernels/bf_mvdr.h`); noise covariance from MCRA-style SPP, or `oraclenoise` |
+| BF | `das`, `sd`, `mpdr`, `mvdr`, `mvdr_rtf`, `mvdr_souden`, `gev` | own C kernel `bf_mvdr` (method notes in `cpp/kernels/bf_mvdr.h`); noise covariance from MCRA-style SPP, or `oraclenoise`. `gev` = GEV + BAN on the mvdr_rtf eigenvector path (added 2026-12-21) |
 | AEC | `pbfdaf_vss` | own C kernel `aec_pbfdaf`, MDF-style VSS and two-path foreground/background filter ported from SpeexDSP, statistics and switching per mic. `pbfdaf_vss_1path` = background filter only |
+| AEC | `nlms` | own C kernel `aec_nlms`: time-domain NLMS, M × R filters of 128 ms, optional Geigel DTD (`geigel_t`), per-mic reset on smoothed divergence; short-tail wiring diagnostic (added 2026-12-21) |
 | AEC | `speex_mdf` | SpeexDSP MDF `speex_echo_state_init_mc(C, K=R)` + reset patch; C = 1 is the native mono API |
 | AEC | `webrtc_aec3` | WebRTC APM AEC3, `multi_channel_capture` (includes NLP, not linear-subtractive) |
 | NS (AI) | `denseunet_ll` | OMZ noise-suppression-denseunet-ll-0001 (Apache-2.0), 128-sample patches, 24 ms shift, per channel |
@@ -90,7 +91,7 @@ DiPCo, AMI and DNS 5 (real, no clean target: DNSMOS only).
 - **GTCRN against DenseUNet:** GTCRN is better on SYN (SI-SDRi +1.4 dB [+0.9, +1.9], PESQ +0.20, ESTOI +0.029), DiPCo (+0.09)
   and AMI (+0.10). On RealMAN they are tied on everything except BAK (GTCRN +0.16).
 - **Cost:** GTCRN has 16 ms algorithmic latency (one 256-sample hop) and RTF 0.02 on one idle P-core thread. DenseUNet LL
-  has 24 ms latency and RTF 0.61 on one P-core thread (0.56 on the NPU, same quality); see "Latency and compute".
+  has 24 ms latency and RTF 0.57 on one P-core thread (0.41 on the NPU, same quality); see "Latency and compute".
 - **DeepFilterNet3 (licence-clean, 48 kHz) is the best NS on real recordings.** Against OM-LSA on the same 48 kHz
   sets: RealMAN SI-SDRi +2.2 dB [+1.1, +3.6], ESTOI +0.073, PESQ +0.20, DNSMOS OVRL +0.47, better on 91–97 % of items;
   DNS 5 OVRL +0.46 (headset) and +0.60 (speakerphone), with SIG slightly up (+0.02 / +0.03), so the large BAK gain
@@ -604,6 +605,10 @@ Test-set effect, paired against the default runs:
 - **pbfdaf_vss (1 × 1):** ERLE +1.1 dB [+0.7, +1.6] (SYN), +0.7 (SMARD), +0.8 (AECC) at unchanged near-end (±0.0 dB).
   The gain holds on both real-echo sets, so the 100 ms filter was not fitted to the synthetic rooms only.
 - **omlsa:** SI-SDRi +0.07 dB, DNSMOS +0.04 to +0.05, PESQ n.s.: the defaults were already at the optimum.
+- **pf (residual-echo post-filter, 2026-12-20):** over-subtraction 2 → 8, gain floor −30 → −40 dB; dev objective 30.7 → 33.5.
+  Test (SYN mic 0): ERLE +2.4 dB over the defaults (`_pfdef`), near-end in double talk −1.5 dB.
+- **speex_mdf_res (2026-12-20):** echo suppression −40 → −60 dB, active −15 → −5 dB, noise −15 → −20 dB; dev objective
+  27.7 → 28.5; on the test sets within noise of the defaults.
 
 ### Latency and compute
 
@@ -613,11 +618,11 @@ Algorithmic latency (measured shift, protocol §3):
 - AEC: pbfdaf_vss and speex_mdf 0 ms; webrtc_aec3 8 ms at 16 kHz, 9 ms at 48 kHz.
 
 Compute (single thread, `mapoc_run`):
-- Worst case: pbfdaf_vss (two-path) at 48 kHz, M = 6. p99 is 1.28 ms per 10 ms block (RTF 0.119).
-- Next: BF with estimated steering at 48 kHz, p99 0.45–0.66 ms; this includes the DoA tracker, which adds
-  0.3–0.55 ms against oracle steering (MVDR 0.60 against 0.29 ms; DAS 0.45 against 0.11 ms). Then mvdr_souden and mvdr_rtf at 48 kHz, p99 0.53–0.60 ms.
-- Everything else is below RTF 0.035. Single-channel AEC: at most 0.24 ms p99 at 48 kHz (pbfdaf, RTF 0.021).
-- Deadline misses: ≤ 0.0002 % of blocks in every classical run.
+- Worst case: pbfdaf_vss (two-path) at 48 kHz, M = 6. p99 is 0.95 ms per 10 ms block (RTF 0.094; 16 kHz: 0.29 ms, RTF 0.028).
+- Next: BF with estimated steering at 48 kHz, p99 0.32–0.60 ms (DAS 0.32, SD 0.46, MVDR 0.45, mvdr_rtf 0.60); this includes the DoA tracker.
+- Everything else is below RTF 0.025 (speex_mdf 48 kHz 0.024, webrtc_aec3 0.010, NS ≤ 0.007). Single-channel AEC: 0.17 ms p99 at 48 kHz (pbfdaf, RTF 0.017).
+- All compute numbers in this section are idle single-core runs re-measured on the local PTL 358H on 2026-12-20 (`results/w3_timing_local`, first 16 items, one representative config per module and sampling rate). The first measurement on the original machine (`results/w3_timing`) agrees within about 10 %, except the NPU rows, which are faster on the local machine (different NPU driver / firmware is the likely cause). Algorithmic latency does not depend on the machine.
+- Deadline misses: none in any classical idle run (original loaded runs: ≤ 0.0002 % of blocks).
 
 AI modules: algorithmic latency is denseunet_ll 24 ms, gtcrn 16 ms, dfn3 30 ms, ms_aec_icassp2022 10 ms, dtln_aec 24 ms, and mask-MVDR 40 ms. All are
 measured equal to the declared value by `mapoc_latency`.
@@ -626,17 +631,17 @@ Compute. The quality runs use 8–12 parallel workers, each pinned to its own co
 (cpu 0–3, 4.7–4.8 GHz), 8 E-cores (4–11, 3.5 GHz) and 4 LP E-cores (12–15, 3.3 GHz), so most items of a parallel run
 execute on an E-core of a fully loaded machine, and NPU runs share one NPU between all workers. Their `us_*` / `rtf`
 columns are therefore **loaded** numbers. The deployment numbers are the **idle** runs: one worker (pinned to P-core
-cpu 0), first 16 SYN items (`results/w3_timing`, command above). `infer` is the OpenVINO call alone; `block` is the whole
+cpu 0), first 16 SYN items (`results/w3_timing_local`, command above; `results/w3_timing` is the original machine). The block time is the whole
 module per block (I/O copies and state hand-over included). Processing is one stream (the ref mic).
 
-| module | block | idle CPU (1 thread, fp32): infer / block mean / p99, RTF | idle NPU: infer / block mean / p99, RTF | loaded run: block mean, RTF |
+| module | block | idle CPU (1 thread, fp32), local re-measurement: block mean / p99, RTF | idle NPU, local: block mean / p99, RTF | loaded run (original machine): block mean, RTF |
 |---|---|---|---|---|
-| gtcrn ‡ | 16 ms | 0.31 / 0.31 / 0.33 ms, **0.020** | does not compile | 0.34–0.56 ms, 0.03 (CPU) |
-| dfn3 (48 kHz) | 10 ms | 0.57 / 0.58 / 0.65 ms, **0.058** | FP16 export: 0.53 / 0.87 / 1.00 ms, **0.087** (plain export: 6 dB SNR, unusable) | 1.5–1.7 ms, 0.15–0.17 (CPU, 8 workers) |
-| denseunet_ll | 8 ms | 4.75 / 4.86 / 5.29 ms, **0.61** | 3.52 / 4.46 / 5.24 ms, **0.56** | 9.4–9.5 ms, 1.19 (CPU, 12 workers); 14.6–16.4 ms, 1.8–2.1 (NPU, 8 workers) |
-| ms_aec_icassp2022 ‡ (1 × 1) | 10 ms | 0.13 / 0.14 / 0.15 ms, **0.014** | 0.15 / 0.22 / 0.26 ms, 0.022 | 0.33–0.35 ms, 0.034 (CPU); 0.68–0.74 ms, 0.07 (NPU) |
-| dtln_aec ‡ 512 / 128 (1 × 1) | 8 ms | 512: 1.24 / 1.26 / 1.47 ms, **0.157**; 128: 0.21 / 0.22 / 0.24 ms, **0.028** | 512: 0.71 / 0.82 / 1.34 ms, 0.10 (0.2 missed blocks per 10 s item, max 6.8 ms), but lower ERLE (below) | 512: 4.6–11.6 ms p99 (E-cores, 12 workers); 128: 0.57–0.59 ms |
-| mvdr + GTCRN mask ‡ (M = 6) | 10 ms | GTCRN 0.31 per 16 ms hop / 0.26 / 0.40 ms, **0.027** | – | 0.44–0.47 ms, 0.045 (CPU) |
+| gtcrn ‡ | 16 ms | 0.28 / 0.29 ms, **0.018** | does not compile | 0.34–0.56 ms, 0.03 (CPU) |
+| dfn3 (48 kHz) | 10 ms | 0.53 / 0.56 ms, **0.053** | FP16 export: 0.39 / 0.51 ms, **0.039** (plain export: 6 dB SNR, unusable) | 1.5–1.7 ms, 0.15–0.17 (CPU, 8 workers) |
+| denseunet_ll | 8 ms | 4.52 / 4.71 ms, **0.57** | 3.31 / 3.91 ms, **0.41** (0.11 % missed blocks) | 9.4–9.5 ms, 1.19 (CPU, 12 workers); 14.6–16.4 ms, 1.8–2.1 (NPU, 8 workers) |
+| ms_aec_icassp2022 ‡ (1 × 1) | 10 ms | 0.13 / 0.13 ms, **0.013** | 0.11 / 0.12 ms, 0.011 | 0.33–0.35 ms, 0.034 (CPU); 0.68–0.74 ms, 0.07 (NPU) |
+| dtln_aec ‡ 512 / 128 (1 × 1) | 8 ms | 512: 1.22 / 1.25 ms, **0.152**; 128: 0.20 / 0.21 ms, **0.026** | 512: 0.61 / 1.21 ms, 0.076, but lower ERLE (below) | 512: 4.6–11.6 ms p99 (E-cores, 12 workers); 128: 0.57–0.59 ms |
+| mvdr + GTCRN mask ‡ (M = 6) | 10 ms | GTCRN block 0.25 / 0.36 ms, **0.025** | – | 0.44–0.47 ms, 0.045 (CPU) |
 
 NPU quality against the CPU twin (paired, same items). DenseUNet, the MS AEC and DF3 (FP16 export) show no change beyond the
 fp16 rounding of the NPU; DTLN-aec does lose ERLE on the NPU (last rows).
@@ -657,27 +662,155 @@ Apart from DTLN-aec, the CI-significant differences are all below 0.05 dB SI-SDR
 between-method difference in this report. DTLN-aec's LSTM mask loses echo suppression in FP16 (near-end unchanged); it
 stays a CPU model unless an FP16-aware variant is made. The NPU executed every item (`executed_device: NPU.0`, no fallback).
 
-- **DenseUNet LL is real time on one idle P-core thread, but with little margin** (RTF 0.61, p99 5.3 ms of an 8 ms
-  block). On a loaded E-core it misses most deadlines. The quality numbers are valid regardless, because outputs do not
+- **DenseUNet LL is real time on one idle P-core thread, but with little margin** (RTF 0.57, p99 4.7 ms of an 8 ms
+  block; original machine 0.61 / 5.3 ms). On a loaded E-core it misses most deadlines. The quality numbers are valid regardless, because outputs do not
   depend on timing.
-- **The NPU does not make DenseUNet faster, it takes it off the CPU.** NPU infer is 3.5 ms against 4.75 ms, but about
-  0.9 ms per block goes to host-side state hand-over (39 state pairs), so the block time is 4.5 against 4.9 ms. Its value
+- **The NPU mainly takes DenseUNet off the CPU.** On the local machine the NPU block is 3.3 ms against 4.5 ms on the CPU
+  (original machine: 4.5 against 4.9 ms; about 0.9 ms per block went to host-side state hand-over, 39 state pairs, so the
+  NPU stack version matters and should be re-measured on the target). Its value
   is that the CPU stays free for BF / AEC. One NPU serves at most about 4 streams: with 8 concurrent workers each block
   took 16.4 ms (8 blocks per 16.4 ms ≈ 2 ms of NPU time per block), i.e. RTF 2 per stream. So the NPU is a shared resource:
   one DenseUNet stream fits; one per mic (M = 6–8) does not.
-- **DF3 runs on the CPU or, with the FP16 export, on the NPU at the same quality.** One P-core thread needs 5.8 % of
+- **DF3 runs on the CPU or, with the FP16 export, on the NPU at the same quality.** One P-core thread needs 5.3 % of
   real time at 48 kHz, a tenth of DenseUNet. The plain graph compiles on the NPU (FP16 / INT8 only) but gives only 6 dB
   SNR against the CPU: torchDF scales the spectrum by 1/960, so band powers down to the ERB floor (1e-10) fall below
   FP16's normal range and the ERB features degenerate. `export_dfn3.py --fp16` carries the spectrum scaled by 800 and
   compensates every use exactly (ERB dB, unit-norm features, synthesis), and computes the ERB mean-norm state as an
   offset from its initial value. In f32 it equals the plain graph (96 dB SNR); on the NPU it is 31 dB SNR from the CPU
-  output and every quality metric is unchanged (table above). The NPU block takes 0.87 ms (RTF 0.087, infer 0.53 ms;
-  the rest is host-side hand-over of 12 state tensors), so the NPU is slower than a P-core but frees it. `dfn3` with
+  output and every quality metric is unchanged (table above). The NPU block takes 0.39 ms (RTF 0.039; original machine 0.87 ms, RTF 0.087, with host-side hand-over of 12 state tensors),
+  so on the local machine the NPU is faster than a P-core and also frees it. `dfn3` with
   `device: NPU` loads the FP16 graph by default. The GPU compile still fails (oneDNN gemm for one MatMul).
-- **The small models belong on the CPU.** The MS AEC is 0.14 ms per block on the CPU and 0.22 ms on the NPU (dispatch
-  overhead dominates a 10 ms-hop model). GTCRN does not compile on the NPU (GroupTransposedConvolution with negative
-  padding), and on the GPU the per-call overhead makes it slower than on the CPU. Both run at 1.4–2 % of real time on one
+- **The small models belong on the CPU.** The MS AEC is 0.13 ms per block on the CPU and 0.11 ms on the NPU (0.14 / 0.22 ms on the original machine; dispatch
+  overhead dominates a 10 ms-hop model, so the gain is negligible either way). GTCRN does not compile on the NPU (GroupTransposedConvolution with negative
+  padding), and on the GPU the per-call overhead makes it slower than on the CPU. Both run at 1.3–1.8 % of real time on one
   P-core thread.
+
+### Training-free completion: classical and licence-clean AI for every function (2026-12-20)
+
+Goal: every function (NS / DoA / BF / AEC / chain) has a classical method **and** a commercially usable AI method,
+without training anything. Research-only models (‡) stay in the tables as an internal upper bound. 106 new configs
+(384 in total; the 278 earlier configs are unchanged), all run on the local PTL 358H, paired comparisons in
+`results/w8_paired_compare.md`, idle timing in `results/w3_timing_local` (1 worker on P-core cpu 0, first 16 items).
+
+New modules (all streaming C++, latency declared = measured by `mapoc_latency`):
+
+| module | type | what it is | licence | alg. latency |
+|---|---|---|---|---|
+| `*_rs` (e.g. `dfn3_rs`, `rnnoise_rs`) | wrapper | runs a 48 kHz-only NS inside a 16 kHz stream (Kaiser windowed-sinc 3:1 resampler, 193 taps) | own code | inner + 4 ms (dfn3_rs 34 ms, rnnoise_rs 24 ms) |
+| `rnnoise` | AI NS | xiph RNNoise (vendored 70f1d25, default model), 48 kHz | BSD-3 | 20 ms |
+| `pf` (cascade `res=pf`) | classical RES | residual-echo post-filter: Valin leak estimate, residual PSD with decay, decision-directed Wiener gain; tuned on syn_dev_aec (`configs/tuned/res_pf.yaml`) | own code | +10 ms |
+| `speex_mdf_res` | classical AEC + RES | SpeexDSP MDF + its statistical residual echo suppressor (preprocess, denoise on, AGC off); tuned variant `_tuned` | BSD | 10 ms |
+| cascade `post=<ns>` / `nsres_<ns>` | AI RES | licence-clean NS (DF3 via `dfn3_rs`, DenseUNet LL) as the residual stage after the linear AEC, optionally after `pf` | MIT/Apache, Apache | +24…34 ms |
+| `srp_phat_mask` / `gcc_phat_mask` | hybrid DoA | GCC-PHAT averaged with a DF3 speech mask (w² weighting, no re-whitening in masked frames) | own code + DF3 | 0 ms (audio not delayed) |
+| mask-MVDR with `mask_ns: dfn3_rs / denseunet_ll` | AI-assisted BF | the earlier mask-MVDR, now with licence-clean masks; steering oracle or mask-DoA | own code + DF3 / DenseUNet | 40–44 ms |
+
+The resulting matrix (bold = best licence-clean option measured):
+
+| function | classical | licence-clean AI | ‡ reference (research only) |
+|---|---|---|---|
+| NS | OM-LSA (tuned), Wiener, LSA, Speex, WebRTC | **DF3** (48 k) / **dfn3_rs** (16 k), RNNoise / rnnoise_rs, DenseUNet LL | GTCRN |
+| DoA | SRP-PHAT (+ tracker), GCC-PHAT | **srp_phat_mask** (DF3 mask) | – |
+| BF | MVDR (SPP), mvdr_rtf, SD, DAS, MPDR | **mvdr_rtf + DF3 mask**, mvdr + DF3 / DenseUNet mask | mask-MVDR with GTCRN |
+| AEC | pbfdaf_vss, speex_mdf, AEC3, **pbfdaf → pf**, speex_mdf_res | **pbfdaf → pf → dfn3_rs**, pbfdaf → dfn3_rs, pbfdaf → DenseUNet | DTLN-aec, MS AEC (alone and as RES) |
+| chain B | **lin AEC → MVDR (wake-word lock) → pf, with BF switch** | same + dfn3_rs after pf, or dfn3_rs as RES | same with DTLN ‡ as RES |
+
+Results (paired, same items; Δ = second − first):
+
+- **NS.** On RealMAN 16 kHz `dfn3_rs` beats GTCRN ‡: SI-SDRi 4.74 vs 2.49 dB (Δ −2.25 [−3.42, −1.18] for GTCRN),
+  PESQ +0.09, DNSMOS +0.25. It is at least as good as native DF3 at 48 kHz (4.5 dB), so the resampler costs nothing. On SYN 16 k
+  it trails GTCRN ‡ (3.8 vs 6.1 dB) and matches OM-LSA in SI-SDRi with DNSMOS +0.8. On AMI / DiPCo, DNSMOS OVRL 2.3 / 2.0 is the
+  best of all NS (GTCRN ‡ 2.2 / 2.0). RNNoise is the cheap licence-clean AI option: on RealMAN 3.3–3.4 dB SI-SDRi (OM-LSA 2.4, n.s. on
+  SI-SDRi/PESQ) and DNSMOS +0.37 [+0.26, +0.48] over OM-LSA; on DNS 5 DNSMOS OVRL 2.8 (DF3 2.9, classical 2.4). It
+  loses SI-SDR on SYN (1.9–2.3 dB). Cost: rnnoise 2.8 %, rnnoise_rs 3.3 %, dfn3_rs 5.9 % of one P-core.
+- **DoA.** The DF3-masked SRP-PHAT cuts the error wherever there is directional noise or reverberant clutter: RealMAN MAE
+  23.8° → 13.2° (acc@10° 0.70 → 0.81), STARSS23 37.4° → 24.6°, SYN 20.7° → 5.5° (acc@10° 0.78 → 0.92). On the clean LOCATA
+  sets it is slightly worse (benchmark2 5.5° → 7.5°, dicit 6.3° → 7.6°), because the mask adds averaging lag on moving talkers.
+  The untracked variant (`_mask_raw`) is better still on RealMAN (10.8°) and STARSS23 (22.9°). Mask weighting v = w (`_m2`) is worse than
+  w². Cost: 6 % of a P-core (the DF3 inside), the SRP part is unchanged.
+- **BF.** Earlier finding ("a single-channel mask does not supply better noise statistics") holds for plain MVDR, but **mvdr_rtf
+  with the DF3 mask is the best deployable BF on RealMAN**: SNR gain 6.7 dB, SI-SDRi 3.3 dB with mask-DoA steering (no oracle
+  needed), against 1.8 / 1.3 dB for the same structure with the GTCRN ‡ mask (Δ −4.9 / −2.0 dB) and 4.4 / 1.9 dB for
+  mvdr_rtf with SPP. On SYN it is +2.0 dB SNR gain vs 0.9 for plain mvdr_rtf. With plain MVDR the DF3 mask is a little below
+  GTCRN ‡ on SYN (−0.37 dB SNR gain) and about equal on RealMAN. The smoke-test value (−0.87 dB) was an 8-item artefact; the full
+  run is +0.67 dB. With plain MVDR the DenseUNet mask is better than DF3 (RealMAN 2.3 / 2.9 dB SNR gain / SI-SDRi vs
+  1.5 / 1.8), but with mvdr_rtf it is much worse (2.2 / 1.8 vs 6.7 / 3.3) and it costs 58 % of a P-core, so DF3 + mvdr_rtf is
+  the combination to keep.
+- **AEC (1 × 1).** The classical post-filter `pf` closes a large part of the gap to the neural RES: pbfdaf → pf gives
+  ERLE 22.2 dB (pbfdaf alone 15.6, Δ +6.6 [+5.8, +7.5]) with the near-end in double talk unchanged (12.2 vs 13.5 dB, n.s.),
+  against DTLN ‡ 31.2 / 13.0. Adding `dfn3_rs` after `pf` reaches **ERLE 47.6 (SYN), 30.6 (SMARD), 29.6 dB (AECC)**, i.e. at
+  or above DTLN-aec ‡ (AECC Δ +0.6 n.s.; DNSMOS +0.23 for the licence-clean chain), but the near-end in double talk drops to
+  5.3 dB (DTLN ‡ 13.0, Δ +7.7). pbfdaf → dfn3_rs without pf is in between (ERLE 23.5, DT near-end 8.6). DenseUNet as RES is
+  worse than DF3 on every set and costs 58 % of a core. `speex_mdf_res` adds +3.6 dB ERLE over speex_mdf (SYN; +1.7 SMARD,
+  +3.2 AECC) at unchanged near-end; tuning it did not help beyond noise. Cost: pf 0.6 % of a core, speex_mdf_res 0.2 %,
+  pf + dfn3_rs 6.4 %.
+- **Chain (structure B, interferer set syn_bench_aeci, uca6, wake-word lock, BF switch).** The **fully classical chain
+  lin AEC → MVDR → pf (with switch)** matches the DTLN ‡ chain on echo and near-end: ERLE 13.5 vs 14.4 dB (n.s.),
+  near-end SI-SDR 4.6 vs 4.1 dB (n.s.); only DNSMOS is lower (1.7 vs 2.3), as expected without a neural stage. Its cost is 3.5 % of a
+  P-core and 20 ms latency (DTLN ‡ chain, idle: 19 % without and 35 % with the switch, 32 ms). Adding `dfn3_rs` after pf raises ERLE to 21.3 dB (+6.9 over the
+  DTLN ‡ chain) and DNSMOS to 2.3, but the near-end falls to 2.5 dB (n.s. vs DTLN ‡) and the latency is 54 ms. The BF switch
+  helps the classical chain the same way it helped the ‡ chain (pf without switch: near-end 2.5 dB). Without an interferer
+  (syn_bench_aec / _aecn) BF is still not worth it, and the no-BF classical chain is close to the ‡ chain at high SNR
+  (near-end 12.2 vs 13.0, ERLE 22 vs 31 dB), but at 0–10 dB SNR the ‡ chain keeps a clear lead (near-end 9.8 vs 4.2 dB): pf
+  removes echo, not noise, and dfn3_rs after it costs near-end. A licence-clean RES that keeps the near-end under
+  noise still needs training.
+
+Idle compute of the new modules (1 thread, P-core cpu 0, 16 kHz unless noted; block mean / p99, RTF; no missed deadline
+except DenseUNet mask-MVDR, 0.02 % of blocks):
+
+| module | block mean / p99 | RTF | alg. latency |
+|---|---|---|---|
+| rnnoise (48 k) | 0.28 / 0.30 ms | 0.028 | 20 ms |
+| rnnoise_rs | 0.33 / 0.36 ms | 0.033 | 24 ms |
+| dfn3_rs | 0.59 / 0.62 ms | 0.059 | 34 ms |
+| pbfdaf → pf (1 × 1) | 0.06 / 0.06 ms | 0.006 | 10 ms |
+| speex_mdf_res (1 × 1) | 0.02 / 0.03 ms | 0.002 | 10 ms |
+| pbfdaf → dfn3_rs / pbfdaf → pf → dfn3_rs | 0.64 / 0.67 ms | 0.065 / 0.064 | 34 / 44 ms |
+| pbfdaf → DenseUNet LL | 4.59 / 4.73 ms | 0.575 | 24 ms |
+| srp_phat_mask (M = 6) | 0.60 / 0.67 ms | 0.060 | 0 ms |
+| mvdr / mvdr_rtf + DF3 mask (M = 6) | 0.66 / 0.69, 0.72 / 0.75 ms | 0.066 / 0.072 | 44 ms |
+| mvdr + DenseUNet mask (M = 6) | 5.75 / 9.25 ms | 0.577 | 40 ms |
+| chain A, pf per mic, no BF (M = 6) / + dfn3_rs | 0.31 / 0.32, 0.90 / 0.94 ms | 0.031 / 0.091 | 10 / 44 ms |
+| chain B, MVDR + pf + switch / + dfn3_rs | 0.35 / 0.36, 0.94 / 0.98 ms | 0.035 / 0.094 | 20 / 54 ms |
+| chain B, MVDR + dfn3_rs as RES + switch | 1.79 / 1.86 ms | 0.180 | 44 ms |
+
+The 8-worker quality runs show DenseUNet at RTF ≈ 1.0. That is the loaded E-core number; idle it is 0.575, as before.
+
+Note on the SpeexDSP runs: on two AECC runs `run.json` lists one "error". It is SpeexDSP's own warning that the filter
+diverged and was reset ("echo canceller … got slapped"); all 32 items have output and are scored.
+
+### Design P0 completion: NLMS and GEV (2026-12-21)
+
+Checked against the P0 list in `design/algorithm_candidates.yaml` / `design/Algorithm_Survey_Report.md`: apart from the
+AI DoA that needs training, only two P0 items had no module, **`aec_nlms`** (classical, "short-tail wiring diagnostic, not
+the long-tail baseline") and the **GEV half of `ns/bf_mask_mvdr_gev`**. Everything else (OM-LSA / LSA / Wiener, WebRTC
+NS, DF3, DenseUNet LL, GTCRN ‡, mask-MVDR, GCC / SRP-PHAT, DAS, MVDR, PBFDAF, SpeexDSP MC-MDF, AEC3, MS ONNX ‡,
+MC-AEC → BF → DF3 = `pipe_lin_mvdr_dfn3_synaec48k`) was already in. 39 new configs (423 in total; the 384 earlier ones are
+unchanged), paired comparisons in `results/p0_paired_compare.md`, idle timing in `results/w3_timing_local`. Tests: 33 C++
+(new: `nlms` in the M6R1 AEC suite incl. a Geigel double-talk check; `gev` in `Bf.MvdrFamilyPointInterferer`), latency
+declared = measured.
+
+| module | what it is | alg. latency | idle RTF (1 thread, P-core) |
+|---|---|---|---|
+| `nlms` | time-domain NLMS, 128 ms per mic × ref, mu 0.5, δ 0.1·L·P_x; optional Geigel DTD; divergence reset on 0.25 s smoothed energies | 0 ms | 1 × 1: 0.016 (16 k), 0.135 (48 k); M = 6, 16 k: 0.091 |
+| `gev` | max-SNR beamformer + BAN (Warsitz & Haeb-Umbach 2007; pb_bss). Shares the mvdr_rtf path: the gated eigenvector z = (R_n + L I)⁻¹ h, BAN gives w = w_mvdr_rtf · √(mean_m \|h_m\|²), zero target phase at the ref mic → same output SNR per bin as mvdr_rtf, average-mic instead of ref-mic target gain (not distortionless) | 10 ms (+ DF3 mask: 44 ms) | M = 6: 0.014 (16 k), 0.039 (48 k); + DF3 mask 0.071 |
+
+Results (paired, Δ = second − first):
+
+- **Tuned GEV is the strongest noise reducer on RealMAN.** With the dev-tuned mvdr_rtf params (the two share the same
+  statistics; `bf_gev_tuned_estimated_*`), estimated steering: SNR gain 10.1 vs 8.0 dB for tuned mvdr_rtf (Δ +2.0
+  [+1.4, +2.5], 92 % of items), SI-SDRi +0.6, DNSMOS +0.11, SDI 0.26 dB worse. SYN 16 / 48 k: +0.1 / +0.2 dB SNR gain,
+  SI-SDRi −0.2 dB.
+- **Against mvdr_rtf + DF3 mask (RealMAN) it is a trade-off:** SNR gain +3.4 dB [+0.3, +6.1], NR +3.5 dB, DNSMOS +0.16,
+  but SDI −2.2 dB worse, ESTOI −0.063, PESQ −0.05, SI-SDRi n.s. (2.6 vs 3.3). GEV removes more noise, the DF3-mask
+  mvdr_rtf keeps more speech. GEV is classical and costs 1.4 % of a core; the mask version 7.2 % and 44 ms.
+- **Default params:** GEV vs mvdr_rtf +0.85 dB SNR gain on RealMAN [+0.53, +1.15], equal on SYN; with DF3 / DenseUNet /
+  GTCRN ‡ masks equal to mvdr_rtf (n.s.) with 0.2–0.4 dB more SDI. Meetings (DNSMOS): AMI +0.07, DiPCo n.s.
+- **NLMS** matches pbfdaf_vss on far-end echo (SYN 1 × 1 ERLE 14.8 vs 15.6 n.s.; M → M 13.7 vs 14.7 n.s.; SMARD 12.1 vs
+  10.0 n.s.; AECC 6.4 vs 4.7, +1.7 [+0.5, +3.2]), but **without double-talk control the near end is destroyed**
+  (DT near-end −3.2 vs 13.5 dB; 48 k −7.4 vs 14.0). The Geigel DTD with a fixed threshold 0.5 brings SYN back to +2.1 dB,
+  but on the real recordings it holds adaptation most of the time (AECC ERLE 0.5 dB): its threshold depends on the
+  echo-path gain and would need per-device calibration. As designed, NLMS stays a wiring diagnostic; PBFDAF stays the
+  baseline.
 
 ## Findings and caveats
 
@@ -753,7 +886,10 @@ stays a CPU model unless an FP16-aware variant is made. The NPU executed every i
 - **BF:** use MVDR (SPP) for apertures of about 10 cm or more, and mvdr_rtf for the small ring. The noise-statistics
   estimator is worth more than the beamformer type (oracle noise is +0.7 to +2.7 dB). SD is the data-independent fallback.
   A single-channel NS mask does not supply better noise statistics (mask-MVDR loses 0.7–1.6 dB SNR gain). Use the neural
-  NS as a post-filter on the BF output instead (W7 cascade).
+  NS as a post-filter on the BF output instead (W7 cascade). Update (2026-12-21): with the tuned mvdr_rtf params, `gev`
+  (GEV + BAN) gives the largest SNR gain on RealMAN (10.1 dB, +2.0 over tuned mvdr_rtf), at somewhat more target
+  distortion; mvdr_rtf + DF3 mask keeps more speech (ESTOI +0.06). Choose by whether noise reduction or intelligibility
+  matters more.
 - **DoA:** the single-target tracker is the steering source. Moving and multi-talker scenes need either a
   multi-target tracker or the raw estimate. Tracker parameters need a dev set with moving / multi-talker scenes
   first: SYN has none, and LOCATA is a test set. The uca4 array is too small for robust single-peak SRP.
@@ -765,8 +901,9 @@ stays a CPU model unless an FP16-aware variant is made. The NPU executed every i
   - Neural AECs alone (ms_aec ‡, DTLN-aec ‡) do not reach pbfdaf's near-end. **Linear pbfdaf followed by a neural
     residual-echo suppressor is the best structure measured:** pbfdaf → DTLN 512 has AEC3's ERLE with pbfdaf's
     near-end (+11 dB over AEC3 in double talk); pbfdaf → ms_aec gives 7 dB more ERLE for 2 dB near-end and is cheaper.
-    Both RES models are research-only, so the product path needs a licence-clean RES (classical post-filter or own
-    training); the cascade structure itself is in place.
+    Both RES models are research-only. **Licence-clean replacements (2026-12-20, section "Training-free completion"):**
+    pbfdaf → pf keeps the near-end (12.2 dB) at 22 dB ERLE; pbfdaf → pf → dfn3_rs reaches DTLN's ERLE but loses near-end
+    in double talk (5.3 dB). Matching DTLN on both at once still needs a trained RES.
 - **Full chain:** without an interfering talker (syn_bench_aec at 20–30 dB SNR, syn_bench_aecn at 0–10 dB) the best
   chain is AEC (pbfdaf → DTLN ‡) → NS without BF; no BF tested (adaptive, static, chain-tuned, oracle-steered) improves
   the near-end, because DTLN already removes the diffuse noise. **With a competing talker (syn_bench_aeci) the BF earns
@@ -777,26 +914,30 @@ stays a CPU model unless an FP16-aware variant is made. The NPU executed every i
   gain, tuned on syn_dev_aeci) keeps that gain and removes the losses at SIR 5–10 dB: +1.1 dB [+0.7, +1.7] near-end
   over the no-BF chain across all SIRs, and −0.8 dB near-end / +5.7 dB ERLE without an interferer. Recommended:
   structure B (linear AEC per mic → MVDR → RES on the beam ∥ RES on the ref mic → G-weighted blend → optional NS),
-  steered by a held wake-word direction. **Next:** re-locking for moving talkers; a licence-clean RES (DTLN ‡ does
+  steered by a held wake-word direction. Licence-clean form (2026-12-20): the same structure with `pf` as RES equals the
+  DTLN ‡ chain on near-end and ERLE in the interferer set at 3.5 % of a core and 20 ms; under 0–10 dB noise it trails by
+  about 5 dB near-end. **Next:** re-locking for moving talkers; a licence-clean RES (DTLN ‡ does
   most of the chain's echo and noise reduction and now runs twice); test the switch on real recordings.
 - **Data:** real multi-mic echo recordings on the PTL 358H remain the main gap (protocol §7).
 
 ## Not done in this round
 
 - AEC M sweep (uca4 / uca8 / ula6 exist in syn_bench_aec, but the configs use uca6 only) and R = 2.
-- Single-channel AEC variants in the algorithm guide that are not implemented: NLMS (wiring check), FDKF (double-talk
-  / re-convergence comparator, P1), and SpeexDSP's statistical residual echo suppressor. The latter is coupled to the
-  preprocessor's noise suppression, so its output could not be scored as AEC alone.
+- FDKF (double-talk / re-convergence comparator, P1) is not implemented. NLMS (the P0 wiring check) is in since
+  2026-12-21 (`nlms`, see "Design P0 completion"). SpeexDSP's residual echo suppressor is now in (`speex_mdf_res`, 2026-12-20); it runs
+  with the preprocessor's denoiser on, so its scores include some noise suppression.
+- Training-free round (2026-12-20): the new modules ran on the same sets as their neighbours (full tables). The licence-clean
+  chains ran on uca6 / ula6 (aeci), uca6 (aec / aecn); no SMARD chain runs. `pf` and `speex_mdf_res` were tuned on
+  syn_dev_aec only; dfn3_rs and RNNoise use default models.
 - Full chain (structures A and B): uca6 on syn_bench_aec (high SNR) and syn_bench_aecn (0–10 dB); uca6 and ula6 on
   syn_bench_aeci (interferer, 16 near-end items per array, so per-SIR cells are small); no SMARD / real recordings;
   steering: tracker, oracle and the emulated wake-word lock (static talkers only); the BF switch was tuned on
   syn_dev_aeci and run with MVDR + quiet lock only (not with MPDR, oracle or tracker steering, nor on syn_bench_aec);
   the BFs themselves use default parameters in the interferer chains (not tuned on syn_dev_aeci). Inside the chains the AEC runs with filter_ms 200, not the tuned 100.
 - AI modules: the 16 kHz models (GTCRN, DenseUNet, MS AEC, DTLN-aec) have no DNS 5 / 48 kHz runs, and DF3 (48 kHz only) has no
-  DiPCo / AMI runs (16 kHz recordings). No LOCATA / STARSS runs. Idle timing covers 16 SYN items per module, not the full
+  DiPCo / AMI runs (16 kHz recordings; `dfn3_rs` now covers them). No LOCATA / STARSS runs of the NS models. Idle timing covers 16 SYN items per module, not the full
   sets. No GPU runs of the test sets (only the per-device micro-benchmark); no GTCRN on the NPU (does not compile); no
-  DF3 on the GPU (compile fails). DTLN-aec: 256 units not run; no FP16-aware variant for the NPU. No mask-MVDR with
-  `mask_ns: denseunet_ll` or `dfn3`.
+  DF3 on the GPU (compile fails). DTLN-aec: 256 units not run; no FP16-aware variant for the NPU.
 - AI / hybrid DoA comparator (W4 plan, P1): not done in this round. The candidates (Cross3D, SELDnet-style DCASE
   baselines) are trained for their own array geometries, so a comparator on our arrays needs training or fine-tuning
   first.
@@ -815,17 +956,21 @@ Generated by `python scripts/w3_report.py results/w3`.
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
 | ns_denseunet_ll_ami | ami_es2008a_array1_min2s | 82 | – | – | – | – | – | 1.4 (1.4) | 2.1 (2.1) | 0.722 (0.738) | 2.7 (2.7) | 3.7 (3.8) | – | 24.0 (24.0) | 10003.8 (11349.9) | 1.2 (1.4) |
 | ns_denseunet_ll_npu_ami | ami_es2008a_array1_min2s | 82 | – | – | – | – | – | 1.4 (1.4) | 2.1 (2.1) | 0.717 (0.741) | 2.7 (2.7) | 3.7 (3.8) | – | 24.0 (24.0) | 15838.2 (17382.2) | 1.8 (2.1) |
+| ns_dfn3_rs_ami | ami_es2008a_array1_min2s | 82 | – | – | – | – | – | 1.4 (1.4) | 2.3 (2.3) | 0.878 (0.875) | 2.8 (2.8) | 4.0 (4.0) | – | 34.0 (34.0) | 1777.8 (1317.6) | 0.161 (0.122) |
 | ns_gtcrn_ami ‡ | ami_es2008a_array1_min2s | 82 | – | – | – | – | – | 1.4 (1.4) | 2.2 (2.2) | 0.817 (0.804) | 2.7 (2.7) | 3.9 (3.9) | – | 16.0 (16.0) | 930.5 (604.9) | 0.032 (0.034) |
 | ns_lsa_ami | ami_es2008a_array1_min2s | 82 | – | – | – | – | – | 1.4 (1.4) | 1.8 (1.8) | 0.441 (0.400) | 2.4 (2.4) | 3.0 (3.1) | – | 10.0 (10.0) | 17.4 (18.6) | 0.001 (0.001) |
 | ns_omlsa_ami | ami_es2008a_array1_min2s | 82 | – | – | – | – | – | 1.4 (1.4) | 2.0 (1.9) | 0.580 (0.592) | 2.5 (2.5) | 3.4 (3.4) | – | 10.0 (10.0) | 41.8 (43.4) | 0.004 (0.004) |
+| ns_rnnoise_rs_ami | ami_es2008a_array1_min2s | 82 | – | – | – | – | – | 1.4 (1.4) | 2.2 (2.3) | 0.842 (0.869) | 2.7 (2.8) | 3.9 (4.0) | – | 24.0 (24.0) | 724.2 (444.9) | 0.043 (0.041) |
 | ns_speex_ns_ami | ami_es2008a_array1_min2s | 82 | – | – | – | – | – | 1.4 (1.4) | 1.9 (1.9) | 0.461 (0.417) | 2.4 (2.5) | 3.2 (3.3) | – | 10.0 (10.0) | 34.3 (30.0) | 0.001 (0.001) |
 | ns_webrtc_ns_ami | ami_es2008a_array1_min2s | 82 | – | – | – | – | – | 1.4 (1.4) | 1.9 (1.8) | 0.469 (0.468) | 2.4 (2.4) | 3.2 (3.3) | – | 6.0 (6.0) | 11.1 (11.4) | 0.001 (0.001) |
 | ns_wiener_ami | ami_es2008a_array1_min2s | 82 | – | – | – | – | – | 1.4 (1.4) | 1.9 (1.8) | 0.544 (0.517) | 2.5 (2.5) | 3.3 (3.4) | – | 10.0 (10.0) | 17.8 (18.6) | 0.001 (0.001) |
 | ns_denseunet_ll_dipco | dipco_eval_u03_min2s | 1389 | – | – | – | – | – | 1.5 (1.6) | 1.9 (1.9) | 0.386 (0.379) | 2.5 (2.5) | 3.6 (3.6) | – | 24.0 (24.0) | 9886.5 (10586.4) | 1.2 (1.3) |
 | ns_denseunet_ll_npu_dipco | dipco_eval_u03_min2s | 1389 | – | – | – | – | – | 1.5 (1.6) | 1.9 (1.9) | 0.405 (0.400) | 2.5 (2.5) | 3.6 (3.7) | – | 24.0 (24.0) | 16719.5 (17523.6) | 2.0 (2.1) |
+| ns_dfn3_rs_dipco | dipco_eval_u03_min2s | 1389 | – | – | – | – | – | 1.5 (1.6) | 2.0 (2.0) | 0.446 (0.441) | 2.5 (2.5) | 3.9 (3.9) | – | 34.0 (34.0) | 1707.5 (1327.4) | 0.153 (0.119) |
 | ns_gtcrn_dipco ‡ | dipco_eval_u03_min2s | 1389 | – | – | – | – | – | 1.5 (1.6) | 2.0 (2.0) | 0.474 (0.470) | 2.5 (2.5) | 3.8 (3.8) | – | 16.0 (16.0) | 589.0 (598.3) | 0.031 (0.034) |
 | ns_lsa_dipco | dipco_eval_u03_min2s | 1389 | – | – | – | – | – | 1.5 (1.6) | 1.8 (1.8) | 0.237 (0.236) | 2.4 (2.4) | 3.1 (3.1) | – | 10.0 (10.0) | 18.4 (19.7) | 0.001 (0.002) |
 | ns_omlsa_dipco | dipco_eval_u03_min2s | 1389 | – | – | – | – | – | 1.5 (1.6) | 1.8 (1.8) | 0.298 (0.296) | 2.4 (2.4) | 3.2 (3.3) | – | 10.0 (10.0) | 42.3 (44.1) | 0.004 (0.004) |
+| ns_rnnoise_rs_dipco | dipco_eval_u03_min2s | 1389 | – | – | – | – | – | 1.5 (1.6) | 2.0 (2.0) | 0.449 (0.451) | 2.5 (2.5) | 3.8 (3.9) | – | 24.0 (24.0) | 416.9 (381.3) | 0.039 (0.034) |
 | ns_speex_ns_dipco | dipco_eval_u03_min2s | 1389 | – | – | – | – | – | 1.5 (1.6) | 1.7 (1.7) | 0.177 (0.171) | 2.3 (2.3) | 3.2 (3.3) | – | 10.0 (10.0) | 43.8 (40.1) | 0.001 (0.001) |
 | ns_webrtc_ns_dipco | dipco_eval_u03_min2s | 1389 | – | – | – | – | – | 1.5 (1.6) | 1.8 (1.8) | 0.286 (0.286) | 2.4 (2.4) | 3.3 (3.4) | – | 6.0 (6.0) | 12.2 (12.4) | 0.001 (0.001) |
 | ns_wiener_dipco | dipco_eval_u03_min2s | 1389 | – | – | – | – | – | 1.5 (1.6) | 1.8 (1.8) | 0.280 (0.280) | 2.4 (2.4) | 3.2 (3.3) | – | 10.0 (10.0) | 18.7 (19.9) | 0.001 (0.002) |
@@ -833,6 +978,7 @@ Generated by `python scripts/w3_report.py results/w3`.
 | ns_dfn3_npu_dns5hs | dns5_dev_test_headset | 641 | – | – | – | – | – | 2.3 (2.3) | 2.9 (3.0) | 0.556 (0.480) | 3.2 (3.3) | 4.0 (4.1) | – | 30.0 (30.0) | 2390.0 (2377.7) | 0.211 (0.213) |
 | ns_lsa_dns5hs | dns5_dev_test_headset | 641 | – | – | – | – | – | 2.3 (2.3) | 2.4 (2.4) | 0.078 (0.042) | 3.2 (3.3) | 2.9 (2.9) | – | 10.0 (10.0) | 49.1 (50.8) | 0.004 (0.004) |
 | ns_omlsa_dns5hs | dns5_dev_test_headset | 641 | – | – | – | – | – | 2.3 (2.3) | 2.4 (2.4) | 0.097 (0.047) | 3.2 (3.3) | 2.9 (3.0) | – | 10.0 (10.0) | 123.7 (135.0) | 0.011 (0.012) |
+| ns_rnnoise_dns5hs | dns5_dev_test_headset | 641 | – | – | – | – | – | 2.3 (2.3) | 2.8 (2.9) | 0.453 (0.422) | 3.1 (3.2) | 4.0 (4.0) | – | 20.0 (20.0) | 396.6 (411.1) | 0.035 (0.038) |
 | ns_speex_ns_dns5hs | dns5_dev_test_headset | 641 | – | – | – | – | – | 2.3 (2.3) | 2.4 (2.4) | 0.096 (0.057) | 3.2 (3.3) | 2.9 (3.0) | – | 10.0 (10.0) | 99.9 (96.6) | 0.003 (0.003) |
 | ns_webrtc_ns_dns5hs | dns5_dev_test_headset | 641 | – | – | – | – | – | 2.3 (2.3) | 2.4 (2.4) | 0.081 (0.053) | 3.1 (3.2) | 3.0 (3.1) | – | 7.0 (7.0) | 17.4 (18.1) | 0.001 (0.002) |
 | ns_wiener_dns5hs | dns5_dev_test_headset | 641 | – | – | – | – | – | 2.3 (2.3) | 2.4 (2.4) | 0.075 (0.039) | 3.2 (3.3) | 2.9 (3.0) | – | 10.0 (10.0) | 50.1 (50.8) | 0.004 (0.004) |
@@ -840,15 +986,18 @@ Generated by `python scripts/w3_report.py results/w3`.
 | ns_dfn3_npu_dns5sp | dns5_dev_test_speakerphone | 600 | – | – | – | – | – | 2.2 (2.2) | 2.9 (3.0) | 0.718 (0.703) | 3.3 (3.4) | 3.9 (4.0) | – | 30.0 (30.0) | 2368.5 (2369.0) | 0.211 (0.212) |
 | ns_lsa_dns5sp | dns5_dev_test_speakerphone | 600 | – | – | – | – | – | 2.2 (2.2) | 2.3 (2.3) | 0.115 (0.061) | 3.3 (3.4) | 2.6 (2.6) | – | 10.0 (10.0) | 53.9 (54.9) | 0.004 (0.004) |
 | ns_omlsa_dns5sp | dns5_dev_test_speakerphone | 600 | – | – | – | – | – | 2.2 (2.2) | 2.4 (2.3) | 0.122 (0.062) | 3.2 (3.4) | 2.6 (2.6) | – | 10.0 (10.0) | 128.6 (136.2) | 0.011 (0.011) |
+| ns_rnnoise_dns5sp | dns5_dev_test_speakerphone | 600 | – | – | – | – | – | 2.2 (2.2) | 2.8 (2.9) | 0.602 (0.590) | 3.1 (3.2) | 3.9 (4.0) | – | 20.0 (20.0) | 402.8 (417.3) | 0.035 (0.038) |
 | ns_speex_ns_dns5sp | dns5_dev_test_speakerphone | 600 | – | – | – | – | – | 2.2 (2.2) | 2.3 (2.3) | 0.117 (0.078) | 3.2 (3.4) | 2.6 (2.6) | – | 10.0 (10.0) | 72.9 (64.8) | 0.003 (0.003) |
 | ns_webrtc_ns_dns5sp | dns5_dev_test_speakerphone | 600 | – | – | – | – | – | 2.2 (2.2) | 2.4 (2.3) | 0.124 (0.089) | 3.2 (3.3) | 2.7 (2.7) | – | 7.0 (7.0) | 17.2 (18.3) | 0.001 (0.002) |
 | ns_wiener_dns5sp | dns5_dev_test_speakerphone | 600 | – | – | – | – | – | 2.2 (2.2) | 2.3 (2.3) | 0.106 (0.059) | 3.2 (3.4) | 2.6 (2.6) | – | 10.0 (10.0) | 54.4 (54.6) | 0.004 (0.004) |
 | ns_denseunet_ll_npu_realman16k | realman_test_sub6_16k | 350 | -6.8 (-6.1) | 3.2 (1.7) | 1.1 (1.1) | 1.3 (1.2) | 0.575 (0.598) | 1.4 (1.4) | 2.0 (2.0) | 0.582 (0.569) | 2.6 (2.5) | 3.5 (3.6) | – | 24.0 (24.0) | 16945.5 (17417.8) | 2.0 (2.1) |
 | ns_denseunet_ll_realman16k | realman_test_sub6_16k | 350 | -6.8 (-6.1) | 3.2 (1.7) | 1.1 (1.1) | 1.3 (1.2) | 0.577 (0.594) | 1.4 (1.4) | 2.0 (2.0) | 0.593 (0.571) | 2.6 (2.5) | 3.6 (3.6) | – | 24.0 (24.0) | 9873.8 (11029.5) | 1.2 (1.3) |
+| ns_dfn3_rs_realman16k | realman_test_sub6_16k | 350 | -6.8 (-6.1) | 4.7 (3.9) | 1.1 (1.1) | 1.4 (1.3) | 0.598 (0.641) | 1.4 (1.4) | 2.3 (2.3) | 0.861 (0.871) | 2.8 (2.8) | 4.0 (4.0) | – | 34.0 (34.0) | 1853.9 (1432.2) | 0.156 (0.121) |
 | ns_gtcrn_realman16k ‡ | realman_test_sub6_16k | 350 | -6.8 (-6.1) | 2.5 (1.7) | 1.1 (1.1) | 1.3 (1.2) | 0.580 (0.607) | 1.4 (1.4) | 2.1 (2.0) | 0.614 (0.614) | 2.6 (2.6) | 3.7 (3.8) | – | 16.0 (16.0) | 728.1 (612.6) | 0.031 (0.034) |
 | ns_lsa_realman16k | realman_test_sub6_16k | 350 | -6.8 (-6.1) | 2.2 (1.9) | 1.1 (1.1) | 1.3 (1.2) | 0.552 (0.561) | 1.4 (1.4) | 1.8 (1.7) | 0.320 (0.310) | 2.3 (2.3) | 3.0 (3.1) | – | 10.0 (10.0) | 18.0 (18.6) | 0.001 (0.001) |
 | ns_omlsa_realman16k | realman_test_sub6_16k | 350 | -6.8 (-6.1) | 2.4 (2.0) | 1.1 (1.1) | 1.3 (1.2) | 0.551 (0.559) | 1.4 (1.4) | 1.9 (1.8) | 0.448 (0.453) | 2.4 (2.4) | 3.3 (3.4) | – | 10.0 (10.0) | 41.8 (43.0) | 0.004 (0.004) |
 | ns_omlsa_tuned_realman16k | realman_test_sub6_16k | 350 | -6.8 (-6.1) | 2.4 (2.0) | 1.1 (1.1) | 1.3 (1.2) | 0.550 (0.558) | 1.4 (1.4) | 1.9 (1.9) | 0.484 (0.494) | 2.5 (2.4) | 3.4 (3.5) | – | 10.0 (10.0) | 37.9 (37.3) | 0.003 (0.003) |
+| ns_rnnoise_rs_realman16k | realman_test_sub6_16k | 350 | -6.8 (-6.1) | 3.4 (2.8) | 1.1 (1.1) | 1.3 (1.2) | 0.555 (0.589) | 1.4 (1.4) | 2.3 (2.2) | 0.815 (0.864) | 2.7 (2.7) | 3.9 (4.0) | – | 24.0 (24.0) | 524.5 (468.8) | 0.042 (0.044) |
 | ns_speex_ns_realman16k | realman_test_sub6_16k | 350 | -6.8 (-6.1) | 0.925 (0.931) | 1.1 (1.1) | 1.2 (1.1) | 0.523 (0.536) | 1.4 (1.4) | 1.8 (1.7) | 0.315 (0.300) | 2.3 (2.3) | 3.1 (3.2) | – | 10.0 (10.0) | 33.0 (30.4) | 0.001 (0.001) |
 | ns_webrtc_ns_realman16k | realman_test_sub6_16k | 350 | -6.8 (-6.1) | -0.092 (-0.419) | 1.1 (1.1) | 1.2 (1.2) | 0.526 (0.545) | 1.4 (1.4) | 1.9 (1.8) | 0.426 (0.451) | 2.4 (2.4) | 3.3 (3.4) | – | 6.0 (6.0) | 13.6 (12.3) | 0.001 (0.001) |
 | ns_wiener_realman16k | realman_test_sub6_16k | 350 | -6.8 (-6.1) | 2.4 (2.0) | 1.1 (1.1) | 1.3 (1.2) | 0.554 (0.564) | 1.4 (1.4) | 1.8 (1.8) | 0.408 (0.393) | 2.4 (2.4) | 3.2 (3.3) | – | 10.0 (10.0) | 21.7 (19.5) | 0.002 (0.002) |
@@ -856,12 +1005,15 @@ Generated by `python scripts/w3_report.py results/w3`.
 | ns_dfn3_raw_realman48k | realman_test_sub6_48k | 350 | -6.8 (-6.2) | -7.9 (-3.1) | 1.1 (1.1) | 1.3 (1.1) | 0.435 (0.375) | 1.4 (1.4) | 2.2 (2.1) | 0.733 (0.775) | 2.7 (2.7) | 3.9 (4.0) | 0.837 (0.566) | 30.0 (30.0) | 1767.2 (1413.7) | 0.155 (0.119) |
 | ns_dfn3_realman48k | realman_test_sub6_48k | 350 | -6.8 (-6.2) | 4.5 (3.7) | 1.1 (1.1) | 1.5 (1.3) | 0.623 (0.666) | 1.4 (1.4) | 2.4 (2.4) | 0.924 (0.935) | 2.8 (2.8) | 4.0 (4.0) | 1.1 (0.9) | 30.0 (30.0) | 1768.1 (1477.3) | 0.154 (0.120) |
 | ns_omlsa_realman48k | realman_test_sub6_48k | 350 | -6.8 (-6.2) | 2.3 (1.9) | 1.1 (1.1) | 1.3 (1.2) | 0.551 (0.560) | 1.4 (1.4) | 1.9 (1.8) | 0.452 (0.456) | 2.4 (2.4) | 3.3 (3.4) | 1.6 (1.4) | 10.0 (10.0) | 112.2 (104.2) | 0.010 (0.010) |
+| ns_rnnoise_realman48k | realman_test_sub6_48k | 350 | -6.8 (-6.2) | 3.3 (2.6) | 1.1 (1.1) | 1.3 (1.2) | 0.541 (0.582) | 1.4 (1.4) | 2.2 (2.2) | 0.807 (0.848) | 2.7 (2.7) | 3.9 (4.0) | 0.929 (0.788) | 20.0 (20.0) | 397.7 (421.5) | 0.034 (0.029) |
 | ns_denseunet_ll_npu_synenh16k | syn_bench_enh_16k | 128 | 2.7 (3.1) | 4.7 (4.7) | 1.2 (1.1) | 1.5 (1.4) | 0.684 (0.684) | 1.3 (1.1) | 2.5 (2.6) | 1.2 (1.2) | 3.0 (3.1) | 3.4 (3.6) | – | 24.0 (24.0) | 17352.8 (17310.6) | 2.1 (2.1) |
 | ns_denseunet_ll_synenh16k | syn_bench_enh_16k | 128 | 2.7 (3.1) | 4.7 (4.8) | 1.2 (1.1) | 1.5 (1.4) | 0.684 (0.683) | 1.3 (1.1) | 2.5 (2.6) | 1.2 (1.2) | 3.0 (3.1) | 3.4 (3.6) | – | 24.0 (24.0) | 9905.7 (10496.5) | 1.2 (1.2) |
+| ns_dfn3_rs_synenh16k | syn_bench_enh_16k | 128 | 2.7 (3.1) | 3.8 (4.2) | 1.2 (1.1) | 1.6 (1.6) | 0.676 (0.690) | 1.3 (1.1) | 2.8 (2.8) | 1.4 (1.5) | 3.1 (3.1) | 3.9 (4.0) | – | 34.0 (34.0) | 1775.2 (1512.0) | 0.166 (0.146) |
 | ns_gtcrn_synenh16k ‡ | syn_bench_enh_16k | 128 | 2.7 (3.1) | 6.1 (5.5) | 1.2 (1.1) | 1.7 (1.7) | 0.713 (0.717) | 1.3 (1.1) | 2.6 (2.6) | 1.2 (1.3) | 2.9 (3.0) | 3.7 (3.8) | – | 16.0 (16.0) | 563.1 (590.1) | 0.032 (0.035) |
 | ns_lsa_synenh16k | syn_bench_enh_16k | 128 | 2.7 (3.1) | 3.8 (3.4) | 1.2 (1.1) | 1.4 (1.3) | 0.656 (0.656) | 1.3 (1.1) | 1.8 (1.8) | 0.506 (0.362) | 2.4 (2.6) | 2.1 (2.0) | – | 10.0 (10.0) | 18.4 (19.4) | 0.001 (0.001) |
 | ns_omlsa_synenh16k | syn_bench_enh_16k | 128 | 2.7 (3.1) | 3.9 (3.5) | 1.2 (1.1) | 1.5 (1.4) | 0.656 (0.654) | 1.3 (1.1) | 2.0 (2.0) | 0.677 (0.688) | 2.6 (2.9) | 2.4 (2.4) | – | 10.0 (10.0) | 43.9 (46.4) | 0.004 (0.004) |
 | ns_omlsa_tuned_synenh16k | syn_bench_enh_16k | 128 | 2.7 (3.1) | 4.0 (3.5) | 1.2 (1.1) | 1.5 (1.4) | 0.657 (0.652) | 1.3 (1.1) | 2.1 (2.1) | 0.728 (0.726) | 2.6 (2.9) | 2.5 (2.6) | – | 10.0 (10.0) | 37.4 (37.1) | 0.003 (0.003) |
+| ns_rnnoise_rs_synenh16k | syn_bench_enh_16k | 128 | 2.7 (3.1) | 1.9 (2.2) | 1.2 (1.1) | 1.3 (1.2) | 0.603 (0.623) | 1.3 (1.1) | 2.5 (2.6) | 1.2 (1.2) | 2.8 (2.9) | 3.7 (3.8) | – | 24.0 (24.0) | 633.3 (498.7) | 0.043 (0.046) |
 | ns_speex_ns_synenh16k | syn_bench_enh_16k | 128 | 2.7 (3.1) | 3.2 (2.9) | 1.2 (1.1) | 1.4 (1.3) | 0.648 (0.650) | 1.3 (1.1) | 1.9 (1.9) | 0.523 (0.391) | 2.4 (2.6) | 2.1 (2.0) | – | 10.0 (10.0) | 16.3 (11.6) | 0.001 (0.001) |
 | ns_webrtc_ns_synenh16k | syn_bench_enh_16k | 128 | 2.7 (3.1) | 1.0 (0.9) | 1.2 (1.1) | 1.5 (1.4) | 0.631 (0.636) | 1.3 (1.1) | 2.0 (2.0) | 0.631 (0.548) | 2.5 (2.9) | 2.3 (2.3) | – | 6.0 (6.0) | 12.0 (12.1) | 0.001 (0.001) |
 | ns_wiener_synenh16k | syn_bench_enh_16k | 128 | 2.7 (3.1) | 3.9 (3.6) | 1.2 (1.1) | 1.4 (1.4) | 0.656 (0.654) | 1.3 (1.1) | 1.9 (2.0) | 0.605 (0.599) | 2.5 (2.8) | 2.3 (2.3) | – | 10.0 (10.0) | 21.1 (19.9) | 0.002 (0.001) |
@@ -871,6 +1023,7 @@ Generated by `python scripts/w3_report.py results/w3`.
 | ns_lsa_synenh48k | syn_bench_enh_48k | 128 | 2.8 (3.0) | 3.9 (3.4) | 1.2 (1.1) | 1.5 (1.4) | 0.661 (0.664) | 1.4 (1.1) | 1.9 (1.9) | 0.505 (0.457) | 2.4 (2.7) | 2.2 (2.0) | 0.013 (0.007) | 10.0 (10.0) | 64.7 (68.7) | 0.003 (0.004) |
 | ns_omlsa_synenh48k | syn_bench_enh_48k | 128 | 2.8 (3.0) | 4.1 (3.5) | 1.2 (1.1) | 1.5 (1.4) | 0.660 (0.661) | 1.4 (1.1) | 2.1 (2.2) | 0.658 (0.639) | 2.6 (2.9) | 2.5 (2.6) | 0.013 (0.007) | 10.0 (10.0) | 139.3 (148.3) | 0.011 (0.011) |
 | ns_omlsa_tuned_synenh48k | syn_bench_enh_48k | 128 | 2.8 (3.0) | 4.1 (3.5) | 1.2 (1.1) | 1.5 (1.4) | 0.661 (0.662) | 1.4 (1.1) | 2.1 (2.2) | 0.709 (0.703) | 2.7 (2.9) | 2.6 (2.7) | 0.013 (0.007) | 10.0 (10.0) | 124.6 (125.0) | 0.010 (0.010) |
+| ns_rnnoise_synenh48k | syn_bench_enh_48k | 128 | 2.8 (3.0) | 2.3 (2.8) | 1.2 (1.1) | 1.3 (1.3) | 0.614 (0.629) | 1.4 (1.1) | 2.6 (2.6) | 1.2 (1.3) | 2.9 (3.0) | 3.8 (3.9) | 0.015 (0.010) | 20.0 (20.0) | 411.9 (444.3) | 0.035 (0.034) |
 | ns_speex_ns_synenh48k | syn_bench_enh_48k | 128 | 2.8 (3.0) | 3.3 (2.7) | 1.2 (1.1) | 1.4 (1.3) | 0.653 (0.657) | 1.4 (1.1) | 1.9 (1.8) | 0.462 (0.353) | 2.4 (2.6) | 2.1 (2.0) | 0.016 (0.012) | 10.0 (10.0) | 107.6 (115.4) | 0.003 (0.003) |
 | ns_webrtc_ns_synenh48k | syn_bench_enh_48k | 128 | 2.8 (3.0) | 2.0 (1.5) | 1.2 (1.1) | 1.5 (1.4) | 0.636 (0.645) | 1.4 (1.1) | 1.9 (2.0) | 0.542 (0.502) | 2.5 (2.8) | 2.3 (2.4) | 2.0 (2.0) | 7.0 (7.0) | 17.5 (18.7) | 0.001 (0.002) |
 | ns_wiener_synenh48k | syn_bench_enh_48k | 128 | 2.8 (3.0) | 4.1 (3.5) | 1.2 (1.1) | 1.5 (1.4) | 0.661 (0.666) | 1.4 (1.1) | 2.0 (2.0) | 0.584 (0.550) | 2.6 (2.9) | 2.3 (2.4) | 0.013 (0.007) | 10.0 (10.0) | 65.1 (69.6) | 0.003 (0.004) |
@@ -881,21 +1034,33 @@ Generated by `python scripts/w3_report.py results/w3`.
 |---|---|---|---|---|---|---|---|---|---|---|
 | doa_gcc_phat_locata_b2 | locata_dev_benchmark2 | 11 | 6.7 (6.4) | 3.8 (3.3) | 0.837 (0.913) | 0.946 (0.957) | 0.791 (0.956) | 0.942 (0.956) | 1126.0 (1244.3) | 0.015 (0.016) |
 | doa_srp_phat_locata_b2 | locata_dev_benchmark2 | 11 | 5.5 (5.7) | 3.1 (2.9) | 0.903 (0.934) | 0.967 (0.983) | 0.806 (0.983) | 0.963 (0.969) | 1369.1 (1247.0) | 0.016 (0.016) |
+| doa_srp_phat_mask_locata_b2 | locata_dev_benchmark2 | 11 | 7.5 (6.8) | 3.1 (2.9) | 0.861 (0.859) | 0.932 (0.937) | 0.773 (0.857) | 0.929 (0.934) | 2806.4 (2323.2) | 0.157 (0.121) |
+| doa_srp_phat_mask_raw_locata_b2 | locata_dev_benchmark2 | 11 | 4.1 (2.9) | 2.8 (2.2) | 0.916 (0.935) | 0.977 (0.977) | 0.813 (0.972) | 0.973 (0.977) | 2788.9 (2273.9) | 0.158 (0.123) |
 | doa_srp_phat_raw_locata_b2 | locata_dev_benchmark2 | 11 | 4.0 (4.1) | 2.9 (2.2) | 0.932 (0.957) | 0.985 (0.990) | 0.818 (0.977) | 0.981 (0.983) | 1323.0 (1258.3) | 0.016 (0.018) |
 | doa_srp_phat_tuned_locata_b2 | locata_dev_benchmark2 | 11 | 4.3 (3.2) | 3.0 (2.7) | 0.914 (0.957) | 1.0 (1.0) | 0.814 (0.989) | 0.977 (0.989) | 1042.4 (981.9) | 0.014 (0.013) |
 | doa_gcc_phat_locata_dicit | locata_dev_dicit | 11 | 10.8 (7.9) | 10.7 (4.3) | 0.750 (0.751) | 0.863 (0.856) | 0.716 (0.657) | 0.860 (0.854) | 398.1 (317.5) | 0.006 (0.005) |
 | doa_srp_phat_locata_dicit | locata_dev_dicit | 11 | 6.3 (6.4) | 3.8 (3.7) | 0.845 (0.913) | 0.940 (0.944) | 0.780 (0.873) | 0.936 (0.944) | 370.0 (406.8) | 0.006 (0.005) |
+| doa_srp_phat_mask_locata_dicit | locata_dev_dicit | 11 | 7.6 (7.0) | 4.1 (3.7) | 0.816 (0.870) | 0.926 (0.944) | 0.770 (0.857) | 0.923 (0.936) | 2013.8 (1548.2) | 0.150 (0.112) |
+| doa_srp_phat_mask_raw_locata_dicit | locata_dev_dicit | 11 | 5.0 (4.4) | 3.6 (3.0) | 0.867 (0.913) | 0.964 (0.981) | 0.800 (0.901) | 0.960 (0.979) | 2033.9 (1546.5) | 0.152 (0.115) |
 | doa_srp_phat_raw_locata_dicit | locata_dev_dicit | 11 | 4.9 (4.0) | 3.5 (2.9) | 0.885 (0.955) | 0.962 (0.981) | 0.796 (0.890) | 0.958 (0.979) | 366.0 (411.5) | 0.006 (0.006) |
 | doa_srp_phat_tuned_locata_dicit | locata_dev_dicit | 11 | 5.5 (4.6) | 3.6 (3.2) | 0.862 (0.930) | 0.949 (0.962) | 0.785 (0.890) | 0.945 (0.962) | 343.3 (321.4) | 0.006 (0.005) |
 | doa_gcc_phat_realman16k | realman_test_sub6_16k | 350 | 24.1 (9.3) | 19.8 (2.6) | 0.661 (0.861) | 0.715 (0.918) | 0.715 (0.918) | 0.715 (0.918) | 121.5 (127.7) | 0.002 (0.002) |
+| doa_srp_phat_mask_m2_realman16k | realman_test_sub6_16k | 350 | 17.1 (8.5) | 13.2 (2.4) | 0.777 (0.923) | 0.826 (0.939) | 0.826 (0.939) | 0.826 (0.939) | 1832.9 (1417.1) | 0.157 (0.121) |
+| doa_srp_phat_mask_raw_realman16k | realman_test_sub6_16k | 350 | 10.8 (5.1) | 6.7 (2.1) | 0.857 (0.958) | 0.897 (0.967) | 0.897 (0.967) | 0.897 (0.967) | 1842.2 (1485.5) | 0.158 (0.123) |
+| doa_srp_phat_mask_realman16k | realman_test_sub6_16k | 350 | 13.2 (8.0) | 8.5 (2.4) | 0.814 (0.929) | 0.877 (0.945) | 0.877 (0.945) | 0.877 (0.945) | 1829.7 (1426.1) | 0.157 (0.122) |
 | doa_srp_phat_raw_realman16k | realman_test_sub6_16k | 350 | 25.1 (9.6) | 19.5 (2.6) | 0.698 (0.898) | 0.721 (0.911) | 0.721 (0.911) | 0.721 (0.911) | 122.3 (127.4) | 0.002 (0.002) |
 | doa_srp_phat_realman16k | realman_test_sub6_16k | 350 | 23.8 (9.6) | 20.1 (4.1) | 0.702 (0.898) | 0.744 (0.939) | 0.744 (0.939) | 0.744 (0.939) | 135.5 (136.9) | 0.002 (0.002) |
 | doa_srp_phat_tuned_realman16k | realman_test_sub6_16k | 350 | 20.5 (5.4) | 18.5 (3.4) | 0.737 (0.962) | 0.8 (1.0) | 0.8 (1.0) | 0.8 (1.0) | 110.8 (105.2) | 0.002 (0.002) |
 | doa_gcc_phat_starss23speech | starss23_mic_eval_speech | 73 | 37.7 (23.4) | 32.8 (16.1) | 0.417 (0.306) | 0.568 (0.603) | 0.512 (0.544) | 0.568 (0.603) | 59.3 (63.6) | 0.001 (0.001) |
+| doa_srp_phat_mask_raw_starss23speech | starss23_mic_eval_speech | 73 | 22.9 (16.2) | 11.8 (7.0) | 0.587 (0.667) | 0.749 (0.820) | 0.680 (0.756) | 0.749 (0.820) | 1828.1 (1369.8) | 0.166 (0.124) |
+| doa_srp_phat_mask_starss23speech | starss23_mic_eval_speech | 73 | 24.6 (18.8) | 13.9 (7.5) | 0.552 (0.610) | 0.735 (0.812) | 0.667 (0.719) | 0.735 (0.812) | 1817.5 (1504.6) | 0.166 (0.124) |
 | doa_srp_phat_raw_starss23speech | starss23_mic_eval_speech | 73 | 39.9 (27.9) | 34.3 (13.0) | 0.452 (0.445) | 0.584 (0.647) | 0.526 (0.550) | 0.584 (0.647) | 59.7 (64.6) | 0.001 (0.001) |
 | doa_srp_phat_starss23speech | starss23_mic_eval_speech | 73 | 37.4 (23.4) | 32.9 (11.2) | 0.453 (0.418) | 0.598 (0.638) | 0.538 (0.605) | 0.598 (0.638) | 60.9 (66.4) | 0.001 (0.001) |
 | doa_srp_phat_tuned_starss23speech | starss23_mic_eval_speech | 73 | 33.5 (22.9) | 25.3 (11.0) | 0.479 (0.491) | 0.628 (0.710) | 0.566 (0.662) | 0.628 (0.710) | 53.9 (58.9) | 0.001 (0.001) |
 | doa_gcc_phat_synenh16k | syn_bench_enh_16k | 128 | 22.8 (7.3) | 20.0 (2.7) | 0.709 (0.918) | 0.789 (0.956) | 0.789 (0.956) | 0.789 (0.956) | 96.3 (90.2) | 0.002 (0.002) |
+| doa_srp_phat_mask_m2_synenh16k | syn_bench_enh_16k | 128 | 7.9 (4.9) | 4.4 (2.5) | 0.890 (0.967) | 0.9 (1.0) | 0.9 (1.0) | 0.9 (1.0) | 1887.7 (1644.9) | 0.169 (0.150) |
+| doa_srp_phat_mask_raw_synenh16k | syn_bench_enh_16k | 128 | 4.6 (3.4) | 3.1 (2.0) | 0.924 (0.986) | 0.971 (0.995) | 0.971 (0.995) | 0.971 (0.995) | 1869.4 (1630.7) | 0.168 (0.148) |
+| doa_srp_phat_mask_synenh16k | syn_bench_enh_16k | 128 | 5.5 (4.2) | 3.2 (1.9) | 0.921 (0.977) | 1.0 (1.0) | 1.0 (1.0) | 1.0 (1.0) | 1885.4 (1660.6) | 0.170 (0.151) |
 | doa_srp_phat_raw_synenh16k | syn_bench_enh_16k | 128 | 25.0 (9.2) | 18.7 (3.2) | 0.725 (0.886) | 0.784 (0.938) | 0.784 (0.938) | 0.784 (0.938) | 96.1 (91.9) | 0.002 (0.002) |
 | doa_srp_phat_synenh16k | syn_bench_enh_16k | 128 | 20.7 (7.3) | 16.7 (3.1) | 0.775 (0.943) | 0.835 (0.959) | 0.835 (0.959) | 0.835 (0.959) | 97.1 (94.2) | 0.002 (0.002) |
 | doa_srp_phat_tuned_synenh16k | syn_bench_enh_16k | 128 | 17.9 (6.4) | 15.4 (3.0) | 0.803 (0.955) | 0.860 (0.969) | 0.860 (0.969) | 0.860 (0.969) | 85.2 (81.8) | 0.001 (0.001) |
@@ -907,27 +1072,50 @@ Generated by `python scripts/w3_report.py results/w3`.
 | run | manifest | n | nr_db | sdi_db | snr_gain | si_sdr_i | pesq_wb | estoi | dnsmos_ovrl | dnsmos_ovrl_delta | dnsmos_sig | dnsmos_bak | wng_db | alg_latency_ms | us_p99 | rtf |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
 | bf_das_estimated_ami | ami_es2008a_array1_min2s | 82 | – | – | – | – | – | – | 1.5 (1.5) | 0.089 (0.091) | 2.0 (2.1) | 2.3 (2.3) | 9.0 (9.0) | 10.0 (10.0) | 180.7 (198.4) | 0.004 (0.004) |
+| bf_gev_estimated_ami | ami_es2008a_array1_min2s | 82 | – | – | – | – | – | – | 1.6 (1.6) | 0.237 (0.236) | 2.2 (2.2) | 2.7 (2.7) | -1.5 (-1.4) | 10.0 (10.0) | 381.6 (343.1) | 0.023 (0.021) |
+| bf_gev_mask_dfn3rs_maskdoa_ami | ami_es2008a_array1_min2s | 82 | – | – | – | – | – | – | 1.7 (1.8) | 0.343 (0.341) | 2.3 (2.4) | 2.8 (2.9) | 0.383 (0.767) | 44.0 (44.0) | 4080.0 (3051.4) | 0.374 (0.291) |
 | bf_mvdr_estimated_ami | ami_es2008a_array1_min2s | 82 | – | – | – | – | – | – | 1.7 (1.7) | 0.321 (0.328) | 2.4 (2.4) | 2.9 (3.0) | 5.4 (5.4) | 10.0 (10.0) | 258.7 (256.4) | 0.013 (0.011) |
+| bf_mvdr_mask_dfn3rs_maskdoa_ami | ami_es2008a_array1_min2s | 82 | – | – | – | – | – | – | 1.6 (1.7) | 0.244 (0.270) | 2.3 (2.3) | 3.0 (3.0) | 4.9 (4.8) | 44.0 (44.0) | 4029.4 (3023.2) | 0.369 (0.284) |
 | bf_mvdr_mask_gtcrn_estimated_ami ‡ | ami_es2008a_array1_min2s | 82 | – | – | – | – | – | – | 1.7 (1.7) | 0.274 (0.302) | 2.3 (2.3) | 3.0 (3.0) | 4.8 (4.7) | 40.0 (40.0) | 835.6 (903.5) | 0.048 (0.050) |
 | bf_mvdr_rtf_estimated_ami | ami_es2008a_array1_min2s | 82 | – | – | – | – | – | – | 1.6 (1.6) | 0.169 (0.163) | 2.1 (2.2) | 2.6 (2.6) | -1.5 (-1.4) | 10.0 (10.0) | 376.0 (410.0) | 0.024 (0.025) |
+| bf_mvdr_rtf_mask_dfn3rs_maskdoa_ami | ami_es2008a_array1_min2s | 82 | – | – | – | – | – | – | 1.7 (1.7) | 0.282 (0.282) | 2.3 (2.3) | 2.8 (2.8) | 0.383 (0.767) | 44.0 (44.0) | 4099.7 (3105.2) | 0.375 (0.291) |
 | bf_mvdr_rtf_mask_gtcrn_estimated_ami ‡ | ami_es2008a_array1_min2s | 82 | – | – | – | – | – | – | 1.5 (1.5) | 0.143 (0.117) | 2.1 (2.1) | 2.5 (2.6) | 0.086 (0.331) | 40.0 (40.0) | 979.9 (1029.7) | 0.059 (0.062) |
 | bf_mvdr_souden_estimated_ami | ami_es2008a_array1_min2s | 82 | – | – | – | – | – | – | 1.3 (1.3) | -0.090 (-0.126) | 1.7 (1.7) | 2.6 (2.7) | -0.343 (-0.227) | 10.0 (10.0) | 450.8 (486.1) | 0.031 (0.031) |
 | bf_sd_estimated_ami | ami_es2008a_array1_min2s | 82 | – | – | – | – | – | – | 1.8 (1.7) | 0.359 (0.369) | 2.4 (2.4) | 2.9 (2.9) | 7.1 (7.1) | 10.0 (10.0) | 295.9 (309.1) | 0.005 (0.005) |
 | bf_das_estimated_dipco | dipco_eval_u03_min2s | 1389 | – | – | – | – | – | – | 1.5 (1.5) | -0.048 (-0.045) | 2.2 (2.2) | 2.5 (2.5) | 8.5 (8.5) | 10.0 (10.0) | 140.0 (152.0) | 0.003 (0.004) |
+| bf_gev_estimated_dipco | dipco_eval_u03_min2s | 1389 | – | – | – | – | – | – | 1.6 (1.6) | 0.102 (0.090) | 2.3 (2.3) | 3.0 (3.1) | -3.1 (-3.2) | 10.0 (10.0) | 308.6 (312.1) | 0.019 (0.018) |
+| bf_gev_mask_dfn3rs_maskdoa_dipco | dipco_eval_u03_min2s | 1389 | – | – | – | – | – | – | 1.6 (1.6) | 0.038 (0.031) | 2.3 (2.3) | 2.7 (2.8) | -3.2 (-3.0) | 44.0 (44.0) | 3892.1 (2990.0) | 0.359 (0.285) |
 | bf_mvdr_estimated_dipco | dipco_eval_u03_min2s | 1389 | – | – | – | – | – | – | 1.5 (1.5) | -0.060 (-0.056) | 2.2 (2.2) | 2.6 (2.6) | 5.0 (4.9) | 10.0 (10.0) | 204.9 (219.8) | 0.010 (0.011) |
+| bf_mvdr_mask_dfn3rs_maskdoa_dipco | dipco_eval_u03_min2s | 1389 | – | – | – | – | – | – | 1.4 (1.4) | -0.122 (-0.120) | 2.1 (2.1) | 2.6 (2.6) | 4.3 (4.2) | 44.0 (44.0) | 3852.3 (3012.8) | 0.353 (0.280) |
 | bf_mvdr_mask_gtcrn_estimated_dipco ‡ | dipco_eval_u03_min2s | 1389 | – | – | – | – | – | – | 1.4 (1.4) | -0.116 (-0.118) | 2.1 (2.1) | 2.6 (2.6) | 4.4 (4.3) | 40.0 (40.0) | 756.7 (785.5) | 0.044 (0.047) |
 | bf_mvdr_rtf_estimated_dipco | dipco_eval_u03_min2s | 1389 | – | – | – | – | – | – | 1.6 (1.6) | 0.098 (0.090) | 2.3 (2.3) | 2.9 (3.0) | -3.1 (-3.2) | 10.0 (10.0) | 296.6 (319.2) | 0.019 (0.021) |
+| bf_mvdr_rtf_mask_dfn3rs_maskdoa_dipco | dipco_eval_u03_min2s | 1389 | – | – | – | – | – | – | 1.6 (1.6) | 0.049 (0.043) | 2.3 (2.3) | 2.8 (2.8) | -3.2 (-3.0) | 44.0 (44.0) | 3903.9 (3020.5) | 0.360 (0.286) |
 | bf_mvdr_rtf_mask_gtcrn_estimated_dipco ‡ | dipco_eval_u03_min2s | 1389 | – | – | – | – | – | – | 1.5 (1.5) | -0.010 (-0.012) | 2.2 (2.2) | 2.6 (2.6) | -2.2 (-2.2) | 40.0 (40.0) | 869.0 (894.4) | 0.054 (0.056) |
 | bf_mvdr_souden_estimated_dipco | dipco_eval_u03_min2s | 1389 | – | – | – | – | – | – | 1.3 (1.3) | -0.214 (-0.202) | 1.8 (1.8) | 2.8 (2.9) | -1.7 (-1.8) | 10.0 (10.0) | 332.2 (366.0) | 0.023 (0.026) |
 | bf_sd_estimated_dipco | dipco_eval_u03_min2s | 1389 | – | – | – | – | – | – | 1.4 (1.4) | -0.108 (-0.104) | 2.1 (2.2) | 2.4 (2.4) | 3.7 (3.6) | 10.0 (10.0) | 210.0 (198.8) | 0.004 (0.004) |
 | bf_das_estimated_realman16k | realman_test_sub6_16k | 350 | 0.408 (0.084) | -14.8 (-14.8) | 0.314 (0.217) | 0.145 (0.129) | 1.2 (1.1) | 0.569 (0.605) | 1.5 (1.4) | 0.022 (0.012) | 2.0 (1.9) | 2.3 (2.2) | 8.5 (8.5) | 10.0 (10.0) | 162.5 (168.2) | 0.005 (0.006) |
 | bf_das_oracle_realman16k | realman_test_sub6_16k | 350 | 0.481 (0.092) | -15.6 (-15.6) | 0.523 (0.308) | 0.715 (0.453) | 1.2 (1.1) | 0.610 (0.624) | 1.5 (1.4) | 0.039 (0.024) | 2.1 (1.9) | 2.3 (2.2) | 8.5 (8.5) | 10.0 (10.0) | 38.9 (41.9) | 0.003 (0.004) |
+| bf_gev_estimated_realman16k | realman_test_sub6_16k | 350 | 5.9 (3.7) | -8.2 (-8.3) | 5.3 (3.2) | 2.2 (1.6) | 1.2 (1.2) | 0.618 (0.638) | 1.8 (1.7) | 0.337 (0.321) | 2.4 (2.3) | 3.0 (3.1) | -1.8 (-0.6) | 10.0 (10.0) | 343.2 (311.9) | 0.022 (0.020) |
+| bf_gev_mask_denseunet_oracle_realman16k | realman_test_sub6_16k | 350 | 2.3 (1.6) | -9.6 (-9.8) | 2.0 (1.1) | 1.7 (1.2) | 1.3 (1.2) | 0.636 (0.665) | 1.7 (1.5) | 0.216 (0.170) | 2.2 (2.2) | 2.6 (2.5) | 1.4 (1.6) | 40.0 (40.0) | 16106.3 (16131.3) | 0.998 (0.897) |
+| bf_gev_mask_dfn3rs_maskdoa_realman16k | realman_test_sub6_16k | 350 | 7.6 (6.7) | -8.8 (-8.8) | 6.6 (5.6) | 3.3 (2.8) | 1.3 (1.2) | 0.610 (0.652) | 1.7 (1.6) | 0.276 (0.248) | 2.3 (2.2) | 2.8 (2.8) | -0.450 (0.085) | 44.0 (44.0) | 4259.6 (3317.1) | 0.368 (0.312) |
+| bf_gev_mask_dfn3rs_oracle_realman16k | realman_test_sub6_16k | 350 | 7.6 (6.7) | -8.8 (-8.8) | 6.6 (5.6) | 3.3 (2.8) | 1.3 (1.2) | 0.610 (0.652) | 1.7 (1.6) | 0.276 (0.248) | 2.3 (2.2) | 2.8 (2.8) | -0.427 (0.190) | 44.0 (44.0) | 1939.5 (1533.6) | 0.177 (0.139) |
+| bf_gev_mask_gtcrn_oracle_realman16k ‡ | realman_test_sub6_16k | 350 | 1.8 (1.3) | -10.8 (-11.1) | 1.6 (1.0) | 1.3 (1.0) | 1.2 (1.2) | 0.615 (0.647) | 1.6 (1.5) | 0.156 (0.141) | 2.2 (2.1) | 2.5 (2.4) | 1.2 (1.5) | 40.0 (40.0) | 702.7 (721.8) | 0.048 (0.051) |
+| bf_gev_oracle_oraclenoise_realman16k | realman_test_sub6_16k | 350 | 8.2 (4.5) | -8.0 (-8.2) | 7.8 (4.3) | 3.7 (2.8) | 1.3 (1.2) | 0.691 (0.725) | 1.7 (1.6) | 0.295 (0.264) | 2.3 (2.3) | 2.7 (2.6) | 3.9 (4.2) | 10.0 (10.0) | 213.1 (216.0) | 0.020 (0.019) |
+| bf_gev_oracle_realman16k | realman_test_sub6_16k | 350 | 5.9 (3.7) | -8.2 (-8.3) | 5.3 (3.2) | 2.2 (1.6) | 1.2 (1.2) | 0.618 (0.638) | 1.8 (1.7) | 0.337 (0.321) | 2.4 (2.3) | 3.0 (3.1) | 0.106 (0.218) | 10.0 (10.0) | 203.5 (191.9) | 0.019 (0.018) |
+| bf_gev_tuned_estimated_realman16k | realman_test_sub6_16k | 350 | 11.5 (11.1) | -6.7 (-6.6) | 10.1 (9.7) | 2.6 (2.1) | 1.2 (1.1) | 0.541 (0.551) | 1.9 (1.8) | 0.421 (0.433) | 2.4 (2.4) | 3.3 (3.5) | -4.0 (-3.4) | 10.0 (10.0) | 327.1 (285.6) | 0.021 (0.019) |
 | bf_mpdr_oracle_realman16k | realman_test_sub6_16k | 350 | 8.7 (9.4) | -2.8 (-2.7) | 1.0 (1.1) | 0.682 (0.957) | 1.1 (1.1) | 0.548 (0.565) | 1.5 (1.5) | 0.066 (0.112) | 2.2 (2.2) | 2.8 (2.9) | 2.2 (2.2) | 10.0 (10.0) | 108.7 (116.3) | 0.010 (0.011) |
+| bf_mvdr_estimated_maskdoa_realman16k | realman_test_sub6_16k | 350 | 7.9 (8.4) | -4.1 (-3.9) | 2.8 (2.9) | 1.5 (1.6) | 1.2 (1.1) | 0.621 (0.653) | 1.7 (1.6) | 0.232 (0.245) | 2.3 (2.3) | 2.9 (2.9) | 4.2 (4.4) | 10.0 (10.0) | 1959.3 (1583.1) | 0.170 (0.134) |
 | bf_mvdr_estimated_realman16k | realman_test_sub6_16k | 350 | 7.7 (8.2) | -3.8 (-3.7) | 2.3 (2.5) | -0.629 (0.535) | 1.2 (1.1) | 0.570 (0.631) | 1.7 (1.6) | 0.215 (0.208) | 2.3 (2.3) | 2.9 (2.9) | 4.0 (4.1) | 10.0 (10.0) | 234.2 (246.2) | 0.013 (0.014) |
+| bf_mvdr_mask_denseunet_oracle_realman16k | realman_test_sub6_16k | 350 | 8.8 (9.6) | -3.6 (-3.4) | 2.3 (2.7) | 2.9 (3.2) | 1.2 (1.1) | 0.647 (0.667) | 1.7 (1.7) | 0.280 (0.291) | 2.4 (2.4) | 3.0 (3.1) | 3.2 (3.3) | 40.0 (40.0) | 16009.6 (16140.1) | 0.990 (0.878) |
+| bf_mvdr_mask_dfn3rs_maskdoa_realman16k | realman_test_sub6_16k | 350 | 8.7 (9.5) | -2.8 (-2.7) | 1.2 (1.2) | 0.177 (0.651) | 1.1 (1.1) | 0.558 (0.589) | 1.6 (1.5) | 0.140 (0.177) | 2.3 (2.2) | 2.9 (3.0) | 2.8 (2.9) | 44.0 (44.0) | 3974.6 (3034.1) | 0.362 (0.287) |
+| bf_mvdr_mask_dfn3rs_oracle_realman16k | realman_test_sub6_16k | 350 | 8.8 (9.6) | -3.1 (-2.9) | 1.5 (1.7) | 1.8 (2.2) | 1.1 (1.1) | 0.603 (0.621) | 1.6 (1.6) | 0.177 (0.209) | 2.3 (2.3) | 2.9 (3.0) | 2.5 (2.5) | 44.0 (44.0) | 1884.7 (1432.0) | 0.171 (0.133) |
 | bf_mvdr_mask_gtcrn_oracle_realman16k ‡ | realman_test_sub6_16k | 350 | 8.8 (9.6) | -3.2 (-3.1) | 1.7 (1.9) | 1.9 (2.4) | 1.1 (1.1) | 0.610 (0.632) | 1.6 (1.6) | 0.183 (0.209) | 2.3 (2.3) | 2.9 (3.0) | 2.8 (2.7) | 40.0 (40.0) | 726.5 (740.7) | 0.045 (0.048) |
 | bf_mvdr_oracle_oraclenoise_realman16k | realman_test_sub6_16k | 350 | 9.4 (9.7) | -4.5 (-4.6) | 6.0 (6.0) | 4.4 (4.2) | 1.3 (1.2) | 0.710 (0.741) | 1.8 (1.8) | 0.381 (0.384) | 2.5 (2.4) | 3.0 (3.1) | 5.8 (5.8) | 10.0 (10.0) | 125.2 (125.4) | 0.011 (0.012) |
 | bf_mvdr_oracle_realman16k | realman_test_sub6_16k | 350 | 7.9 (8.5) | -4.7 (-4.4) | 3.3 (3.3) | 3.3 (3.1) | 1.2 (1.2) | 0.658 (0.683) | 1.7 (1.7) | 0.274 (0.296) | 2.4 (2.4) | 2.9 (3.0) | 4.1 (4.3) | 10.0 (10.0) | 110.6 (119.7) | 0.010 (0.011) |
 | bf_mvdr_rtf_estimated_realman16k | realman_test_sub6_16k | 350 | 5.5 (3.3) | -8.5 (-8.5) | 4.4 (2.5) | 1.9 (1.4) | 1.2 (1.1) | 0.607 (0.621) | 1.7 (1.6) | 0.272 (0.257) | 2.3 (2.2) | 2.8 (2.8) | -1.8 (-0.6) | 10.0 (10.0) | 298.4 (300.7) | 0.020 (0.020) |
+| bf_mvdr_rtf_mask_denseunet_oracle_realman16k | realman_test_sub6_16k | 350 | 3.0 (1.5) | -9.9 (-10.0) | 2.2 (0.8) | 1.8 (1.0) | 1.3 (1.2) | 0.629 (0.659) | 1.6 (1.5) | 0.205 (0.171) | 2.2 (2.2) | 2.6 (2.5) | 1.4 (1.6) | 40.0 (40.0) | 15943.1 (13046.3) | 0.996 (0.831) |
+| bf_mvdr_rtf_mask_dfn3rs_maskdoa_realman16k | realman_test_sub6_16k | 350 | 8.1 (7.2) | -9.0 (-9.0) | 6.7 (5.8) | 3.3 (2.6) | 1.3 (1.2) | 0.603 (0.646) | 1.7 (1.6) | 0.266 (0.249) | 2.3 (2.2) | 2.8 (2.8) | -0.450 (0.085) | 44.0 (44.0) | 4044.5 (3227.8) | 0.369 (0.292) |
+| bf_mvdr_rtf_mask_dfn3rs_oracle_realman16k | realman_test_sub6_16k | 350 | 8.1 (7.2) | -9.0 (-9.0) | 6.7 (5.8) | 3.3 (2.6) | 1.3 (1.2) | 0.603 (0.646) | 1.7 (1.6) | 0.266 (0.249) | 2.3 (2.2) | 2.8 (2.8) | -0.427 (0.190) | 44.0 (44.0) | 1962.5 (1485.3) | 0.179 (0.142) |
 | bf_mvdr_rtf_mask_gtcrn_oracle_realman16k ‡ | realman_test_sub6_16k | 350 | 2.4 (1.2) | -11.2 (-11.4) | 1.8 (0.7) | 1.3 (0.8) | 1.2 (1.2) | 0.608 (0.638) | 1.6 (1.5) | 0.154 (0.134) | 2.2 (2.1) | 2.5 (2.4) | 1.2 (1.5) | 40.0 (40.0) | 837.7 (895.8) | 0.055 (0.058) |
 | bf_mvdr_rtf_oracle_oraclenoise_realman16k | realman_test_sub6_16k | 350 | 8.1 (4.8) | -8.4 (-8.3) | 7.2 (4.1) | 3.7 (2.5) | 1.3 (1.2) | 0.683 (0.718) | 1.7 (1.6) | 0.289 (0.269) | 2.3 (2.3) | 2.7 (2.6) | 3.9 (4.2) | 10.0 (10.0) | 211.3 (227.7) | 0.020 (0.021) |
 | bf_mvdr_rtf_oracle_realman16k | realman_test_sub6_16k | 350 | 5.5 (3.3) | -8.5 (-8.5) | 4.4 (2.5) | 1.9 (1.4) | 1.2 (1.1) | 0.607 (0.621) | 1.7 (1.6) | 0.272 (0.257) | 2.3 (2.2) | 2.8 (2.8) | 0.106 (0.218) | 10.0 (10.0) | 202.2 (215.1) | 0.019 (0.020) |
@@ -938,12 +1126,27 @@ Generated by `python scripts/w3_report.py results/w3`.
 | bf_sd_oracle_realman16k | realman_test_sub6_16k | 350 | 1.1 (1.2) | -3.5 (-3.8) | 0.488 (0.117) | 1.6 (1.6) | 1.2 (1.2) | 0.704 (0.738) | 1.7 (1.7) | 0.290 (0.260) | 2.4 (2.3) | 2.7 (2.7) | 5.6 (5.5) | 10.0 (10.0) | 57.8 (41.5) | 0.004 (0.004) |
 | bf_das_estimated_synenh16k | syn_bench_enh_16k | 128 | 0.765 (0.310) | -8.2 (-7.9) | -0.019 (-0.246) | -2.1 (-1.7) | 1.2 (1.2) | 0.606 (0.620) | 1.4 (1.1) | 0.065 (0.011) | 1.8 (1.3) | 1.5 (1.2) | 7.7 (7.8) | 10.0 (10.0) | 134.6 (136.8) | 0.005 (0.005) |
 | bf_das_oracle_synenh16k | syn_bench_enh_16k | 128 | 0.969 (0.310) | -9.6 (-9.0) | 0.391 (-0.057) | -1.2 (-1.2) | 1.3 (1.2) | 0.626 (0.627) | 1.4 (1.2) | 0.093 (0.025) | 1.8 (1.3) | 1.5 (1.2) | 7.7 (7.8) | 10.0 (10.0) | 36.0 (33.7) | 0.003 (0.003) |
+| bf_gev_estimated_synenh16k | syn_bench_enh_16k | 128 | 2.0 (1.2) | -7.3 (-7.0) | 0.909 (0.389) | -1.6 (-1.7) | 1.2 (1.2) | 0.616 (0.626) | 1.6 (1.2) | 0.234 (0.056) | 2.0 (1.5) | 1.7 (1.3) | -4.7 (-4.4) | 10.0 (10.0) | 279.3 (263.0) | 0.018 (0.018) |
+| bf_gev_mask_denseunet_oracle_synenh16k | syn_bench_enh_16k | 128 | 2.6 (1.6) | -7.8 (-7.2) | 1.5 (0.9) | -0.942 (-0.927) | 1.3 (1.2) | 0.642 (0.653) | 1.7 (1.4) | 0.344 (0.124) | 2.2 (2.1) | 1.8 (1.4) | 0.875 (0.915) | 40.0 (40.0) | 16269.3 (17078.0) | 1.0 (1.0) |
+| bf_gev_mask_dfn3rs_maskdoa_synenh16k | syn_bench_enh_16k | 128 | 3.3 (2.0) | -7.7 (-7.1) | 2.0 (1.1) | -0.808 (-0.933) | 1.3 (1.2) | 0.629 (0.641) | 1.7 (1.4) | 0.337 (0.147) | 2.2 (2.0) | 1.8 (1.4) | 0.201 (0.680) | 44.0 (44.0) | 4100.4 (3675.8) | 0.385 (0.347) |
+| bf_gev_mask_dfn3rs_oracle_synenh16k | syn_bench_enh_16k | 128 | 3.3 (2.0) | -7.7 (-7.1) | 2.0 (1.1) | -0.808 (-0.933) | 1.3 (1.2) | 0.629 (0.641) | 1.7 (1.4) | 0.337 (0.147) | 2.2 (2.0) | 1.8 (1.4) | 0.043 (0.614) | 44.0 (44.0) | 2180.7 (2030.7) | 0.185 (0.178) |
+| bf_gev_mask_gtcrn_oracle_synenh16k ‡ | syn_bench_enh_16k | 128 | 2.1 (1.2) | -8.3 (-8.0) | 1.2 (0.5) | -0.8 (-1.0) | 1.3 (1.2) | 0.644 (0.649) | 1.7 (1.3) | 0.334 (0.147) | 2.2 (1.8) | 1.8 (1.4) | 0.421 (0.532) | 40.0 (40.0) | 634.5 (629.2) | 0.044 (0.043) |
+| bf_gev_oracle_oraclenoise_synenh16k | syn_bench_enh_16k | 128 | 9.1 (8.1) | -7.7 (-7.2) | 8.2 (7.0) | 1.8 (1.6) | 1.5 (1.4) | 0.684 (0.691) | 1.9 (2.0) | 0.612 (0.519) | 2.6 (3.0) | 2.1 (2.1) | 2.5 (2.9) | 10.0 (10.0) | 282.8 (189.0) | 0.019 (0.016) |
+| bf_gev_oracle_synenh16k | syn_bench_enh_16k | 128 | 2.0 (1.2) | -7.3 (-7.0) | 0.909 (0.389) | -1.6 (-1.7) | 1.2 (1.2) | 0.616 (0.626) | 1.6 (1.2) | 0.234 (0.056) | 2.0 (1.5) | 1.7 (1.3) | -4.1 (-3.7) | 10.0 (10.0) | 267.7 (183.2) | 0.019 (0.017) |
+| bf_gev_tuned_estimated_synenh16k | syn_bench_enh_16k | 128 | 4.0 (2.7) | -6.5 (-6.3) | 2.4 (1.1) | -1.7 (-1.8) | 1.2 (1.2) | 0.606 (0.619) | 1.7 (1.3) | 0.345 (0.134) | 2.1 (1.7) | 1.9 (1.4) | -5.3 (-5.1) | 10.0 (10.0) | 403.0 (291.1) | 0.021 (0.019) |
 | bf_mpdr_oracle_synenh16k | syn_bench_enh_16k | 128 | 3.4 (2.5) | -4.9 (-4.7) | 0.009 (-0.627) | -3.7 (-3.9) | 1.2 (1.2) | 0.605 (0.604) | 1.5 (1.2) | 0.196 (0.041) | 2.0 (1.4) | 1.6 (1.2) | 2.1 (2.3) | 10.0 (10.0) | 95.2 (96.9) | 0.008 (0.009) |
+| bf_mvdr_estimated_maskdoa_synenh16k | syn_bench_enh_16k | 128 | 3.5 (2.5) | -5.7 (-5.6) | 1.5 (0.8) | -2.3 (-2.2) | 1.3 (1.2) | 0.641 (0.640) | 1.7 (1.6) | 0.409 (0.246) | 2.3 (2.1) | 1.8 (1.6) | 3.0 (3.5) | 10.0 (10.0) | 2205.9 (1971.5) | 0.181 (0.167) |
 | bf_mvdr_estimated_synenh16k | syn_bench_enh_16k | 128 | 2.9 (2.3) | -4.8 (-4.9) | 0.289 (0.070) | -4.2 (-3.4) | 1.2 (1.2) | 0.600 (0.625) | 1.7 (1.3) | 0.321 (0.114) | 2.2 (1.8) | 1.7 (1.4) | 2.8 (3.2) | 10.0 (10.0) | 187.9 (188.5) | 0.011 (0.010) |
+| bf_mvdr_mask_denseunet_oracle_synenh16k | syn_bench_enh_16k | 128 | 3.7 (2.6) | -5.9 (-5.6) | 1.1 (0.5) | -2.2 (-2.3) | 1.3 (1.2) | 0.640 (0.643) | 1.8 (1.7) | 0.475 (0.289) | 2.4 (2.5) | 1.9 (1.8) | 2.9 (3.2) | 40.0 (40.0) | 16204.5 (16893.0) | 0.996 (0.960) |
+| bf_mvdr_mask_dfn3rs_maskdoa_synenh16k | syn_bench_enh_16k | 128 | 3.4 (2.5) | -5.1 (-5.0) | 0.380 (-0.176) | -3.2 (-3.5) | 1.2 (1.2) | 0.612 (0.613) | 1.7 (1.4) | 0.348 (0.184) | 2.2 (2.0) | 1.8 (1.4) | 2.4 (2.7) | 44.0 (44.0) | 4002.1 (3542.7) | 0.380 (0.341) |
+| bf_mvdr_mask_dfn3rs_oracle_synenh16k | syn_bench_enh_16k | 128 | 3.5 (2.5) | -5.5 (-5.2) | 0.667 (0.015) | -2.7 (-3.1) | 1.2 (1.2) | 0.624 (0.627) | 1.7 (1.4) | 0.366 (0.184) | 2.3 (2.1) | 1.8 (1.5) | 2.5 (2.7) | 44.0 (44.0) | 2396.1 (1888.2) | 0.181 (0.183) |
 | bf_mvdr_mask_gtcrn_oracle_synenh16k ‡ | syn_bench_enh_16k | 128 | 3.6 (2.5) | -6.0 (-5.7) | 1.0 (0.4) | -2.1 (-2.3) | 1.3 (1.2) | 0.641 (0.642) | 1.8 (1.6) | 0.434 (0.216) | 2.3 (2.2) | 1.9 (1.6) | 3.0 (3.3) | 40.0 (40.0) | 709.0 (753.0) | 0.044 (0.047) |
 | bf_mvdr_oracle_oraclenoise_synenh16k | syn_bench_enh_16k | 128 | 4.0 (2.9) | -6.4 (-5.9) | 2.5 (1.7) | -1.2 (-1.4) | 1.3 (1.3) | 0.674 (0.677) | 1.9 (1.8) | 0.522 (0.334) | 2.4 (2.7) | 2.0 (1.8) | 4.4 (4.5) | 10.0 (10.0) | 104.0 (103.0) | 0.009 (0.009) |
 | bf_mvdr_oracle_synenh16k | syn_bench_enh_16k | 128 | 3.6 (2.5) | -6.3 (-6.1) | 1.8 (0.9) | -1.7 (-1.8) | 1.3 (1.3) | 0.650 (0.652) | 1.8 (1.6) | 0.425 (0.256) | 2.3 (2.2) | 1.8 (1.6) | 3.0 (3.5) | 10.0 (10.0) | 98.0 (94.4) | 0.009 (0.008) |
 | bf_mvdr_rtf_estimated_synenh16k | syn_bench_enh_16k | 128 | 2.0 (1.2) | -7.8 (-7.4) | 0.915 (0.283) | -1.4 (-1.4) | 1.2 (1.2) | 0.617 (0.625) | 1.6 (1.2) | 0.231 (0.043) | 2.0 (1.3) | 1.7 (1.2) | -4.7 (-4.4) | 10.0 (10.0) | 246.0 (241.6) | 0.017 (0.017) |
+| bf_mvdr_rtf_mask_denseunet_oracle_synenh16k | syn_bench_enh_16k | 128 | 2.6 (1.6) | -8.3 (-8.0) | 1.5 (0.8) | -0.681 (-0.803) | 1.3 (1.2) | 0.644 (0.657) | 1.7 (1.3) | 0.334 (0.090) | 2.2 (1.9) | 1.8 (1.3) | 0.875 (0.915) | 40.0 (40.0) | 16122.6 (15373.9) | 1.000 (0.960) |
+| bf_mvdr_rtf_mask_dfn3rs_maskdoa_synenh16k | syn_bench_enh_16k | 128 | 3.2 (2.0) | -8.1 (-7.6) | 2.0 (1.1) | -0.596 (-0.897) | 1.3 (1.2) | 0.629 (0.643) | 1.7 (1.4) | 0.331 (0.100) | 2.2 (2.0) | 1.8 (1.4) | 0.201 (0.680) | 44.0 (44.0) | 4073.8 (3604.2) | 0.383 (0.346) |
+| bf_mvdr_rtf_mask_dfn3rs_oracle_synenh16k | syn_bench_enh_16k | 128 | 3.2 (2.0) | -8.1 (-7.6) | 2.0 (1.1) | -0.596 (-0.897) | 1.3 (1.2) | 0.629 (0.643) | 1.7 (1.4) | 0.331 (0.100) | 2.2 (2.0) | 1.8 (1.4) | 0.043 (0.614) | 44.0 (44.0) | 1999.6 (1816.5) | 0.185 (0.165) |
 | bf_mvdr_rtf_mask_gtcrn_oracle_synenh16k ‡ | syn_bench_enh_16k | 128 | 2.1 (1.2) | -8.9 (-8.6) | 1.2 (0.5) | -0.507 (-0.842) | 1.3 (1.2) | 0.645 (0.650) | 1.6 (1.3) | 0.304 (0.115) | 2.1 (1.6) | 1.7 (1.3) | 0.421 (0.532) | 40.0 (40.0) | 801.5 (854.6) | 0.053 (0.054) |
 | bf_mvdr_rtf_oracle_oraclenoise_synenh16k | syn_bench_enh_16k | 128 | 9.0 (8.0) | -8.3 (-7.5) | 8.0 (6.9) | 2.2 (1.9) | 1.5 (1.4) | 0.686 (0.696) | 1.9 (2.0) | 0.600 (0.470) | 2.6 (3.0) | 2.1 (2.0) | 2.5 (2.9) | 10.0 (10.0) | 180.4 (180.5) | 0.017 (0.016) |
 | bf_mvdr_rtf_oracle_synenh16k | syn_bench_enh_16k | 128 | 2.0 (1.2) | -7.8 (-7.4) | 0.915 (0.283) | -1.4 (-1.4) | 1.2 (1.2) | 0.617 (0.625) | 1.6 (1.2) | 0.231 (0.043) | 2.0 (1.3) | 1.7 (1.2) | -4.1 (-3.7) | 10.0 (10.0) | 174.6 (175.9) | 0.016 (0.016) |
@@ -954,11 +1157,18 @@ Generated by `python scripts/w3_report.py results/w3`.
 | bf_sd_oracle_synenh16k | syn_bench_enh_16k | 128 | 3.9 (3.3) | -5.9 (-5.3) | 2.1 (1.8) | -1.7 (-1.9) | 1.3 (1.2) | 0.647 (0.651) | 1.9 (2.0) | 0.583 (0.405) | 2.6 (2.9) | 2.0 (1.9) | 4.3 (4.2) | 10.0 (10.0) | 32.8 (34.3) | 0.003 (0.003) |
 | bf_das_estimated_synenh48k | syn_bench_enh_48k | 128 | 0.774 (0.316) | -8.5 (-8.5) | 0.004 (-0.164) | -2.0 (-1.7) | 1.2 (1.2) | 0.607 (0.619) | 1.5 (1.1) | 0.067 (0.015) | 1.8 (1.3) | 1.5 (1.2) | 7.7 (7.8) | 10.0 (10.0) | 450.7 (467.2) | 0.016 (0.017) |
 | bf_das_oracle_synenh48k | syn_bench_enh_48k | 128 | 0.969 (0.333) | -9.9 (-9.8) | 0.407 (-0.003) | -1.1 (-1.0) | 1.3 (1.2) | 0.631 (0.635) | 1.5 (1.2) | 0.100 (0.021) | 1.9 (1.4) | 1.6 (1.2) | 7.7 (7.8) | 10.0 (10.0) | 112.8 (116.9) | 0.010 (0.010) |
+| bf_gev_estimated_synenh48k | syn_bench_enh_48k | 128 | 2.2 (1.1) | -7.5 (-7.0) | 1.1 (0.3) | -1.6 (-1.5) | 1.3 (1.2) | 0.623 (0.625) | 1.6 (1.2) | 0.223 (0.041) | 2.1 (1.5) | 1.8 (1.3) | -3.4 (-2.6) | 10.0 (10.0) | 840.6 (806.0) | 0.053 (0.052) |
+| bf_gev_mask_dfn3_oracle_synenh48k | syn_bench_enh_48k | 128 | 4.9 (4.5) | -7.7 (-7.5) | 3.5 (3.1) | -0.135 (-0.320) | 1.3 (1.3) | 0.632 (0.639) | 1.8 (1.6) | 0.386 (0.234) | 2.3 (2.4) | 1.9 (1.6) | -2.1 (-2.1) | 40.0 (40.0) | 2256.6 (2174.0) | 0.211 (0.202) |
+| bf_gev_oracle_oraclenoise_synenh48k | syn_bench_enh_48k | 128 | 9.6 (8.7) | -8.0 (-7.5) | 8.7 (7.9) | 2.2 (1.5) | 1.5 (1.4) | 0.688 (0.691) | 2.0 (2.1) | 0.632 (0.587) | 2.7 (3.2) | 2.2 (2.3) | 1.1 (0.7) | 10.0 (10.0) | 540.4 (546.5) | 0.051 (0.051) |
+| bf_gev_oracle_synenh48k | syn_bench_enh_48k | 128 | 2.2 (1.1) | -7.5 (-7.0) | 1.1 (0.3) | -1.6 (-1.5) | 1.3 (1.2) | 0.623 (0.625) | 1.6 (1.2) | 0.223 (0.041) | 2.1 (1.5) | 1.8 (1.3) | -3.2 (-2.1) | 10.0 (10.0) | 499.5 (487.8) | 0.047 (0.046) |
+| bf_gev_tuned_estimated_synenh48k | syn_bench_enh_48k | 128 | 4.5 (2.6) | -6.5 (-6.0) | 3.0 (1.4) | -1.6 (-1.5) | 1.3 (1.2) | 0.612 (0.611) | 1.7 (1.4) | 0.305 (0.091) | 2.2 (1.9) | 1.9 (1.5) | -2.8 (-2.7) | 10.0 (10.0) | 856.9 (818.9) | 0.055 (0.054) |
 | bf_mpdr_oracle_synenh48k | syn_bench_enh_48k | 128 | 3.4 (2.8) | -5.1 (-4.7) | 0.059 (-0.498) | -3.5 (-3.9) | 1.2 (1.2) | 0.611 (0.613) | 1.6 (1.2) | 0.192 (0.054) | 2.1 (1.5) | 1.7 (1.3) | 4.1 (4.3) | 10.0 (10.0) | 281.9 (287.3) | 0.026 (0.027) |
 | bf_mvdr_estimated_synenh48k | syn_bench_enh_48k | 128 | 2.9 (2.6) | -4.7 (-4.8) | 0.185 (0.177) | -4.2 (-3.4) | 1.3 (1.2) | 0.602 (0.628) | 1.7 (1.3) | 0.285 (0.073) | 2.2 (1.6) | 1.8 (1.3) | 4.3 (4.7) | 10.0 (10.0) | 602.6 (601.0) | 0.033 (0.031) |
+| bf_mvdr_mask_dfn3_oracle_synenh48k | syn_bench_enh_48k | 128 | 3.5 (2.9) | -5.7 (-5.3) | 0.747 (0.168) | -2.6 (-3.0) | 1.3 (1.2) | 0.631 (0.631) | 1.8 (1.6) | 0.376 (0.250) | 2.4 (2.4) | 1.9 (1.7) | 4.1 (4.3) | 40.0 (40.0) | 2088.6 (1984.0) | 0.195 (0.181) |
 | bf_mvdr_oracle_oraclenoise_synenh48k | syn_bench_enh_48k | 128 | 4.0 (3.2) | -6.6 (-5.9) | 2.5 (1.9) | -1.1 (-1.6) | 1.4 (1.3) | 0.677 (0.682) | 1.9 (2.0) | 0.548 (0.471) | 2.6 (2.9) | 2.1 (2.0) | 5.4 (5.7) | 10.0 (10.0) | 311.5 (314.2) | 0.029 (0.027) |
 | bf_mvdr_oracle_synenh48k | syn_bench_enh_48k | 128 | 3.5 (2.9) | -6.4 (-6.0) | 1.8 (1.2) | -1.6 (-1.9) | 1.3 (1.2) | 0.655 (0.654) | 1.8 (1.7) | 0.439 (0.338) | 2.4 (2.6) | 2.0 (1.8) | 4.3 (4.9) | 10.0 (10.0) | 288.2 (291.4) | 0.027 (0.024) |
 | bf_mvdr_rtf_estimated_synenh48k | syn_bench_enh_48k | 128 | 2.1 (1.0) | -7.9 (-7.4) | 1.1 (0.1) | -1.3 (-1.4) | 1.3 (1.2) | 0.623 (0.622) | 1.6 (1.2) | 0.193 (0.030) | 2.0 (1.4) | 1.7 (1.3) | -3.4 (-2.6) | 10.0 (10.0) | 729.0 (704.6) | 0.049 (0.047) |
+| bf_mvdr_rtf_mask_dfn3_oracle_synenh48k | syn_bench_enh_48k | 128 | 4.5 (4.1) | -8.2 (-8.0) | 3.1 (2.6) | -0.012 (-0.040) | 1.3 (1.2) | 0.632 (0.638) | 1.8 (1.6) | 0.371 (0.189) | 2.3 (2.4) | 1.9 (1.5) | -2.1 (-2.1) | 40.0 (40.0) | 2227.2 (2044.8) | 0.209 (0.194) |
 | bf_mvdr_rtf_oracle_oraclenoise_synenh48k | syn_bench_enh_48k | 128 | 9.4 (8.7) | -8.5 (-7.9) | 8.5 (7.6) | 2.5 (1.8) | 1.5 (1.4) | 0.690 (0.694) | 2.0 (2.1) | 0.610 (0.510) | 2.7 (3.1) | 2.2 (2.3) | 1.1 (0.7) | 10.0 (10.0) | 564.4 (549.8) | 0.051 (0.049) |
 | bf_mvdr_rtf_oracle_synenh48k | syn_bench_enh_48k | 128 | 2.1 (1.0) | -7.9 (-7.4) | 1.1 (0.1) | -1.3 (-1.4) | 1.3 (1.2) | 0.623 (0.622) | 1.6 (1.2) | 0.193 (0.030) | 2.0 (1.4) | 1.7 (1.3) | -3.2 (-2.1) | 10.0 (10.0) | 528.9 (505.3) | 0.048 (0.047) |
 | bf_mvdr_rtf_tuned_estimated_synenh48k | syn_bench_enh_48k | 128 | 4.4 (2.5) | -6.9 (-6.3) | 2.8 (1.3) | -1.4 (-1.4) | 1.3 (1.2) | 0.612 (0.609) | 1.6 (1.2) | 0.236 (0.036) | 2.1 (1.5) | 1.8 (1.3) | -2.8 (-2.7) | 10.0 (10.0) | 755.2 (738.8) | 0.051 (0.050) |
@@ -973,70 +1183,119 @@ Generated by `python scripts/w3_report.py results/w3`.
 
 | run | manifest | n | erle_mean | near_si_sdr_mean | near_si_sdr_dt | erle_double_talk | conv_time_s | conv_time_proxy_s | reconv_time_s | dnsmos_ovrl_in | dnsmos_ovrl | alg_latency_ms | us_p99 | rtf |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| aec_cascade_pbfdaf_denseunet_aecc22_16k_aligned | aecc_test_icassp2022_16k | 32 | 15.1 (14.9) | – | – | – | – | 0.787 (0.000) | – | 2.3 (2.4) | 2.3 (2.4) | 24.0 (24.0) | 8241.7 (7939.0) | 0.983 (0.953) |
+| aec_cascade_pbfdaf_dfn3rs_aecc22_16k_aligned | aecc_test_icassp2022_16k | 32 | 19.3 (20.8) | – | – | – | – | 0.487 (0.000) | – | 2.3 (2.4) | 2.5 (2.6) | 34.0 (34.0) | 1875.6 (1618.9) | 0.170 (0.152) |
 | aec_cascade_pbfdaf_dtln128_aecc22_16k_aligned ‡ | aecc_test_icassp2022_16k | 32 | 30.1 (32.5) | – | – | – | – | 2.1 (1.4) | – | 2.3 (2.4) | 2.1 (1.9) | 24.0 (24.0) | 623.7 (570.1) | 0.070 (0.066) |
 | aec_cascade_pbfdaf_dtln_aecc22_16k_aligned ‡ | aecc_test_icassp2022_16k | 32 | 29.0 (29.3) | – | – | – | – | 3.2 (2.2) | – | 2.3 (2.4) | 2.1 (1.9) | 24.0 (24.0) | 3619.2 (3043.7) | 0.407 (0.358) |
 | aec_cascade_pbfdaf_hop8_aecc22_16k_aligned | aecc_test_icassp2022_16k | 32 | 5.3 (4.7) | – | – | – | – | 2.1 (1.8) | – | 2.3 (2.4) | 1.8 (1.5) | 0.000 (0.000) | 66.9 (67.0) | 0.008 (0.008) |
 | aec_cascade_pbfdaf_msaec_aecc22_16k_aligned ‡ | aecc_test_icassp2022_16k | 32 | 31.2 (33.9) | – | – | – | – | 9.6 (9.9) | – | 2.3 (2.4) | 2.3 (2.1) | 10.0 (10.0) | 353.5 (377.5) | 0.031 (0.029) |
+| aec_cascade_pbfdaf_pf_aecc22_16k_aligned | aecc_test_icassp2022_16k | 32 | 8.0 (6.7) | – | – | – | – | 2.4 (1.6) | – | 2.3 (2.4) | 1.9 (1.7) | 10.0 (10.0) | 80.0 (82.0) | 0.007 (0.008) |
+| aec_cascade_pbfdaf_pf_dfn3rs_aecc22_16k_aligned | aecc_test_icassp2022_16k | 32 | 29.6 (28.4) | – | – | – | – | 0.631 (0.050) | – | 2.3 (2.4) | 2.3 (2.1) | 44.0 (44.0) | 1863.0 (1598.5) | 0.172 (0.154) |
 | aec_dtln_aec_128_aecc22_16k_aligned ‡ | aecc_test_icassp2022_16k | 32 | 30.4 (31.0) | – | – | – | – | 2.1 (1.8) | – | 2.3 (2.4) | 2.1 (2.0) | 24.0 (24.0) | 574.7 (505.9) | 0.064 (0.059) |
 | aec_dtln_aec_aecc22_16k_aligned ‡ | aecc_test_icassp2022_16k | 32 | 28.2 (27.1) | – | – | – | – | 2.5 (2.1) | – | 2.3 (2.4) | 2.1 (2.0) | 24.0 (24.0) | 3699.0 (3123.3) | 0.411 (0.360) |
 | aec_dtln_aec_npu_aecc22_16k_aligned ‡ | aecc_test_icassp2022_16k | 32 | 25.0 (25.9) | – | – | – | – | 3.0 (3.1) | – | 2.3 (2.4) | 2.0 (1.7) | 24.0 (24.0) | 4890.0 (4755.0) | 0.545 (0.550) |
 | aec_ms_aec_icassp2022_aecc22_16k_aligned ‡ | aecc_test_icassp2022_16k | 32 | 32.0 (30.3) | – | – | – | – | 7.3 (6.7) | – | 2.3 (2.4) | 2.3 (2.1) | 10.0 (10.0) | 390.2 (388.5) | 0.035 (0.038) |
 | aec_ms_aec_icassp2022_npu_aecc22_16k_aligned ‡ | aecc_test_icassp2022_16k | 32 | 31.9 (29.5) | – | – | – | – | 7.4 (6.6) | – | 2.3 (2.4) | 2.3 (2.1) | 10.0 (10.0) | 977.7 (919.6) | 0.074 (0.074) |
+| aec_nlms_aecc22_16k_aligned | aecc_test_icassp2022_16k | 32 | 6.4 (5.1) | – | – | – | – | 1.5 (1.2) | – | 2.3 (2.4) | 1.7 (1.4) | 0.000 (0.000) | 201.9 (204.7) | 0.019 (0.019) |
+| aec_nlms_geigel_aecc22_16k_aligned | aecc_test_icassp2022_16k | 32 | 0.478 (0.144) | – | – | – | – | 0.263 (0.000) | – | 2.3 (2.4) | 2.2 (2.3) | 0.000 (0.000) | 203.9 (196.0) | 0.017 (0.018) |
 | aec_pbfdaf_vss_1path_aecc22_16k_aligned | aecc_test_icassp2022_16k | 32 | 2.5 (3.7) | – | – | – | – | 1.8 (1.1) | – | 2.3 (2.4) | 1.9 (1.9) | 0.000 (0.000) | 60.0 (64.4) | 0.006 (0.006) |
 | aec_pbfdaf_vss_aecc22_16k_aligned | aecc_test_icassp2022_16k | 32 | 4.7 (3.9) | – | – | – | – | 1.8 (1.1) | – | 2.3 (2.4) | 1.9 (1.7) | 0.000 (0.000) | 67.4 (71.8) | 0.006 (0.006) |
 | aec_pbfdaf_vss_tuned_aecc22_16k_aligned | aecc_test_icassp2022_16k | 32 | 5.5 (5.4) | – | – | – | – | 2.2 (1.1) | – | 2.3 (2.4) | 1.8 (1.6) | 0.000 (0.000) | 34.8 (34.8) | 0.003 (0.003) |
 | aec_speex_mdf_aecc22_16k_aligned | aecc_test_icassp2022_16k | 32 | 5.8 (6.6) | – | – | – | – | 2.0 (0.2) | – | 2.3 (2.4) | 1.9 (1.7) | 0.000 (0.000) | 20.9 (21.6) | 0.002 (0.002) |
+| aec_speex_mdf_res_aecc22_16k_aligned | aecc_test_icassp2022_16k | 32 | 9.0 (9.5) | – | – | – | – | 1.9 (0.9) | – | 2.3 (2.4) | 2.1 (2.1) | 10.0 (10.0) | 39.8 (37.9) | 0.003 (0.003) |
+| aec_speex_mdf_res_tuned_aecc22_16k_aligned | aecc_test_icassp2022_16k | 32 | 8.7 (9.2) | – | – | – | – | 1.7 (0.7) | – | 2.3 (2.4) | 2.2 (2.1) | 10.0 (10.0) | 39.8 (38.0) | 0.003 (0.003) |
 | aec_webrtc_aec3_aecc22_16k_aligned | aecc_test_icassp2022_16k | 32 | 17.9 (15.2) | – | – | – | – | 2.3 (1.4) | – | 2.3 (2.4) | 1.9 (1.8) | 8.0 (8.0) | 155.4 (67.0) | 0.007 (0.005) |
+| aec_cascade_pbfdaf_pf_smard16k | smard_uca_sub6_16k | 24 | 15.8 (15.1) | – | – | – | – | 0.000 (0.000) | – | 2.6 (2.7) | 1.6 (1.5) | 10.0 (10.0) | 429.1 (444.6) | 0.040 (0.041) |
 | aec_dtln_aec_128_smard16k ‡ | smard_uca_sub6_16k | 24 | 31.2 (34.3) | – | – | – | – | 1.4 (0.2) | – | 2.6 (2.7) | 2.0 (2.1) | 24.0 (24.0) | 4734.9 (3569.9) | 0.519 (0.405) |
 | aec_dtln_aec_smard16k ‡ | smard_uca_sub6_16k | 24 | 30.2 (31.9) | – | – | – | – | 0.075 (0.000) | – | 2.6 (2.7) | 2.1 (2.1) | 24.0 (24.0) | 22004.0 (16306.9) | 2.5 (1.9) |
 | aec_ms_aec_icassp2022_smard16k ‡ | smard_uca_sub6_16k | 24 | 69.0 (69.2) | – | – | – | – | 0.025 (0.000) | – | 2.6 (2.7) | 2.1 (2.1) | 10.0 (10.0) | 4014.7 (3987.4) | 0.350 (0.348) |
+| aec_nlms_geigel_smard16k | smard_uca_sub6_16k | 24 | 13.5 (12.8) | – | – | – | – | 0.000 (0.000) | – | 2.6 (2.7) | 1.7 (1.7) | 0.000 (0.000) | 1191.4 (1247.6) | 0.109 (0.109) |
+| aec_nlms_smard16k | smard_uca_sub6_16k | 24 | 11.7 (12.4) | – | – | – | – | 0.008 (0.000) | – | 2.6 (2.7) | 1.6 (1.5) | 0.000 (0.000) | 1185.6 (1232.6) | 0.115 (0.116) |
 | aec_pbfdaf_vss_1path_smard16k | smard_uca_sub6_16k | 24 | 8.9 (8.7) | – | – | – | – | 0.000 (0.000) | – | 2.6 (2.7) | 1.8 (1.6) | 0.000 (0.000) | 336.4 (365.6) | 0.031 (0.032) |
 | aec_pbfdaf_vss_smard16k | smard_uca_sub6_16k | 24 | 9.9 (9.8) | – | – | – | – | 0.000 (0.000) | – | 2.6 (2.7) | 1.7 (1.7) | 0.000 (0.000) | 379.5 (413.2) | 0.035 (0.038) |
+| aec_speex_mdf_res_smard16k | smard_uca_sub6_16k | 24 | 12.7 (13.2) | – | – | – | – | 3.3 (3.3) | – | 2.6 (2.7) | 1.9 (1.9) | 10.0 (10.0) | 299.6 (288.0) | 0.018 (0.018) |
 | aec_speex_mdf_smard16k | smard_uca_sub6_16k | 24 | 11.2 (11.2) | – | – | – | – | 1.7 (1.6) | – | 2.6 (2.7) | 2.0 (2.0) | 0.000 (0.000) | 111.3 (118.1) | 0.010 (0.010) |
 | aec_webrtc_aec3_smard16k | smard_uca_sub6_16k | 24 | 32.6 (29.7) | – | – | – | – | 0.442 (0.350) | – | 2.6 (2.7) | 2.2 (2.2) | 8.0 (8.0) | 148.6 (160.1) | 0.011 (0.012) |
+| aec_cascade_pbfdaf_denseunet_smard16k_mic0 | smard_uca_sub6_16k_mic0 | 24 | 12.4 (11.8) | – | – | – | – | 0.000 (0.000) | – | 2.6 (2.7) | 1.9 (1.9) | 24.0 (24.0) | 8247.1 (7351.5) | 0.981 (0.863) |
+| aec_cascade_pbfdaf_dfn3rs_smard16k_mic0 | smard_uca_sub6_16k_mic0 | 24 | 17.6 (17.8) | – | – | – | – | 0.304 (0.000) | – | 2.6 (2.7) | 2.1 (2.1) | 34.0 (34.0) | 1835.5 (1330.7) | 0.162 (0.125) |
 | aec_cascade_pbfdaf_dtln128_smard16k_mic0 ‡ | smard_uca_sub6_16k_mic0 | 24 | 26.2 (27.5) | – | – | – | – | 2.0 (1.9) | – | 2.6 (2.7) | 1.9 (1.9) | 24.0 (24.0) | 608.2 (443.4) | 0.066 (0.049) |
 | aec_cascade_pbfdaf_dtln_smard16k_mic0 ‡ | smard_uca_sub6_16k_mic0 | 24 | 27.6 (29.3) | – | – | – | – | 1.2 (0.4) | – | 2.6 (2.7) | 2.0 (2.0) | 24.0 (24.0) | 3694.7 (3247.1) | 0.397 (0.303) |
 | aec_cascade_pbfdaf_hop8_smard16k_mic0 | smard_uca_sub6_16k_mic0 | 24 | 10.2 (10.4) | – | – | – | – | 0.000 (0.000) | – | 2.6 (2.7) | 1.7 (1.8) | 0.000 (0.000) | 65.8 (65.8) | 0.008 (0.008) |
 | aec_cascade_pbfdaf_msaec_smard16k_mic0 ‡ | smard_uca_sub6_16k_mic0 | 24 | 58.6 (62.0) | – | – | – | – | 0.025 (0.000) | – | 2.6 (2.7) | 2.1 (2.1) | 10.0 (10.0) | 327.7 (223.5) | 0.029 (0.021) |
+| aec_cascade_pbfdaf_pf_dfn3rs_smard16k_mic0 | smard_uca_sub6_16k_mic0 | 24 | 30.6 (29.1) | – | – | – | – | 0.000 (0.000) | – | 2.6 (2.7) | 2.0 (2.0) | 44.0 (44.0) | 1844.2 (1339.3) | 0.163 (0.125) |
+| aec_cascade_pbfdaf_pf_smard16k_mic0 | smard_uca_sub6_16k_mic0 | 24 | 15.8 (14.9) | – | – | – | – | 0.000 (0.000) | – | 2.6 (2.7) | 1.6 (1.5) | 10.0 (10.0) | 76.4 (76.8) | 0.007 (0.007) |
 | aec_dtln_aec_128_smard16k_mic0 ‡ | smard_uca_sub6_16k_mic0 | 24 | 31.2 (34.3) | – | – | – | – | 1.6 (0.2) | – | 2.6 (2.7) | 2.0 (2.1) | 24.0 (24.0) | 571.9 (466.4) | 0.059 (0.045) |
 | aec_dtln_aec_npu_smard16k_mic0 ‡ | smard_uca_sub6_16k_mic0 | 24 | 19.9 (21.0) | – | – | – | – | 0.000 (0.000) | – | 2.6 (2.7) | 1.8 (1.9) | 24.0 (24.0) | 5418.2 (4993.8) | 0.497 (0.539) |
 | aec_dtln_aec_smard16k_mic0 ‡ | smard_uca_sub6_16k_mic0 | 24 | 30.2 (31.6) | – | – | – | – | 0.075 (0.000) | – | 2.6 (2.7) | 2.1 (2.1) | 24.0 (24.0) | 4554.0 (5193.0) | 0.424 (0.351) |
 | aec_ms_aec_icassp2022_npu_smard16k_mic0 ‡ | smard_uca_sub6_16k_mic0 | 24 | 69.1 (70.1) | – | – | – | – | 0.029 (0.000) | – | 2.6 (2.7) | 2.1 (2.1) | 10.0 (10.0) | 1002.4 (907.8) | 0.069 (0.070) |
 | aec_ms_aec_icassp2022_smard16k_mic0 ‡ | smard_uca_sub6_16k_mic0 | 24 | 68.8 (70.3) | – | – | – | – | 0.029 (0.000) | – | 2.6 (2.7) | 2.1 (2.1) | 10.0 (10.0) | 405.9 (448.8) | 0.033 (0.039) |
+| aec_nlms_geigel_smard16k_mic0 | smard_uca_sub6_16k_mic0 | 24 | 13.6 (12.9) | – | – | – | – | 0.000 (0.000) | – | 2.6 (2.7) | 1.7 (1.7) | 0.000 (0.000) | 203.4 (210.3) | 0.018 (0.018) |
+| aec_nlms_smard16k_mic0 | smard_uca_sub6_16k_mic0 | 24 | 12.1 (12.4) | – | – | – | – | 0.004 (0.000) | – | 2.6 (2.7) | 1.6 (1.5) | 0.000 (0.000) | 201.7 (202.3) | 0.019 (0.019) |
 | aec_pbfdaf_vss_smard16k_mic0 | smard_uca_sub6_16k_mic0 | 24 | 10.0 (9.8) | – | – | – | – | 0.000 (0.000) | – | 2.6 (2.7) | 1.7 (1.7) | 0.000 (0.000) | 68.2 (71.1) | 0.006 (0.006) |
 | aec_pbfdaf_vss_tuned_smard16k_mic0 | smard_uca_sub6_16k_mic0 | 24 | 10.7 (10.7) | – | – | – | – | 0.000 (0.000) | – | 2.6 (2.7) | 1.7 (1.8) | 0.000 (0.000) | 34.4 (34.4) | 0.003 (0.003) |
+| aec_speex_mdf_res_smard16k_mic0 | smard_uca_sub6_16k_mic0 | 24 | 12.7 (13.2) | – | – | – | – | 3.3 (3.3) | – | 2.6 (2.7) | 1.9 (1.9) | 10.0 (10.0) | 48.6 (49.0) | 0.003 (0.003) |
+| aec_speex_mdf_res_tuned_smard16k_mic0 | smard_uca_sub6_16k_mic0 | 24 | 12.7 (13.2) | – | – | – | – | 2.6 (3.2) | – | 2.6 (2.7) | 1.9 (1.8) | 10.0 (10.0) | 47.7 (48.5) | 0.003 (0.003) |
 | aec_speex_mdf_smard16k_mic0 | smard_uca_sub6_16k_mic0 | 24 | 11.0 (11.0) | – | – | – | – | 1.8 (1.7) | – | 2.6 (2.7) | 2.1 (2.1) | 0.000 (0.000) | 27.2 (22.8) | 0.002 (0.002) |
 | aec_webrtc_aec3_smard16k_mic0 | smard_uca_sub6_16k_mic0 | 24 | 31.7 (29.1) | – | – | – | – | 0.483 (0.400) | – | 2.6 (2.7) | 2.1 (2.2) | 8.0 (8.0) | 57.7 (62.7) | 0.004 (0.004) |
 | aec_pbfdaf_vss_smard48k | smard_uca_sub6_48k | 24 | 10.0 (9.9) | – | – | – | – | 0.000 (0.000) | – | 2.6 (2.7) | 1.7 (1.7) | 0.000 (0.000) | 1911.3 (1766.5) | 0.120 (0.120) |
+| aec_speex_mdf_res_smard48k | smard_uca_sub6_48k | 24 | 12.1 (12.3) | – | – | – | – | 2.9 (3.3) | – | 2.6 (2.7) | 1.9 (1.9) | 10.0 (10.0) | 994.8 (1003.6) | 0.053 (0.054) |
 | aec_speex_mdf_smard48k | smard_uca_sub6_48k | 24 | 10.7 (11.0) | – | – | – | – | 2.0 (2.2) | – | 2.6 (2.7) | 2.1 (2.1) | 0.000 (0.000) | 368.8 (398.2) | 0.033 (0.035) |
 | aec_webrtc_aec3_smard48k | smard_uca_sub6_48k | 24 | 32.4 (30.1) | – | – | – | – | 0.279 (0.100) | – | 2.6 (2.7) | 2.2 (2.2) | 9.0 (9.0) | 188.4 (208.0) | 0.014 (0.016) |
+| aec_cascade_pbfdaf_dfn3_smard48k_mic0 | smard_uca_sub6_48k_mic0 | 24 | 15.3 (15.8) | – | – | – | – | 0.142 (0.000) | – | 2.6 (2.7) | 2.1 (2.2) | 30.0 (30.0) | 2209.5 (2337.9) | 0.180 (0.167) |
+| aec_cascade_pbfdaf_pf_dfn3_smard48k_mic0 | smard_uca_sub6_48k_mic0 | 24 | 26.6 (25.9) | – | – | – | – | 0.000 (0.000) | – | 2.6 (2.7) | 2.0 (2.0) | 40.0 (40.0) | 5063.8 (2169.0) | 0.206 (0.198) |
+| aec_cascade_pbfdaf_pf_smard48k_mic0 | smard_uca_sub6_48k_mic0 | 24 | 15.8 (15.0) | – | – | – | – | 0.000 (0.000) | – | 2.6 (2.7) | 1.6 (1.6) | 10.0 (10.0) | 253.4 (257.7) | 0.024 (0.025) |
+| aec_nlms_geigel_smard48k_mic0 | smard_uca_sub6_48k_mic0 | 24 | 15.9 (15.4) | – | – | – | – | 0.000 (0.000) | – | 2.6 (2.7) | 1.7 (1.7) | 0.000 (0.000) | 1807.5 (1868.1) | 0.167 (0.168) |
+| aec_nlms_smard48k_mic0 | smard_uca_sub6_48k_mic0 | 24 | 14.4 (14.0) | – | – | – | – | 0.008 (0.000) | – | 2.6 (2.7) | 1.6 (1.7) | 0.000 (0.000) | 1807.2 (1848.5) | 0.176 (0.177) |
 | aec_pbfdaf_vss_smard48k_mic0 | smard_uca_sub6_48k_mic0 | 24 | 10.0 (9.8) | – | – | – | – | 0.000 (0.000) | – | 2.6 (2.7) | 1.7 (1.7) | 0.000 (0.000) | 230.8 (252.4) | 0.021 (0.023) |
+| aec_speex_mdf_res_smard48k_mic0 | smard_uca_sub6_48k_mic0 | 24 | 12.1 (12.4) | – | – | – | – | 2.8 (3.3) | – | 2.6 (2.7) | 1.9 (1.9) | 10.0 (10.0) | 163.2 (164.8) | 0.009 (0.009) |
+| aec_speex_mdf_res_tuned_smard48k_mic0 | smard_uca_sub6_48k_mic0 | 24 | 12.1 (12.3) | – | – | – | – | 2.5 (3.2) | – | 2.6 (2.7) | 1.9 (1.9) | 10.0 (10.0) | 163.6 (164.4) | 0.009 (0.009) |
 | aec_speex_mdf_smard48k_mic0 | smard_uca_sub6_48k_mic0 | 24 | 10.6 (10.8) | – | – | – | – | 2.3 (2.9) | – | 2.6 (2.7) | 2.2 (2.1) | 0.000 (0.000) | 108.8 (107.8) | 0.008 (0.007) |
 | aec_webrtc_aec3_smard48k_mic0 | smard_uca_sub6_48k_mic0 | 24 | 31.6 (29.4) | – | – | – | – | 0.300 (0.100) | – | 2.6 (2.7) | 2.2 (2.2) | 9.0 (9.0) | 68.8 (73.6) | 0.005 (0.005) |
+| aec_cascade_pbfdaf_pf_synaec16k | syn_bench_aec_16k | 32 | 21.0 (21.8) | 13.2 (13.2) | 12.7 (12.9) | – | – | 0.338 (0.250) | – | 2.8 (2.9) | 1.8 (1.6) | 10.0 (10.0) | 434.5 (457.3) | 0.041 (0.041) |
 | aec_dtln_aec_128_synaec16k ‡ | syn_bench_aec_16k | 32 | 18.8 (19.2) | 7.5 (7.7) | 7.0 (7.2) | – | – | 0.181 (0.000) | – | 2.8 (2.9) | 1.8 (1.8) | 24.0 (24.0) | 4873.9 (4218.1) | 0.566 (0.496) |
 | aec_dtln_aec_synaec16k ‡ | syn_bench_aec_16k | 32 | 22.8 (24.3) | 10.3 (10.7) | 9.8 (10.4) | – | – | 0.656 (0.100) | – | 2.8 (2.9) | 1.9 (1.8) | 24.0 (24.0) | 59312.7 (54858.3) | 3.5 (3.1) |
 | aec_ms_aec_icassp2022_synaec16k ‡ | syn_bench_aec_16k | 32 | 34.3 (34.7) | 8.6 (8.7) | 8.1 (8.4) | – | – | 3.2 (3.1) | – | 2.8 (2.9) | 2.0 (2.0) | 10.0 (10.0) | 4092.4 (4141.3) | 0.366 (0.353) |
+| aec_nlms_geigel_synaec16k | syn_bench_aec_16k | 32 | 14.5 (14.3) | 3.9 (3.4) | 3.3 (3.0) | 3.5 (4.2) | 1.5 (1.3) | 1.5 (1.3) | 0.412 (0.000) | 2.8 (2.9) | 1.9 (1.9) | 0.000 (0.000) | 1178.1 (1176.7) | 0.110 (0.107) |
+| aec_nlms_synaec16k | syn_bench_aec_16k | 32 | 13.7 (14.8) | -2.0 (-2.3) | -3.1 (-3.0) | 0.712 (-0.595) | 1.7 (1.6) | 1.7 (1.4) | 0.400 (0.000) | 2.8 (2.9) | 1.5 (1.2) | 0.000 (0.000) | 1185.8 (1203.9) | 0.115 (0.115) |
 | aec_pbfdaf_vss_1path_synaec16k | syn_bench_aec_16k | 32 | 13.5 (14.0) | 14.2 (14.3) | 13.8 (14.2) | 13.8 (14.7) | 2.6 (2.7) | 1.8 (1.6) | 1.3 (1.4) | 2.8 (2.9) | 1.7 (1.6) | 0.000 (0.000) | 337.7 (365.2) | 0.031 (0.032) |
 | aec_pbfdaf_vss_synaec16k | syn_bench_aec_16k | 32 | 14.7 (15.2) | 14.6 (14.6) | 14.2 (14.4) | 14.3 (15.3) | 2.5 (2.7) | 1.6 (1.5) | 1.3 (1.4) | 2.8 (2.9) | 1.7 (1.5) | 0.000 (0.000) | 561.2 (411.8) | 0.036 (0.035) |
+| aec_speex_mdf_res_synaec16k | syn_bench_aec_16k | 32 | 19.5 (18.7) | 9.3 (9.9) | 9.2 (10.0) | – | – | 1.7 (1.3) | – | 2.8 (2.9) | 2.0 (2.0) | 10.0 (10.0) | 220.2 (215.2) | 0.016 (0.015) |
 | aec_speex_mdf_synaec16k | syn_bench_aec_16k | 32 | 15.5 (15.6) | 9.5 (10.4) | 9.4 (10.4) | – | – | 1.7 (1.3) | – | 2.8 (2.9) | 1.7 (1.5) | 0.000 (0.000) | 105.6 (104.5) | 0.009 (0.009) |
 | aec_webrtc_aec3_synaec16k | syn_bench_aec_16k | 32 | 28.8 (28.5) | 2.3 (2.6) | 1.7 (2.5) | – | – | 0.244 (0.150) | – | 2.8 (2.9) | 1.8 (1.9) | 8.0 (8.0) | 238.5 (171.2) | 0.013 (0.013) |
+| aec_cascade_pbfdaf_denseunet_synaec16k_mic0 | syn_bench_aec_16k_mic0 | 32 | 18.6 (18.2) | 9.7 (9.9) | 9.4 (9.5) | – | – | 3.3 (3.7) | – | 2.8 (2.9) | 2.3 (2.2) | 24.0 (24.0) | 9500.3 (9800.6) | 1.0 (1.1) |
+| aec_cascade_pbfdaf_dfn3rs_synaec16k_mic0 | syn_bench_aec_16k_mic0 | 32 | 23.5 (22.6) | 8.8 (8.7) | 8.6 (8.5) | – | – | 2.1 (2.0) | – | 2.8 (2.9) | 2.4 (2.4) | 34.0 (34.0) | 1849.6 (1603.5) | 0.174 (0.153) |
 | aec_cascade_pbfdaf_dtln128_synaec16k_mic0 ‡ | syn_bench_aec_16k_mic0 | 32 | 28.8 (28.8) | 10.8 (10.4) | 10.4 (9.7) | – | – | 1.7 (1.2) | – | 2.8 (2.9) | 1.9 (1.7) | 24.0 (24.0) | 621.2 (570.5) | 0.072 (0.067) |
 | aec_cascade_pbfdaf_dtln_synaec16k_mic0 ‡ | syn_bench_aec_16k_mic0 | 32 | 31.2 (32.6) | 13.3 (13.6) | 13.0 (13.5) | – | – | 1.0 (0.0) | – | 2.8 (2.9) | 2.0 (1.7) | 24.0 (24.0) | 3597.2 (2993.8) | 0.420 (0.359) |
 | aec_cascade_pbfdaf_hop8_synaec16k_mic0 | syn_bench_aec_16k_mic0 | 32 | 15.7 (16.1) | 13.8 (14.4) | 13.4 (14.3) | 15.5 (16.4) | 2.4 (2.6) | 1.8 (1.4) | 1.3 (1.4) | 2.8 (2.9) | 1.6 (1.4) | 0.000 (0.000) | 66.2 (67.4) | 0.008 (0.008) |
 | aec_cascade_pbfdaf_msaec_synaec16k_mic0 ‡ | syn_bench_aec_16k_mic0 | 32 | 38.7 (37.8) | 11.6 (11.5) | 11.3 (11.5) | – | – | 3.3 (3.3) | – | 2.8 (2.9) | 2.2 (2.1) | 10.0 (10.0) | 363.2 (372.7) | 0.031 (0.029) |
+| aec_cascade_pbfdaf_pf_dfn3rs_synaec16k_mic0 | syn_bench_aec_16k_mic0 | 32 | 47.6 (47.5) | 5.7 (6.2) | 5.3 (6.2) | – | – | 0.238 (0.150) | – | 2.8 (2.9) | 2.2 (2.1) | 44.0 (44.0) | 1860.5 (1594.8) | 0.175 (0.153) |
+| aec_cascade_pbfdaf_pf_synaec16k_mic0 | syn_bench_aec_16k_mic0 | 32 | 22.2 (22.3) | 12.7 (12.7) | 12.2 (12.6) | – | – | 0.375 (0.300) | – | 2.8 (2.9) | 1.8 (1.6) | 10.0 (10.0) | 76.9 (77.7) | 0.007 (0.007) |
+| aec_cascade_pbfdaf_pfdef_synaec16k_mic0 | syn_bench_aec_16k_mic0 | 32 | 19.8 (19.8) | 14.2 (14.2) | 13.7 (14.1) | – | – | 1.0 (0.6) | – | 2.8 (2.9) | 1.7 (1.6) | 10.0 (10.0) | 77.5 (78.1) | 0.007 (0.007) |
 | aec_dtln_aec_128_synaec16k_mic0 ‡ | syn_bench_aec_16k_mic0 | 32 | 18.5 (18.3) | 6.4 (6.3) | 5.8 (5.7) | – | – | 0.288 (0.000) | – | 2.8 (2.9) | 1.8 (1.8) | 24.0 (24.0) | 591.6 (530.2) | 0.066 (0.060) |
 | aec_dtln_aec_npu_synaec16k_mic0 ‡ | syn_bench_aec_16k_mic0 | 32 | 20.5 (21.1) | 9.2 (9.7) | 8.7 (9.4) | – | – | 0.544 (0.250) | – | 2.8 (2.9) | 1.9 (1.9) | 24.0 (24.0) | 5535.5 (5389.5) | 0.547 (0.550) |
 | aec_dtln_aec_synaec16k_mic0 ‡ | syn_bench_aec_16k_mic0 | 32 | 22.5 (24.2) | 9.2 (9.8) | 8.6 (9.5) | – | – | 0.706 (0.100) | – | 2.8 (2.9) | 1.9 (1.8) | 24.0 (24.0) | 11614.0 (10999.2) | 0.559 (0.503) |
 | aec_ms_aec_icassp2022_npu_synaec16k_mic0 ‡ | syn_bench_aec_16k_mic0 | 32 | 36.2 (35.3) | 7.7 (7.7) | 7.2 (7.6) | – | – | 3.2 (3.1) | – | 2.8 (2.9) | 2.0 (2.0) | 10.0 (10.0) | 1009.0 (902.4) | 0.074 (0.073) |
 | aec_ms_aec_icassp2022_synaec16k_mic0 ‡ | syn_bench_aec_16k_mic0 | 32 | 36.2 (35.5) | 7.7 (7.7) | 7.2 (7.6) | – | – | 3.1 (3.1) | – | 2.8 (2.9) | 2.0 (2.0) | 10.0 (10.0) | 383.0 (418.4) | 0.034 (0.036) |
+| aec_nlms_geigel_synaec16k_mic0 | syn_bench_aec_16k_mic0 | 32 | 9.2 (8.9) | 2.6 (1.9) | 2.1 (1.0) | 4.1 (5.0) | 2.1 (2.0) | 1.9 (1.8) | 0.350 (0.100) | 2.8 (2.9) | 1.9 (1.9) | 0.000 (0.000) | 212.5 (212.6) | 0.018 (0.018) |
+| aec_nlms_synaec16k_mic0 | syn_bench_aec_16k_mic0 | 32 | 14.8 (16.4) | -2.1 (-2.4) | -3.2 (-3.1) | 2.7 (1.3) | 1.8 (1.6) | 1.7 (1.4) | 0.400 (0.000) | 2.8 (2.9) | 1.5 (1.2) | 0.000 (0.000) | 201.1 (202.6) | 0.019 (0.019) |
 | aec_pbfdaf_vss_synaec16k_mic0 | syn_bench_aec_16k_mic0 | 32 | 15.6 (16.4) | 13.9 (13.9) | 13.5 (13.8) | 15.6 (16.7) | 2.5 (2.7) | 1.9 (1.6) | 1.3 (1.4) | 2.8 (2.9) | 1.7 (1.5) | 0.000 (0.000) | 69.3 (73.7) | 0.006 (0.006) |
 | aec_pbfdaf_vss_tuned_synaec16k_mic0 | syn_bench_aec_16k_mic0 | 32 | 16.7 (17.6) | 13.9 (14.3) | 13.5 (14.1) | 15.5 (16.7) | 2.3 (2.4) | 1.7 (1.5) | 0.913 (0.600) | 2.8 (2.9) | 1.7 (1.5) | 0.000 (0.000) | 34.2 (34.4) | 0.003 (0.003) |
+| aec_speex_mdf_res_synaec16k_mic0 | syn_bench_aec_16k_mic0 | 32 | 20.0 (18.9) | 9.0 (9.8) | 9.0 (9.8) | – | – | 2.1 (1.5) | – | 2.8 (2.9) | 2.0 (2.0) | 10.0 (10.0) | 36.9 (37.1) | 0.003 (0.003) |
+| aec_speex_mdf_res_tuned_synaec16k_mic0 | syn_bench_aec_16k_mic0 | 32 | 20.3 (18.9) | 9.2 (9.9) | 9.1 (9.9) | – | – | 2.0 (1.6) | – | 2.8 (2.9) | 2.1 (2.0) | 10.0 (10.0) | 36.9 (36.9) | 0.003 (0.003) |
 | aec_speex_mdf_synaec16k_mic0 | syn_bench_aec_16k_mic0 | 32 | 16.5 (16.8) | 9.0 (9.7) | 8.9 (9.7) | – | – | 2.0 (1.8) | – | 2.8 (2.9) | 1.7 (1.5) | 0.000 (0.000) | 32.4 (29.8) | 0.002 (0.002) |
 | aec_webrtc_aec3_synaec16k_mic0 | syn_bench_aec_16k_mic0 | 32 | 29.5 (29.2) | 2.5 (3.1) | 2.0 (2.8) | – | – | 0.275 (0.150) | – | 2.8 (2.9) | 1.9 (1.9) | 8.0 (8.0) | 61.5 (65.8) | 0.004 (0.004) |
 | aec_pbfdaf_vss_synaec48k | syn_bench_aec_48k | 32 | 16.2 (16.2) | 15.0 (13.8) | 14.6 (13.0) | 14.5 (15.9) | 2.5 (2.5) | 1.9 (1.6) | 1.3 (0.9) | 2.8 (2.9) | 1.5 (1.4) | 0.000 (0.000) | 1283.6 (1391.3) | 0.119 (0.126) |
+| aec_speex_mdf_res_synaec48k | syn_bench_aec_48k | 32 | 19.5 (18.1) | 8.0 (8.6) | 8.0 (8.9) | – | – | 2.2 (2.1) | – | 2.8 (2.9) | 2.2 (2.3) | 10.0 (10.0) | 862.3 (864.4) | 0.052 (0.050) |
 | aec_speex_mdf_synaec48k | syn_bench_aec_48k | 32 | 16.2 (16.0) | 8.1 (8.8) | 8.1 (8.9) | – | – | 2.1 (2.2) | – | 2.8 (2.9) | 1.8 (1.8) | 0.000 (0.000) | 354.2 (357.6) | 0.032 (0.031) |
 | aec_webrtc_aec3_synaec48k | syn_bench_aec_48k | 32 | 29.4 (28.7) | 3.0 (3.7) | 2.5 (3.2) | – | – | 0.263 (0.200) | – | 2.8 (2.9) | 1.8 (1.8) | 9.0 (9.0) | 268.7 (216.4) | 0.016 (0.015) |
+| aec_cascade_pbfdaf_dfn3_synaec48k_mic0 | syn_bench_aec_48k_mic0 | 32 | 27.4 (25.3) | 8.8 (8.4) | 8.6 (8.1) | – | – | 2.4 (1.4) | – | 2.8 (2.9) | 2.4 (2.4) | 30.0 (30.0) | 1899.5 (1674.4) | 0.180 (0.160) |
+| aec_cascade_pbfdaf_pf_dfn3_synaec48k_mic0 | syn_bench_aec_48k_mic0 | 32 | 50.4 (51.3) | 5.8 (7.1) | 5.4 (6.9) | – | – | 0.550 (0.100) | – | 2.8 (2.9) | 2.3 (2.2) | 40.0 (40.0) | 1964.7 (1718.5) | 0.188 (0.166) |
+| aec_cascade_pbfdaf_pf_synaec48k_mic0 | syn_bench_aec_48k_mic0 | 32 | 23.6 (24.2) | 12.9 (12.9) | 12.4 (12.5) | – | – | 0.575 (0.400) | – | 2.8 (2.9) | 1.8 (1.7) | 10.0 (10.0) | 257.3 (272.8) | 0.025 (0.025) |
+| aec_nlms_geigel_synaec48k_mic0 | syn_bench_aec_48k_mic0 | 32 | 7.0 (6.7) | -0.9 (-1.8) | -1.6 (-1.9) | 0.874 (0.425) | 1.2 (1.0) | 1.2 (1.1) | 0.238 (0.000) | 2.8 (2.9) | 1.8 (1.8) | 0.000 (0.000) | 1809.5 (1798.3) | 0.163 (0.160) |
+| aec_nlms_synaec48k_mic0 | syn_bench_aec_48k_mic0 | 32 | 17.4 (18.4) | -5.3 (-5.4) | -7.4 (-8.0) | 2.0 (0.5) | 1.6 (0.9) | 1.5 (1.0) | 0.237 (0.000) | 2.8 (2.9) | 1.4 (1.3) | 0.000 (0.000) | 1799.0 (1788.6) | 0.176 (0.176) |
 | aec_pbfdaf_vss_synaec48k_mic0 | syn_bench_aec_48k_mic0 | 32 | 17.2 (17.4) | 14.4 (13.8) | 14.0 (12.8) | 16.1 (17.8) | 2.6 (2.8) | 2.0 (1.8) | 1.5 (1.0) | 2.8 (2.9) | 1.5 (1.4) | 0.000 (0.000) | 234.6 (251.6) | 0.021 (0.021) |
+| aec_speex_mdf_res_synaec48k_mic0 | syn_bench_aec_48k_mic0 | 32 | 19.9 (18.6) | 7.7 (8.3) | 7.7 (8.5) | – | – | 2.3 (2.5) | – | 2.8 (2.9) | 2.2 (2.3) | 10.0 (10.0) | 138.5 (138.2) | 0.008 (0.008) |
+| aec_speex_mdf_res_tuned_synaec48k_mic0 | syn_bench_aec_48k_mic0 | 32 | 20.2 (18.6) | 7.8 (8.4) | 7.8 (8.7) | – | – | 2.4 (2.4) | – | 2.8 (2.9) | 2.3 (2.3) | 10.0 (10.0) | 139.6 (138.1) | 0.008 (0.008) |
 | aec_speex_mdf_synaec48k_mic0 | syn_bench_aec_48k_mic0 | 32 | 16.8 (16.7) | 7.8 (8.3) | 7.8 (8.4) | – | – | 2.3 (2.6) | – | 2.8 (2.9) | 1.8 (1.9) | 0.000 (0.000) | 66.7 (68.9) | 0.006 (0.006) |
 | aec_webrtc_aec3_synaec48k_mic0 | syn_bench_aec_48k_mic0 | 32 | 30.5 (30.0) | 3.1 (3.9) | 2.5 (3.5) | – | – | 0.256 (0.250) | – | 2.8 (2.9) | 1.8 (1.8) | 9.0 (9.0) | 71.0 (76.7) | 0.005 (0.005) |
 
@@ -1052,6 +1311,9 @@ Generated by `python scripts/w3_report.py results/w3`.
 | pipe_lin_mvdr_denseunet_ll_synaec16k | syn_bench_aec_16k | 32 | 28.7 (30.6) | 2.2 (2.1) | 2.0 (2.0) | 2.8 (2.9) | 2.3 (2.0) | 3.7 (3.8) | 40.0 (40.0) | 16672.7 (16106.4) | 1.0 (1.0) |
 | pipe_lin_mvdr_nons_synaec16k | syn_bench_aec_16k | 32 | 22.0 (23.3) | 2.1 (1.6) | 1.9 (1.6) | 2.8 (2.9) | 1.8 (1.5) | 2.6 (2.6) | 10.0 (10.0) | 463.1 (462.3) | 0.039 (0.039) |
 | pipe_lin_mvdr_omlsa_synaec16k | syn_bench_aec_16k | 32 | 24.2 (25.1) | 2.1 (1.7) | 1.9 (1.6) | 2.8 (2.9) | 2.1 (1.9) | 3.3 (3.4) | 20.0 (20.0) | 526.5 (515.7) | 0.044 (0.043) |
+| pipe_lin_none_dfn3rs_synaec16k | syn_bench_aec_16k | 32 | 23.5 (22.6) | 8.8 (8.7) | 8.6 (8.5) | 2.8 (2.9) | 2.4 (2.4) | 3.9 (3.9) | 34.0 (34.0) | 2208.6 (1992.5) | 0.202 (0.186) |
+| pipe_pf_none_dfn3rs_synaec16k | syn_bench_aec_16k | 32 | 47.6 (47.5) | 5.7 (6.2) | 5.3 (6.2) | 2.8 (2.9) | 2.2 (2.1) | 3.9 (4.0) | 44.0 (44.0) | 2275.0 (2017.5) | 0.207 (0.189) |
+| pipe_pf_none_nons_synaec16k | syn_bench_aec_16k | 32 | 22.2 (22.3) | 12.7 (12.7) | 12.2 (12.6) | 2.8 (2.9) | 1.8 (1.6) | 2.9 (3.1) | 10.0 (10.0) | 430.7 (428.5) | 0.041 (0.041) |
 | pipe_res_mvdr_gtcrn_oracle_synaec16k ‡ | syn_bench_aec_16k | 32 | 40.0 (40.6) | 4.5 (4.7) | 4.4 (4.6) | 2.8 (2.9) | 2.3 (2.1) | 4.0 (4.0) | 56.0 (56.0) | 22558.6 (19068.8) | 2.7 (2.3) |
 | pipe_res_mvdr_gtcrn_synaec16k ‡ | syn_bench_aec_16k | 32 | 38.5 (39.5) | 3.6 (3.8) | 3.3 (3.5) | 2.8 (2.9) | 2.3 (2.0) | 3.9 (4.0) | 56.0 (56.0) | 22595.1 (19189.8) | 2.7 (2.3) |
 | pipe_res_mvdr_nons_synaec16k ‡ | syn_bench_aec_16k | 32 | 35.5 (35.4) | 3.7 (4.0) | 3.4 (3.7) | 2.8 (2.9) | 2.1 (1.9) | 3.7 (3.8) | 32.0 (32.0) | 21908.8 (18415.5) | 2.6 (2.2) |
@@ -1085,8 +1347,24 @@ Generated by `python scripts/w3_report.py results/w3`.
 | pipeB_lin_mvdr_dtln_nons_oracle_synaeci16k_ula6 ‡ | syn_bench_aeci_16k | 32 | 15.1 (13.7) | 1.9 (1.7) | 1.8 (1.7) | 1.9 (2.1) | 2.2 (2.2) | 3.3 (3.4) | 32.0 (32.0) | 3911.1 (3453.8) | 0.453 (0.397) |
 | pipeB_lin_mvdr_dtln_nons_synaeci16k_uca6 ‡ | syn_bench_aeci_16k | 32 | 11.8 (10.7) | 0.447 (0.267) | 0.502 (0.267) | 2.1 (2.4) | 2.5 (2.5) | 3.5 (3.5) | 32.0 (32.0) | 3812.4 (3244.3) | 0.441 (0.374) |
 | pipeB_lin_mvdr_dtln_nons_synaeci16k_ula6 ‡ | syn_bench_aeci_16k | 32 | 11.7 (9.4) | 0.6 (1.2) | 0.486 (0.970) | 1.9 (2.1) | 2.3 (2.4) | 3.2 (3.4) | 32.0 (32.0) | 3847.0 (3298.9) | 0.448 (0.385) |
+| pipeB_lin_mvdr_nsdfn3rs_nons_lockq_sw_synaeci16k_uca6 | syn_bench_aeci_16k | 32 | 19.9 (21.5) | 2.7 (2.4) | 2.6 (2.3) | 2.1 (2.4) | 2.4 (2.5) | 3.8 (3.9) | 44.0 (44.0) | 4426.2 (3854.6) | 0.406 (0.369) |
+| pipeB_lin_mvdr_nsdfn3rs_nons_lockq_sw_synaeci16k_ula6 | syn_bench_aeci_16k | 32 | 21.1 (17.6) | 2.4 (2.6) | 2.3 (2.4) | 1.9 (2.1) | 2.3 (2.3) | 3.8 (3.9) | 44.0 (44.0) | 4419.8 (3780.9) | 0.405 (0.369) |
+| pipeB_lin_mvdr_pf_dfn3rs_lockq_sw_synaeci16k_uca6 | syn_bench_aeci_16k | 32 | 21.3 (20.8) | 2.8 (3.3) | 2.5 (3.3) | 2.1 (2.4) | 2.3 (2.2) | 3.8 (3.9) | 54.0 (54.0) | 2313.5 (2071.2) | 0.212 (0.196) |
+| pipeB_lin_mvdr_pf_dfn3rs_lockq_sw_synaeci16k_ula6 | syn_bench_aeci_16k | 32 | 21.7 (18.2) | 2.2 (3.0) | 2.0 (2.7) | 1.9 (2.1) | 2.3 (2.4) | 3.8 (3.9) | 54.0 (54.0) | 2312.2 (2036.4) | 0.212 (0.198) |
+| pipeB_lin_mvdr_pf_dfn3rs_lockq_synaeci16k_uca6 | syn_bench_aeci_16k | 32 | 22.8 (22.6) | 1.6 (2.0) | 1.5 (2.1) | 2.1 (2.4) | 2.4 (2.4) | 3.8 (3.9) | 54.0 (54.0) | 2329.3 (1976.6) | 0.213 (0.190) |
+| pipeB_lin_mvdr_pf_dfn3rs_lockq_synaeci16k_ula6 | syn_bench_aeci_16k | 32 | 22.8 (18.8) | 1.0 (1.7) | 0.9 (1.7) | 1.9 (2.1) | 2.4 (2.4) | 3.9 (3.9) | 54.0 (54.0) | 2310.0 (2075.4) | 0.211 (0.192) |
+| pipeB_lin_mvdr_pf_nons_lockq_sw_synaeci16k_uca6 | syn_bench_aeci_16k | 32 | 13.5 (13.7) | 4.7 (4.7) | 4.6 (4.7) | 2.1 (2.4) | 1.7 (1.7) | 2.3 (2.6) | 20.0 (20.0) | 473.8 (475.5) | 0.046 (0.046) |
+| pipeB_lin_mvdr_pf_nons_lockq_sw_synaeci16k_ula6 | syn_bench_aeci_16k | 32 | 13.2 (12.1) | 4.7 (4.6) | 4.5 (4.4) | 1.9 (2.1) | 1.7 (1.6) | 2.2 (2.1) | 20.0 (20.0) | 475.3 (477.5) | 0.046 (0.046) |
+| pipeB_lin_mvdr_pf_nons_lockq_synaeci16k_uca6 | syn_bench_aeci_16k | 32 | 14.7 (14.6) | 2.5 (2.2) | 2.5 (2.1) | 2.1 (2.4) | 1.9 (1.9) | 2.6 (2.8) | 20.0 (20.0) | 466.9 (471.1) | 0.045 (0.045) |
+| pipeB_lin_mvdr_pf_nons_lockq_synaeci16k_ula6 | syn_bench_aeci_16k | 32 | 13.9 (12.7) | 1.9 (1.5) | 1.8 (1.6) | 1.9 (2.1) | 1.8 (1.8) | 2.4 (2.5) | 20.0 (20.0) | 474.7 (482.7) | 0.045 (0.046) |
 | pipeB_lin_mvdrrtfc_dtln_nons_synaeci16k_uca6 ‡ | syn_bench_aeci_16k | 32 | 9.7 (8.3) | 2.6 (2.5) | 2.5 (2.5) | 2.1 (2.4) | 2.3 (2.3) | 3.3 (3.4) | 32.0 (32.0) | 3980.3 (3478.1) | 0.463 (0.403) |
 | pipeB_lin_mvdrrtfc_dtln_nons_synaeci16k_ula6 ‡ | syn_bench_aeci_16k | 32 | 10.8 (8.7) | 0.663 (0.877) | 0.572 (0.966) | 1.9 (2.1) | 2.0 (1.9) | 2.8 (3.0) | 32.0 (32.0) | 3949.8 (3449.4) | 0.463 (0.407) |
+| pipe_lin_none_dfn3rs_synaeci16k_uca6 | syn_bench_aeci_16k | 32 | 13.1 (11.9) | 2.1 (2.6) | 1.9 (2.6) | 2.1 (2.4) | 2.4 (2.4) | 3.7 (3.9) | 34.0 (34.0) | 2141.6 (1948.3) | 0.199 (0.180) |
+| pipe_lin_none_dfn3rs_synaeci16k_ula6 | syn_bench_aeci_16k | 32 | 16.4 (13.5) | 1.9 (1.8) | 1.8 (1.6) | 1.9 (2.1) | 2.3 (2.3) | 3.6 (3.8) | 34.0 (34.0) | 2203.3 (1891.4) | 0.202 (0.182) |
+| pipe_pf_none_dfn3rs_synaeci16k_uca6 | syn_bench_aeci_16k | 32 | 15.9 (12.4) | 1.0 (0.5) | 0.819 (0.272) | 2.1 (2.4) | 2.3 (2.3) | 3.8 (3.9) | 44.0 (44.0) | 2246.3 (2002.0) | 0.207 (0.193) |
+| pipe_pf_none_dfn3rs_synaeci16k_ula6 | syn_bench_aeci_16k | 32 | 17.2 (15.2) | 0.1 (1.1) | -0.070 (0.485) | 1.9 (2.1) | 2.3 (2.2) | 3.8 (3.9) | 44.0 (44.0) | 2260.9 (2019.9) | 0.207 (0.187) |
+| pipe_pf_none_nons_synaeci16k_uca6 | syn_bench_aeci_16k | 32 | 7.8 (6.8) | 3.9 (4.3) | 3.8 (4.3) | 2.1 (2.4) | 1.7 (1.6) | 2.1 (1.9) | 10.0 (10.0) | 430.9 (430.0) | 0.041 (0.041) |
+| pipe_pf_none_nons_synaeci16k_ula6 | syn_bench_aeci_16k | 32 | 8.6 (7.0) | 3.8 (3.8) | 3.6 (3.5) | 1.9 (2.1) | 1.8 (1.7) | 2.2 (2.3) | 10.0 (10.0) | 426.1 (443.1) | 0.041 (0.041) |
 | pipe_res_das_nons_oracle_synaeci16k_uca6 ‡ | syn_bench_aeci_16k | 32 | 10.1 (9.2) | 2.9 (3.5) | 2.8 (3.3) | 2.1 (2.4) | 2.2 (2.2) | 3.3 (3.4) | 32.0 (32.0) | 21965.3 (18672.2) | 2.6 (2.2) |
 | pipe_res_das_nons_oracle_synaeci16k_ula6 ‡ | syn_bench_aeci_16k | 32 | 11.4 (9.3) | 1.5 (1.4) | 1.4 (1.6) | 1.9 (2.1) | 2.2 (2.3) | 3.1 (3.3) | 32.0 (32.0) | 21897.8 (18452.9) | 2.6 (2.2) |
 | pipe_res_mpdr_nons_oracle_synaeci16k_uca6 ‡ | syn_bench_aeci_16k | 32 | 18.1 (18.2) | -0.187 (0.312) | -0.243 (0.115) | 2.1 (2.4) | 2.1 (2.2) | 3.3 (3.5) | 32.0 (32.0) | 21916.0 (18513.7) | 2.6 (2.2) |
@@ -1101,10 +1379,18 @@ Generated by `python scripts/w3_report.py results/w3`.
 | pipe_res_none_nons_synaeci16k_ula6 ‡ | syn_bench_aeci_16k | 32 | 9.3 (7.3) | 2.5 (2.2) | 2.3 (2.1) | 1.9 (2.1) | 2.0 (1.9) | 2.7 (2.7) | 24.0 (24.0) | 21886.3 (18487.4) | 2.6 (2.2) |
 | pipeB_lin_mvdr_dtln_nons_lockq_sw_synaecn16k ‡ | syn_bench_aecn_16k | 32 | 33.7 (35.0) | 9.3 (9.3) | 9.0 (9.2) | 2.1 (2.0) | 2.0 (1.9) | 3.7 (3.8) | 32.0 (32.0) | 7518.8 (6450.9) | 0.892 (0.772) |
 | pipeB_lin_mvdr_dtln_nons_lockq_synaecn16k ‡ | syn_bench_aecn_16k | 32 | 34.1 (34.3) | 3.8 (3.3) | 3.7 (3.2) | 2.1 (2.0) | 2.2 (2.0) | 3.8 (3.8) | 32.0 (32.0) | 3872.5 (3424.9) | 0.453 (0.394) |
+| pipeB_lin_mvdr_nsdfn3rs_nons_lockq_sw_synaecn16k | syn_bench_aecn_16k | 32 | 38.2 (37.5) | 4.3 (6.5) | 4.1 (6.5) | 2.1 (2.0) | 2.2 (2.1) | 4.0 (4.0) | 44.0 (44.0) | 4373.4 (3855.1) | 0.404 (0.369) |
+| pipeB_lin_mvdr_pf_dfn3rs_lockq_sw_synaecn16k | syn_bench_aecn_16k | 32 | 49.0 (50.4) | 3.7 (3.2) | 3.5 (3.2) | 2.1 (2.0) | 2.2 (2.1) | 4.0 (4.0) | 54.0 (54.0) | 2297.4 (1952.5) | 0.210 (0.188) |
+| pipeB_lin_mvdr_pf_dfn3rs_lockq_synaecn16k | syn_bench_aecn_16k | 32 | 50.6 (52.0) | 2.0 (2.0) | 1.8 (1.8) | 2.1 (2.0) | 2.4 (2.2) | 4.0 (4.0) | 54.0 (54.0) | 2296.6 (2040.4) | 0.208 (0.190) |
+| pipeB_lin_mvdr_pf_nons_lockq_sw_synaecn16k | syn_bench_aecn_16k | 32 | 11.6 (11.8) | 4.4 (4.0) | 4.2 (4.1) | 2.1 (2.0) | 1.4 (1.2) | 1.8 (1.5) | 20.0 (20.0) | 480.7 (488.4) | 0.046 (0.046) |
+| pipeB_lin_mvdr_pf_nons_lockq_synaecn16k | syn_bench_aecn_16k | 32 | 13.1 (12.7) | 1.2 (0.7) | 1.1 (0.5) | 2.1 (2.0) | 1.7 (1.5) | 2.3 (2.1) | 20.0 (20.0) | 469.8 (472.8) | 0.045 (0.045) |
 | pipeB_lin_mvdrrtf_dtln_gtcrn_synaecn16k ‡ | syn_bench_aecn_16k | 32 | 30.7 (29.3) | 4.2 (3.9) | 4.1 (4.0) | 2.1 (2.0) | 2.1 (2.0) | 3.9 (3.9) | 56.0 (56.0) | 4773.3 (4290.9) | 0.503 (0.452) |
 | pipeB_lin_mvdrrtf_dtln_nons_synaecn16k ‡ | syn_bench_aecn_16k | 32 | 28.6 (26.9) | 4.5 (4.1) | 4.3 (4.1) | 2.1 (2.0) | 2.0 (1.9) | 3.7 (3.8) | 32.0 (32.0) | 3893.8 (3370.7) | 0.452 (0.390) |
 | pipeB_lin_mvdrrtfc_dtln_nons_synaecn16k ‡ | syn_bench_aecn_16k | 32 | 29.8 (31.2) | 7.6 (7.5) | 7.4 (7.3) | 2.1 (2.0) | 1.9 (1.8) | 3.6 (3.8) | 32.0 (32.0) | 3946.9 (3439.5) | 0.461 (0.403) |
+| pipe_lin_none_dfn3rs_synaecn16k | syn_bench_aecn_16k | 32 | 27.3 (24.1) | 4.4 (6.5) | 4.2 (6.6) | 2.1 (2.0) | 2.2 (2.2) | 4.0 (4.0) | 34.0 (34.0) | 2199.8 (1892.8) | 0.201 (0.180) |
 | pipe_lin_none_nons_synaecn16k | syn_bench_aecn_16k | 32 | 6.2 (5.9) | 4.3 (4.1) | 4.1 (4.1) | 2.1 (2.0) | 1.2 (1.1) | 1.2 (1.2) | 0.000 (0.000) | 328.0 (329.5) | 0.031 (0.031) |
+| pipe_pf_none_dfn3rs_synaecn16k | syn_bench_aecn_16k | 32 | 44.9 (44.7) | 2.2 (2.3) | 2.0 (2.2) | 2.1 (2.0) | 2.1 (2.1) | 3.9 (4.0) | 44.0 (44.0) | 2269.5 (1991.2) | 0.205 (0.186) |
+| pipe_pf_none_nons_synaecn16k | syn_bench_aecn_16k | 32 | 8.3 (7.9) | 4.4 (4.3) | 4.2 (4.6) | 2.1 (2.0) | 1.3 (1.1) | 1.5 (1.2) | 10.0 (10.0) | 424.8 (428.0) | 0.041 (0.041) |
 | pipe_res_das_nons_oracle_synaecn16k ‡ | syn_bench_aecn_16k | 32 | 30.1 (32.2) | 5.5 (6.2) | 5.4 (6.1) | 2.1 (2.0) | 1.9 (1.7) | 3.6 (3.7) | 32.0 (32.0) | 21876.4 (18393.9) | 2.6 (2.2) |
 | pipe_res_das_nons_synaecn16k ‡ | syn_bench_aecn_16k | 32 | 29.9 (32.0) | 3.7 (2.9) | 3.5 (2.6) | 2.1 (2.0) | 1.9 (1.7) | 3.5 (3.7) | 32.0 (32.0) | 21870.5 (18451.0) | 2.6 (2.2) |
 | pipe_res_mvdr_nons_synaecn16k ‡ | syn_bench_aecn_16k | 32 | 31.4 (32.7) | -0.4 (1.3) | -0.6 (1.0) | 2.1 (2.0) | 2.0 (1.9) | 3.7 (3.7) | 32.0 (32.0) | 21895.8 (18499.5) | 2.6 (2.2) |

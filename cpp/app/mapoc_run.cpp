@@ -335,15 +335,24 @@ void run_pipeline(const Args& a, const std::string& mic_path, const std::string&
       B = aec->block_samples();
     }
   }
+  // res=pf (classical post-filter): its echo estimate is the per-mic linear echo estimate (mic - AEC output) passed
+  // through the same beamformer weights (shadow stream 0), i.e. aligned with the beam.
+  const bool pf = res && res->needs_echo_estimate();
+  if (pf && (!aec || !aec->linear_subtractive()))
+    throw std::invalid_argument("pipeline: res=pf needs a linear-subtractive AEC stage (aec=pbfdaf_vss)");
   std::unique_ptr<Beamformer> bf;            // bf=none: pass the ref mic through (ablation: no beamforming)
   pb.kv["ref_mic"] = std::to_string(aux.ref_mic);
-  pb.kv["shadows"] = "0";
+  pb.kv["shadows"] = pf ? "1" : "0";
   const StreamInfo sb{mic.fs(), B, M, 0, &aux.geom};
   if (tb != "none") {
     bf = make_bf(tb);
     bf->prepare(sb, pb);
     if (bf->block_samples() > 0 && bf->block_samples() != B) throw std::invalid_argument("pipeline: BF block != stream block");
+    if (pf && !bf->supports_shadow()) throw std::invalid_argument("pipeline: res=pf needs a beamformer with shadow streams");
   }
+  AudioBuf din(M, B), yhat(M, B), ybeam(1, B), yref(1, B);
+  AudioView ybv{ybeam.ch(0), 1, B, B}, yrv{yref.ch(0), 1, B, B};
+  std::vector<float> dqy(pf ? size_t(bf ? bf->latency_samples() : 0) : 0, 0.f);
   std::unique_ptr<DoaEstimator> doa;
   if (bf && !aux.steer_doa.empty()) {
     doa = make_doa(aux.steer_doa);
@@ -394,10 +403,14 @@ void run_pipeline(const Args& a, const std::string& mic_path, const std::string&
                        [&](AudioView in, AudioView r, AudioView o, FrameCtx& ctx) {
                          AudioView w = work.view();
                          for (int m = 0; m < M; ++m) std::copy(in.ch(m), in.ch(m) + B, w.ch(m));
+                         if (pf) for (int m = 0; m < M; ++m) std::copy(w.ch(m), w.ch(m) + B, din.ch(m));
                          if (aec) {
                            aec->push_render(r);
                            aec->process_capture(w, ctx);
                          }
+                         if (pf)
+                           for (int m = 0; m < M; ++m)
+                             for (int n = 0; n < B; ++n) yhat.ch(m)[n] = din.ch(m)[n] - w.ch(m)[n];
                          if (doa) {
                            ctx.doa.clear();
                            doa->process(w, ctx);
@@ -414,6 +427,11 @@ void run_pipeline(const Args& a, const std::string& mic_path, const std::string&
                            dq.insert(dq.end(), w.ch(aux.ref_mic), w.ch(aux.ref_mic) + B);
                            std::copy(dq.begin(), dq.begin() + B, dref.view().ch(0));
                            dq.erase(dq.begin(), dq.begin() + B);
+                           if (pf) {   // the ref mic's echo estimate, delayed the same way
+                             dqy.insert(dqy.end(), yhat.ch(aux.ref_mic), yhat.ch(aux.ref_mic) + B);
+                             std::copy(dqy.begin(), dqy.begin() + B, yref.ch(0));
+                             dqy.erase(dqy.begin(), dqy.begin() + B);
+                           }
                          }
                          if (bf) bf->process(w, o, ctx);
                          else std::copy(w.ch(aux.ref_mic), w.ch(aux.ref_mic) + B, o.ch(0));
@@ -427,10 +445,15 @@ void run_pipeline(const Args& a, const std::string& mic_path, const std::string&
                            }
                            AudioView rv{rd.ch(0), R, B, rd.stride};
                            AudioView ov{o.ch(0), 1, B, o.stride};
+                           if (pf) {
+                             bf->process_shadow(0, yhat.view(), ybv);
+                             res->set_echo_estimate(&ybv);
+                           }
                            res->push_render(rv);
                            res->process_capture(ov, ctx);
                            if (res2) {
                              AudioView dv = dref.view();
+                             if (pf) res2->set_echo_estimate(&yrv);
                              res2->push_render(rv);
                              res2->process_capture(dv, ctx);
                              const float* x0 = dv.ch(0);

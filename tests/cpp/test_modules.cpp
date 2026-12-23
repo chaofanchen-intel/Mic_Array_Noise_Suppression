@@ -444,6 +444,11 @@ TEST(Bf, MvdrFamilyPointInterferer) {
     EXPECT_GT(rt.sdr, 15.0) << nc;      // covariance-estimated RTF: small target distortion is expected
     // oracle R_n: full null on the interferer. SPP: target leakage into R_n biases the GEVD RTF -> smaller margin
     EXPECT_GT(rt.sup, das.sup + (std::string(nc) == "oracle" ? 10.0 : 4.0)) << nc;
+    // GEV + BAN: same eigenvector as mvdr_rtf, per-bin BAN gain instead of distortionless scaling. Free field
+    // (|h_m| = 1): the BAN gain is ~1, so GEV ~ mvdr_rtf here.
+    const BfResult gv = run_bf_case("gev", std::string("loading=0.01,noise_cov=") + nc, geom, tgt, itf, fs, hop, skip);
+    EXPECT_GT(gv.sdr, 10.0) << nc;
+    EXPECT_NEAR(gv.sup, rt.sup, 2.0) << nc;
   }
   const BfResult sd = run_bf_case("sd", "", geom, tgt, itf, fs, hop, skip);
   EXPECT_GT(sd.sdr, 20.0);
@@ -582,8 +587,21 @@ TEST_P(AecTest, M6R1_ErleNoCrosstalkDoubleTalkReset) {
     std::printf("[aec] %-12s double talk near-end SDR (mic0) = %.1f dB\n", type.c_str(), sdr);
     // sanity floors only (library behaviour, not a benchmark): AEC3's nonlinear suppressor attenuates the
     // near end during double talk; SpeexDSP MDF shares step control across mics and adapts partly in DT.
-    const double floor_db = type == "webrtc_aec3" ? -6.0 : type == "speex_mdf" ? 2.0 : 10.0;
+    const double floor_db = type == "webrtc_aec3" ? -6.0 : type == "speex_mdf" ? 2.0 : type == "nlms" ? 0.0 : 10.0;
     EXPECT_GT(sdr, floor_db) << type;
+    if (type == "nlms") {   // plain NLMS has no double-talk control: the Geigel DTD must recover the near end
+      auto g = make_aec(type);
+      g->prepare(StreamInfo{fs, fs / 100, M, 1, nullptr}, Params::parse(params + ",geigel_t=0.5"));
+      Multi yg = run_aec(*g, sc, fs, M);
+      double eg = 0;
+      for (int i = int(0.6 * sc.n); i < sc.n; ++i) {
+        const double d = yg[0][size_t(i)] - sc.near[0][size_t(i)];
+        eg += d * d;
+      }
+      const double sdr_g = 10 * std::log10(p / (eg + 1e-30));
+      std::printf("[aec] nlms+geigel  double talk near-end SDR (mic0) = %.1f dB  stats: %s\n", sdr_g, g->stats_json().c_str());
+      EXPECT_GT(sdr_g, 10.0);
+    }
   }
   // 4. reset() == fresh instance (bit-exact for our kernel, same for rebuilt library instances)
   {
@@ -623,7 +641,7 @@ TEST(AecLatency, Aec3DeclaredLatencyMatchesMeasured) {
 #endif
 
 INSTANTIATE_TEST_SUITE_P(W3, AecTest,
-                         ::testing::Values("pbfdaf_vss"
+                         ::testing::Values("pbfdaf_vss", "nlms"
 #ifdef MAPOC_WITH_SPEEX
                                            , "speex_mdf"
 #endif
@@ -631,3 +649,133 @@ INSTANTIATE_TEST_SUITE_P(W3, AecTest,
                                            , "webrtc_aec3"
 #endif
                                            ));
+
+// ---------------------------------------------------------------- W8: training-free commercial hybrids
+// (classical NS stand in for the neural models, so no model files are needed)
+
+TEST(W8, ResampleWrapperRunsA48kNsInside16k) {
+  // omlsa_rs: OM-LSA at 48 kHz inside a 16 kHz stream; latency (2 G + L_inner) / 3 = (192 + 480) / 3 = 224
+  auto ns = make_ns("omlsa_rs");
+  ns->prepare(StreamInfo{16000, 160, 1, 0, nullptr}, Params{});
+  EXPECT_EQ(ns->block_samples(), 160);
+  EXPECT_EQ(ns->latency_samples(), 224);
+  const int fs = 16000, n = fs * 2;
+  Sig x = speechlike(n, fs, 3), y(size_t(n), 0.f);
+  FrameCtx ctx;
+  blocks(n, 160, [&](int st) {
+    std::vector<float> b(x.begin() + st, x.begin() + st + 160);
+    AudioView v{b.data(), 1, 160, 160};
+    ns->process(v, ctx);
+    std::copy(b.begin(), b.end(), y.begin() + st);
+  });
+  EXPECT_EQ(best_lag(x, y, 600), 224);
+  // the rate change alone (identity_rs: up, down, nothing in between) is a pure delay of 2 G / 3 = 64 samples for
+  // content below 0.47 fs: error < -40 dB on a harmonic signal up to 6.5 kHz
+  auto id = make_ns("identity_rs");
+  id->prepare(StreamInfo{16000, 160, 1, 0, nullptr}, Params{});
+  EXPECT_EQ(id->latency_samples(), 64);
+  Sig h(size_t(n), 0.f), z(size_t(n), 0.f);
+  for (int i = 0; i < n; ++i)
+    for (int k = 1; k * 150 < 6500; ++k) h[size_t(i)] += 0.02f * std::sin(2 * kPi * 150.f * k * i / fs + 0.3f * k);
+  blocks(n, 160, [&](int st) {
+    std::vector<float> b(h.begin() + st, h.begin() + st + 160);
+    AudioView v{b.data(), 1, 160, 160};
+    id->process(v, ctx);
+    std::copy(b.begin(), b.end(), z.begin() + st);
+  });
+  double err = 0, ref = 0;
+  for (int i = fs / 2; i < n; ++i) { const double d = z[size_t(i)] - h[size_t(i - 64)]; err += d * d; ref += double(h[size_t(i - 64)]) * h[size_t(i - 64)]; }
+  EXPECT_LT(10 * std::log10(err / ref), -40.0);
+  EXPECT_THROW(make_ns("omlsa_rs")->prepare(StreamInfo{44100, 441, 1, 0, nullptr}, Params{}), std::invalid_argument);
+}
+
+namespace {
+// 1 x 1 echo scene: far end white-ish speech, echo = 0.5 * x delayed 20 samples + 10 % cubic distortion (residual a
+// linear filter cannot remove), near end optional from t_near on. Returns ERLE over echo-only and the near-end gain
+// in double talk, for the cascade with the given params (output shifted back by the module latency).
+std::pair<double, double> cascade_echo(const std::string& params) {
+  const int fs = 16000, hop = 160, n = fs * 8, t_near = fs * 6;
+  Sig far = speechlike(n, fs, 41, 180.f), near = speechlike(n, fs, 42, 120.f);
+  Sig echo(size_t(n), 0.f), mic(size_t(n), 0.f);
+  for (int i = 20; i < n; ++i) {
+    const float e = 0.5f * far[size_t(i - 20)];
+    echo[size_t(i)] = e + 2.f * e * e * e;
+  }
+  for (int i = 0; i < n; ++i) mic[size_t(i)] = echo[size_t(i)] + (i >= t_near ? near[size_t(i)] : 0.f);
+  auto aec = make_aec("cascade");
+  aec->prepare(StreamInfo{fs, hop, 1, 1, nullptr}, Params::parse(params));
+  const int B = aec->block_samples(), L = aec->latency_samples();
+  Sig out(size_t(n), 0.f);
+  FrameCtx ctx;
+  for (int st = 0; st + B <= n; st += B) {
+    std::vector<float> r(far.begin() + st, far.begin() + st + B), c(mic.begin() + st, mic.begin() + st + B);
+    aec->push_render(AudioView{r.data(), 1, B, B});
+    AudioView io{c.data(), 1, B, B};
+    aec->process_capture(io, ctx);
+    std::copy(c.begin(), c.end(), out.begin() + st);
+  }
+  Sig o(size_t(n), 0.f);
+  for (int i = 0; i + L < n; ++i) o[size_t(i)] = out[size_t(i + L)];
+  const double erle = 10 * std::log10(power(mic, size_t(3 * fs), size_t(t_near)) / power(o, size_t(3 * fs), size_t(t_near)));
+  // near-end gain in double talk: projection of the output on the near-end signal
+  double sn = 0, nn = 0;
+  for (int i = t_near; i < n - L; ++i) { sn += double(o[size_t(i)]) * near[size_t(i)]; nn += double(near[size_t(i)]) * near[size_t(i)]; }
+  return {erle, 20 * std::log10(std::max(1e-9, sn / nn))};
+}
+}  // namespace
+
+TEST(W8, ClassicalResPostFilterAddsErleKeepsNearEnd) {
+  const auto lin = cascade_echo("res=none");
+  const auto pf = cascade_echo("res=pf");
+  EXPECT_GT(pf.first, lin.first + 6.0) << "linear " << lin.first << " dB, + pf " << pf.first << " dB";
+  EXPECT_GT(pf.second, -3.0) << "near-end gain in double talk " << pf.second << " dB";
+  // pf needs the echo estimate of a linear-subtractive stage
+  EXPECT_THROW(make_aec("cascade")->prepare(StreamInfo{16000, 160, 1, 1, nullptr}, Params::parse("linear=speex_mdf,res=pf")),
+               std::invalid_argument);
+  auto pfa = make_aec("pf");
+  pfa->prepare(StreamInfo{16000, 160, 1, 1, nullptr}, Params{});
+  std::vector<float> b(160, 0.f);
+  FrameCtx ctx;
+  EXPECT_THROW(pfa->process_capture(AudioView{b.data(), 1, 160, 160}, ctx), std::logic_error);   // no echo estimate
+}
+
+TEST(W8, CascadePostNsAndNsAsRes) {
+  // post NS latency adds to the RES latency; nsres_<ns> is the NS with the Aec interface
+  auto a = make_aec("cascade");
+  a->prepare(StreamInfo{16000, 160, 1, 1, nullptr}, Params::parse("res=pf,post=omlsa"));
+  EXPECT_EQ(a->latency_samples(), 160 + 160);
+  auto r = make_aec("nsres_omlsa");
+  r->prepare(StreamInfo{16000, 160, 1, 1, nullptr}, Params{});
+  EXPECT_EQ(r->latency_samples(), 160);
+  EXPECT_FALSE(r->needs_echo_estimate());
+}
+
+TEST(W8, MaskWeightedSrpFindsTheTalkerInDirectionalNoise) {
+  // speech-like talker at 50 deg plus a stationary white noise source at -120 deg (-6 dB broadband, but it dominates
+  // most bins between and above the harmonics): plain SRP-PHAT locks onto the noise; the NS mask (OM-LSA here; its
+  // -18 dB gain floor makes it a weak mask compared with a neural NS) weights the speech-dominated bins
+  const int fs = 16000, n = fs * 4, hop = 160;
+  ArrayGeometry geom;
+  geom.mic_xyz_m = uca(6, 0.0463f);
+  Sig s = speechlike(n, fs, 61), v = white(n, 0.05f, 62);
+  Multi xs = plane_wave(s, geom.mic_xyz_m, 50.f, fs), xv = plane_wave(v, geom.mic_xyz_m, -120.f, fs), x = xs;
+  const double gain = 0.5 * std::sqrt(power(s) / power(v));   // noise 6 dB below the talker (broadband)
+  for (size_t m = 0; m < x.size(); ++m)
+    for (int i = 0; i < n; ++i) x[m][size_t(i)] += float(gain) * xv[m][size_t(i)];
+  auto run = [&](const char* type, const char* params) {
+    auto doa = make_doa(type);
+    doa->prepare(StreamInfo{fs, hop, 6, 0, &geom}, Params::parse(params));
+    FrameCtx ctx;
+    std::vector<float> tmp;
+    int good = 0, tot = 0;
+    blocks(n, hop, [&](int st) {
+      ctx.doa.clear();
+      doa->process(view_of(x, st, hop, tmp), ctx);
+      if (!ctx.doa.empty() && st > fs) { ++tot; good += az_err(ctx.doa[0].az_deg, 50.f) < 10.f; }
+    });
+    return tot ? double(good) / tot : 0.0;
+  };
+  const double plain = run("srp_phat", "track=0,gate_db=0,f_hi_hz=6000");
+  const double masked = run("srp_phat_mask", "track=0,gate_db=0,f_hi_hz=6000,mask_ns=omlsa");
+  EXPECT_GT(masked, plain + 0.3) << "acc@10 plain " << plain << ", masked " << masked;
+}

@@ -43,7 +43,7 @@ void bf_default_cfg(bf_cfg* c, int fs, int hop, int num_mics, int method) {
 static int cfg_ok(const bf_cfg* c) {
   return c && c->fs > 0 && c->hop > 0 && c->num_mics >= 1 && c->num_mics <= BF_MAX_MICS && c->ref_mic >= 0 &&
          c->ref_mic < c->num_mics && c->cov_tau_s > 0 && c->loading >= 0 && c->w_update >= 1 &&
-         c->method >= BF_DAS && c->method <= BF_MVDR_RTF && c->rtf_iters >= 1 && c->rtf_min_lambda >= 1 && c->sd_mu > 0 && c->noise_tau_s > 0 &&
+         c->method >= BF_DAS && c->method <= BF_GEV && c->rtf_iters >= 1 && c->rtf_min_lambda >= 1 && c->sd_mu > 0 && c->noise_tau_s > 0 &&
          c->spp_delta > 1 && c->min_win_s > 0 && c->init_s >= 0 &&
          (c->noise_mode == BF_NOISE_SPP || c->noise_mode == BF_NOISE_ORACLE || c->noise_mode == BF_NOISE_MASK);
 }
@@ -128,7 +128,7 @@ void bf_reset(bf_mvdr* s) {
   /* data-dependent methods start as DAS (MVDR/MPDR) or ref passthrough (Souden) until statistics exist */
   if (s->steer_set)
     for (int k = 0; k < s->K; ++k) {
-      if (s->cfg.method == BF_MVDR_SOUDEN || s->cfg.method == BF_MVDR_RTF) ref_weights(s, k);
+      if (s->cfg.method == BF_MVDR_SOUDEN || s->cfg.method == BF_MVDR_RTF || s->cfg.method == BF_GEV) ref_weights(s, k);
       else if (s->cfg.method != BF_SD) das_weights(s, k);
     }
 }
@@ -280,7 +280,7 @@ void bf_set_steer(bf_mvdr* s, float az, float el) {
   for (int k = 0; k < s->K; ++k) {
     if (c->method == BF_DAS) das_weights(s, k);
     else if (c->method == BF_SD) sd_weights(s, k);
-    else if (first && (c->method == BF_MVDR_SOUDEN || c->method == BF_MVDR_RTF)) ref_weights(s, k);
+    else if (first && (c->method == BF_MVDR_SOUDEN || c->method == BF_MVDR_RTF || c->method == BF_GEV)) ref_weights(s, k);
     else if (first) das_weights(s, k);
   }
 }
@@ -343,9 +343,9 @@ void bf_process(bf_mvdr* s, const float* const* mic, float* out) {
   const bf_cfg* c = &s->cfg;
   for (int m = 0; m < M; ++m) kstft_analyze(s->stft[m], mic[m], s->X + (size_t)m * K);
   const int data_dep = c->method == BF_MPDR || c->method == BF_MVDR || c->method == BF_MVDR_SOUDEN ||
-                       c->method == BF_MVDR_RTF;
-  const int need_ry = c->method == BF_MPDR || c->method == BF_MVDR_SOUDEN || c->method == BF_MVDR_RTF;
-  const int need_rn = c->method == BF_MVDR || c->method == BF_MVDR_SOUDEN || c->method == BF_MVDR_RTF;
+                       c->method == BF_MVDR_RTF || c->method == BF_GEV;
+  const int need_ry = c->method == BF_MPDR || c->method == BF_MVDR_SOUDEN || c->method == BF_MVDR_RTF || c->method == BF_GEV;
+  const int need_rn = c->method == BF_MVDR || c->method == BF_MVDR_SOUDEN || c->method == BF_MVDR_RTF || c->method == BF_GEV;
   const int oracle = c->noise_mode == BF_NOISE_ORACLE;
   if (need_rn && c->noise_mode == BF_NOISE_SPP) spp_update(s);   /* BF_NOISE_MASK: p[] set by bf_push_mask() */
   if (data_dep) {
@@ -368,7 +368,8 @@ void bf_process(bf_mvdr* s, const float* const* mic, float* out) {
         if (mvdr_from(s, k, R, trace_load(R, M, c->loading)) != 0) { das_weights(s, k); s->fallbacks++; }
       } else if (c->method == BF_MVDR) {
         if (mvdr_from(s, k, Rn, trace_load(Rn, M, c->loading)) != 0) { das_weights(s, k); s->fallbacks++; }
-      } else if (c->method == BF_MVDR_RTF) {
+      } else if (c->method == BF_MVDR_RTF || c->method == BF_GEV) {
+        const int gev = c->method == BF_GEV;
         const float ln = trace_load(Rn, M, c->loading);
         if (chol_factor(M, Rn, ln, s->Lc) != 0) { ref_weights(s, k); s->fallbacks++; continue; }
         kcpx* v = s->V + (size_t)k * M;
@@ -408,6 +409,15 @@ void bf_process(bf_mvdr* s, const float* const* mic, float* out) {
         const double dd = den_r * den_r + den_i * den_i;
         if (!(dd > 1e-30)) { ref_weights(s, k); s->fallbacks++; continue; }
         kcpx* wk = s->W + (size_t)k * M;
+        if (gev) {   /* z = (Rn+L)^-1 h is the GEV eigenvector (gated); BAN: (Rn+L) z = h, h_ref = 1 -> phase 0,
+                        g = sqrt(h^H h / M) / (z^H h): w = z g = w_rtf * sqrt(mean_m |h_m|^2) */
+          double hh2 = 0.0;
+          for (int m = 0; m < M; ++m) hh2 += (double)h[m].r * h[m].r + (double)h[m].i * h[m].i;
+          if (!(den_r > 1e-30)) { ref_weights(s, k); s->fallbacks++; continue; }
+          const double g = sqrt(hh2 / M) / den_r;   /* z^H h = conj(h^H z), real > 0 for PD (Rn+L) */
+          for (int m = 0; m < M; ++m) { wk[m].r = (float)(s->z[m].r * g); wk[m].i = (float)(s->z[m].i * g); }
+          continue;
+        }
         for (int m = 0; m < M; ++m) {
           wk[m].r = (float)((s->z[m].r * den_r + s->z[m].i * den_i) / dd);
           wk[m].i = (float)((s->z[m].i * den_r - s->z[m].r * den_i) / dd);

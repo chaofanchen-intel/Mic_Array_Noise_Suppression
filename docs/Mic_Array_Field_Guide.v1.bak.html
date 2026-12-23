@@ -1,0 +1,2708 @@
+<!doctype html>
+<html lang="zh-CN">
+
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <title>麦克风阵列算法手册 · 从声音到源码 | PTL 358H</title>
+    <style>
+        :root {
+            --ink: #142f3b;
+            --dim: #486373;
+            --sea: #006e62;
+            --rust: #aa451f;
+            --line: #cfdeda;
+            --wash: #e8f5f0;
+            --blue: #245ab2
+        }
+
+        * {
+            box-sizing: border-box
+        }
+
+        html {
+            scroll-padding-top: 24px
+        }
+
+        body {
+            margin: 0;
+            color: var(--ink);
+            font: 16px/1.75 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif;
+            background: #fbfcfa;
+            overflow-wrap: anywhere
+        }
+
+        main {
+            max-width: 1260px;
+            margin: auto;
+            display: grid;
+            grid-template-columns: 235px minmax(0, 1fr);
+            gap: 4%;
+            padding: 0 3% 80px
+        }
+
+        nav {
+            position: sticky;
+            top: 0;
+            height: 100vh;
+            overflow: auto;
+            padding: 24px 12px 40px 0;
+            border-right: 1px solid var(--line);
+            font-size: 14px
+        }
+
+        a {
+            color: var(--sea);
+            text-decoration: none
+        }
+
+        nav a {
+            display: block;
+            padding: 3px 8px
+        }
+
+        a:hover,
+        a:focus,
+        nav a.active {
+            background: var(--wash);
+            text-decoration: underline
+        }
+
+        nav summary {
+            font-weight: bold;
+            cursor: pointer;
+            margin-top: 10px
+        }
+
+        nav details a {
+            font-size: 13px;
+            color: var(--dim)
+        }
+
+        header {
+            padding: 48px 0 18px;
+            border-bottom: 3px solid var(--ink)
+        }
+
+        small,
+        .src,
+        figcaption {
+            font-size: 13px;
+            color: var(--dim)
+        }
+
+        h1,
+        h2,
+        h3 {
+            line-height: 1.35;
+            text-wrap: balance
+        }
+
+        h1 {
+            font-size: 38px;
+            margin: 12px 0
+        }
+
+        h2 {
+            font-size: 28px;
+            margin: 52px 0 14px
+        }
+
+        h3 {
+            font-size: 21px;
+            margin: 0 0 10px
+        }
+
+        p {
+            margin: 9px 0
+        }
+
+        b,
+        summary {
+            color: var(--sea)
+        }
+
+        article {
+            padding: 25px 0;
+            border-top: 1px solid var(--line)
+        }
+
+        article:target h3 {
+            color: var(--blue)
+        }
+
+        code,
+        .math,
+        output {
+            font: 14px/1.7 'Cascadia Mono', Consolas, monospace
+        }
+
+        code {
+            color: var(--blue)
+        }
+
+        .math {
+            white-space: pre-wrap;
+            background: #173744;
+            color: white;
+            padding: 13px 16px;
+            margin: 10px 0;
+            border-radius: 5px
+        }
+
+        aside,
+        figure {
+            background: var(--wash);
+            margin: 16px 0;
+            padding: 16px;
+            border-left: 3px solid var(--sea)
+        }
+
+        figure {
+            background: white;
+            border: 1px solid var(--line);
+            border-radius: 6px
+        }
+
+        svg {
+            display: block;
+            width: 100%;
+            height: auto
+        }
+
+        svg text {
+            font: 16px sans-serif;
+            fill: var(--ink)
+        }
+
+        label {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            flex-wrap: wrap;
+            margin: 6px 0;
+            font-size: 14px
+        }
+
+        input {
+            min-width: 90px;
+            flex: 1;
+            accent-color: var(--sea)
+        }
+
+        output {
+            color: var(--rust);
+            font-weight: bold
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 14px;
+            margin: 14px 0
+        }
+
+        th,
+        td {
+            text-align: left;
+            vertical-align: top;
+            padding: 9px;
+            border-bottom: 1px solid var(--line)
+        }
+
+        th {
+            background: #e8eef2
+        }
+
+        td:first-child {
+            font-weight: 600
+        }
+
+        ol.flow {
+            display: flex;
+            gap: 16px;
+            padding: 0;
+            list-style: none;
+            counter-reset: step;
+            font-size: 14px
+        }
+
+        ol.flow li {
+            flex: 1;
+            border-top: 2px solid var(--sea);
+            padding: 6px 0;
+            counter-increment: step
+        }
+
+        ol.flow li:before {
+            display: block;
+            content: '0' counter(step) '  →';
+            font: bold 13px monospace;
+            color: var(--sea);
+            margin-bottom: 5px
+        }
+
+        .pair {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+            font-size: 14px
+        }
+
+        .pair div {
+            padding: 10px;
+            background: var(--wash)
+        }
+
+        .pair div+div {
+            background: #fff0e5
+        }
+
+        .pair div+div b,
+        .new {
+            color: var(--rust)
+        }
+
+        .new {
+            font-size: 12px;
+            background: #ffeadc;
+            padding: 3px 6px;
+            vertical-align: middle
+        }
+
+        .src {
+            margin-top: 10px
+        }
+
+        .src code {
+            font-size: 13px
+        }
+
+        .index {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 8px;
+            margin: 20px 0
+        }
+
+        .index a {
+            border-top: 2px solid;
+            padding-top: 6px;
+            font-size: 14px
+        }
+
+        .index strong {
+            display: block;
+            font-size: 20px
+        }
+
+        button,
+        select {
+            font: inherit;
+            color: var(--ink);
+            background: white;
+            border: 1px solid #92aaa6;
+            padding: 4px 9px;
+            cursor: pointer
+        }
+
+        button:hover {
+            background: var(--wash)
+        }
+
+        @media(max-width:850px) {
+            main {
+                display: block;
+                padding: 0 5% 40px
+            }
+
+            nav {
+                position: static;
+                height: auto;
+                max-height: 230px;
+                border: 0;
+                padding: 12px 0
+            }
+
+            header {
+                padding-top: 18px
+            }
+
+            h1 {
+                font-size: 29px
+            }
+
+            h2 {
+                font-size: 24px
+            }
+
+            .index {
+                grid-template-columns: 1fr 1fr
+            }
+
+            .pair,
+            ol.flow {
+                display: block
+            }
+
+            ol.flow li:before {
+                display: inline;
+                margin-right: 8px
+            }
+
+            td,
+            th {
+                padding: 6px;
+                font-size: 13px
+            }
+
+            figure {
+                padding: 10px
+            }
+
+            svg text {
+                font-size: 21px
+            }
+        }
+
+        @media print {
+            main {
+                display: block
+            }
+
+            nav,
+            button,
+            input,
+            select {
+                display: none
+            }
+
+            article,
+            figure,
+            tr,
+            .pair {
+                break-inside: avoid
+            }
+
+            h2,
+            h3 {
+                break-after: avoid
+            }
+
+            .math {
+                color: black;
+                border: 1px solid
+            }
+
+            body {
+                font-size: 12px
+            }
+        }
+
+        :root {
+            --ink: #172435;
+            --dim: #607084;
+            --line: #dbe3ec;
+            --blue: #2863a6;
+            --sea: #137d72;
+            --wash: #e8f6f3;
+            --rust: #a96909;
+            --shadow: 0 5px 22px rgba(24, 42, 65, .07);
+        }
+
+        html {
+            scroll-padding-top: 24px
+        }
+
+        body {
+            background: #f3f6fa;
+            font: 15px/1.72 -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", Arial, sans-serif
+        }
+
+        main {
+            max-width: 1260px;
+            padding: 24px 26px 70px;
+            grid-template-columns: 248px minmax(0, 1fr);
+            gap: 22px
+        }
+
+        header {
+            grid-column: 1/-1;
+            color: white;
+            padding: 38px 42px;
+            background: linear-gradient(120deg, #142946, #214b75 65%, #176c71);
+            border: 0;
+            border-radius: 16px;
+            box-shadow: var(--shadow)
+        }
+
+        header h1 {
+            font-size: 32px;
+            margin: 10px 0 12px
+        }
+
+        header p,
+        header small {
+            color: #dce8f5
+        }
+
+        .index a {
+            color: #fff;
+            border-color: #ffffff55;
+            font-size: 13px
+        }
+
+        .index a:hover,
+        .index a:focus {
+            background: #ffffff18
+        }
+
+        nav,
+        section {
+            background: white;
+            border: 1px solid var(--line);
+            border-radius: 12px;
+            box-shadow: var(--shadow)
+        }
+
+        nav {
+            top: 16px;
+            height: auto;
+            max-height: calc(100vh - 32px);
+            align-self: start;
+            padding: 16px
+        }
+
+        nav a,
+        nav details a {
+            color: #42546b;
+            padding: 5px 8px;
+            font-size: 12.5px;
+            border-radius: 6px
+        }
+
+        nav details a {
+            padding-left: 17px
+        }
+
+        nav summary {
+            color: #244a74;
+            padding: 4px 0
+        }
+
+        nav a:hover,
+        nav a.active {
+            color: #174b84;
+            background: #eaf2fc;
+            text-decoration: none
+        }
+
+        #book {
+            min-width: 0
+        }
+
+        section {
+            padding: 24px 28px;
+            margin-bottom: 18px
+        }
+
+        h2 {
+            font-size: 25px;
+            margin: 0 0 16px;
+            padding-bottom: 10px;
+            border-bottom: 1px solid var(--line)
+        }
+
+        h3 {
+            font-size: 19px;
+            margin: 24px 0 10px
+        }
+
+        h4 {
+            font-size: 15px;
+            margin: 18px 0 7px
+        }
+
+        article {
+            border-top: 3px solid var(--blue);
+            margin-top: 26px;
+            padding: 14px 0 0
+        }
+
+        article h3 {
+            margin: 0 0 8px;
+            font-size: 18px
+        }
+
+        article.ai {
+            border-color: #6951a0
+        }
+
+        article.vendor {
+            border-color: var(--sea)
+        }
+
+        code,
+        .math,
+        output,
+        pre {
+            font-family: ui-monospace, SFMono-Regular, Consolas, "Liberation Mono", monospace
+        }
+
+        code {
+            color: #254f7d;
+            background: #eef2f6;
+            padding: 2px 5px;
+            border-radius: 4px;
+            font-size: .92em
+        }
+
+        .math,
+        figure {
+            background: #f4f7fa;
+            border: 1px solid #e1e8f0;
+            padding: 12px 15px;
+            margin: 10px 0;
+            color: #152a42;
+            border-radius: 7px;
+            line-height: 1.65
+        }
+
+        figure {
+            background: #fbfdff;
+            margin: 15px 0
+        }
+
+        figure svg {
+            max-width: 720px;
+            margin: 10px auto
+        }
+
+        figcaption {
+            font-size: 12.5px
+        }
+
+        aside {
+            border-radius: 7px;
+            background: #eaf2fc;
+            border-color: var(--blue)
+        }
+
+        table {
+            font-size: 13px
+        }
+
+        th,
+        td {
+            padding: 8px 10px;
+            border: 1px solid var(--line)
+        }
+
+        th {
+            color: #25384f;
+            background: #edf2f7
+        }
+
+        tr:nth-child(even) td {
+            background: #fbfcfe
+        }
+
+        ol.flow {
+            display: grid;
+            grid-template-columns: repeat(4, minmax(0, 1fr));
+            gap: 20px;
+            font-size: 13px
+        }
+
+        ol.flow li {
+            color: #33465c;
+            border: 1px solid var(--line);
+            background: #fbfdff;
+            border-radius: 8px;
+            text-align: center;
+            padding: 10px;
+            position: relative
+        }
+
+        ol.flow li:before {
+            content: '步骤 ' counter(step);
+            display: block;
+            color: #1d4f83;
+            font: inherit;
+            font-weight: 700
+        }
+
+        ol.flow li:not(:last-child):after {
+            content: '→';
+            position: absolute;
+            right: -20px;
+            top: calc(50% - 15px);
+            font-size: 18px;
+            color: #718196
+        }
+
+        .pair div,
+        .pair div+div {
+            font-size: 13px;
+            border-radius: 8px;
+            padding: 11px 13px;
+            border: 1px solid #cde9e3
+        }
+
+        .pair div+div {
+            background: #fff4df;
+            border-color: #f0dfbd
+        }
+
+        .source {
+            font-size: 13px;
+            color: #5b468f;
+            background: #f2effb;
+            padding: 10px 13px;
+            border-radius: 7px
+        }
+
+        .source a {
+            color: inherit;
+            text-decoration: underline
+        }
+
+        .worked {
+            border-left: 4px solid var(--sea);
+            background: var(--wash);
+            padding: 12px 15px;
+            border-radius: 7px
+        }
+
+        pre {
+            background: #121e2c;
+            color: #e8eff7;
+            border-radius: 9px;
+            padding: 14px 16px;
+            font-size: 13px;
+            line-height: 1.7;
+            white-space: pre-wrap;
+            overflow-wrap: anywhere
+        }
+
+        #menu {
+            display: none
+        }
+
+        @media screen and (max-width:1000px) {
+            main {
+                display: block;
+                padding: 14px
+            }
+
+            header {
+                margin-bottom: 16px
+            }
+
+            html {
+                scroll-padding-top: 62px
+            }
+
+            nav {
+                display: none;
+                position: fixed;
+                z-index: 5;
+                left: 12px;
+                right: 12px;
+                top: 64px;
+                bottom: auto;
+                max-height: 75vh
+            }
+
+            nav.open {
+                display: block
+            }
+
+            #menu {
+                display: block;
+                position: sticky;
+                top: 0;
+                width: 100%;
+                z-index: 6;
+                background: #172d4b;
+                color: white;
+                padding: 9px 16px;
+                border: 0;
+                border-radius: 8px;
+                margin-bottom: 12px
+            }
+        }
+
+        @media screen and (max-width:700px) {
+            main {
+                padding: 12px 10px 65px
+            }
+
+            header {
+                padding: 25px 20px
+            }
+
+            header h1 {
+                font-size: 25px
+            }
+
+            section {
+                padding: 18px 15px
+            }
+
+            h2 {
+                font-size: 21px
+            }
+
+            ol.flow {
+                grid-template-columns: 1fr;
+                gap: 16px
+            }
+
+            ol.flow li {
+                text-align: left;
+                padding: 8px
+            }
+
+            ol.flow li:before {
+                display: inline
+            }
+
+            ol.flow li:not(:last-child):after {
+                content: '↓';
+                right: 50%;
+                top: calc(100% - 6px);
+                font-size: 16px
+            }
+
+            th,
+            td {
+                padding: 6px;
+                font-size: 12.5px
+            }
+
+            figure {
+                padding: 9px
+            }
+
+            svg text {
+                font-size: 18px
+            }
+        }
+
+        @media print {
+
+            header,
+            section {
+                background: white;
+                box-shadow: none;
+                border: 0;
+                padding: 0;
+                color: var(--ink)
+            }
+
+            header p,
+            header small,
+            .index a {
+                color: var(--ink)
+            }
+
+            article {
+                break-inside: auto
+            }
+
+            pre,
+            .flow,
+            .worked {
+                break-inside: avoid
+            }
+
+            pre {
+                background: white;
+                color: var(--ink);
+                border: 1px solid var(--line)
+            }
+        }
+
+        .terms {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 9px;
+            margin: 14px 0
+        }
+
+        .terms div {
+            padding: 10px 13px;
+            background: #f8fafc;
+            border: 1px solid var(--line);
+            border-radius: 7px;
+            font-size: 14px
+        }
+
+        .terms strong {
+            display: block;
+            color: #254f7d
+        }
+
+        .terms small {
+            display: block;
+            margin-bottom: 4px
+        }
+
+        .primer {
+            margin: 14px 0;
+            border: 1px solid var(--line);
+            border-radius: 8px;
+            padding: 10px 14px
+        }
+
+        .primer summary {
+            cursor: pointer;
+            color: #294a6c;
+            font-weight: 600
+        }
+
+        #foundation h3 {
+            border-top: 1px solid var(--line);
+            padding-top: 18px
+        }
+
+        .frames {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 5px;
+            margin: 10px 0;
+            text-align: center;
+            font-size: 13px
+        }
+
+        .frames span {
+            background: #eaf2fc;
+            color: #214c7b;
+            border-radius: 5px;
+            padding: 6px 2px
+        }
+
+        .frames .span2 {
+            background: #e8f6f3;
+            color: #12655d;
+            grid-column: span 2
+        }
+
+        .frames .shift {
+            grid-column: 2 / span 2;
+            background: #f2effb;
+            color: #57428b
+        }
+
+        .heat td {
+            text-align: center
+        }
+
+        .heat td.hot {
+            background: #2863a6;
+            color: white
+        }
+
+        .heat td.warm {
+            background: #dceaf9;
+            color: #214c7b
+        }
+
+        @media(max-width:700px) {
+            .terms {
+                grid-template-columns: 1fr
+            }
+
+            .tasks tr {
+                display: block;
+                margin-bottom: 10px;
+                border: 1px solid var(--line)
+            }
+
+            .tasks tr:first-child {
+                display: none
+            }
+
+            .tasks td {
+                display: block;
+                border: 0;
+                font-size: 14px
+            }
+
+            .tasks td:first-child {
+                background: #eaf2fc;
+                color: #214c7b
+            }
+
+            .tasks td[data-label]:before {
+                content: attr(data-label) '：';
+                font-weight: 600
+            }
+        }
+
+        .first-read {
+            background: #eaf2fc;
+            padding: 12px 15px;
+            border-radius: 7px;
+            color: #25384f;
+            border-left: 4px solid #2863a6
+        }
+
+        .first-read strong {
+            color: #1d4f83
+        }
+
+        #toc .mode {
+            display: flex;
+            gap: 6px;
+            align-items: center;
+            padding: 8px;
+            background: #edf4fb;
+            color: #1d4f83;
+            cursor: pointer;
+            font-size: 13px;
+            border-radius: 6px
+        }
+
+        #toc .mode input {
+            min-width: 0;
+            flex: none;
+            width: 16px;
+            height: 16px;
+            margin: 0;
+            accent-color: #2863a6
+        }
+
+        .deeper {
+            display: none;
+            color: #1d4f83;
+            background: #fff;
+            border: 1px solid var(--line);
+            padding: 7px 12px;
+            border-radius: 6px;
+            font-size: 13px
+        }
+
+        @media screen {
+            body.intro-only article:not(.expanded) .advanced {
+                display: none
+            }
+
+            body.intro-only .deeper {
+                display: inline-block
+            }
+        }
+    </style>
+</head>
+
+<body>
+    <main>
+        <button id="menu" aria-controls="toc" aria-expanded="false">章节目录 ▾</button>
+        <header id="top"><small>PTL 358H　/　音频工程笔记　·　2026.12.21 工作区快照</small>
+            <h1>麦克风阵列算法手册</h1>
+            <p>视频会议里，你说“我听到了”，同事却说：“我怎么又听见自己了？”从这句话开始，看看电脑怎样把你想说的话从一屋子声音里分出来。</p>
+            <div class="index"><a href="#ns"><strong>01　降噪</strong>风扇怎么小声些？</a><a
+                    href="#doa"><strong>02　定位</strong>声音从哪边来？</a><a href="#bf"><strong>03　波束形成</strong>怎么听清这一边？</a><a
+                    href="#aec"><strong>04　消回声</strong>怎么不把同事的话传回去？</a></div>
+            <small>离线单文件 · 互动图为教学计算，项目实测见<a href="#measure">第 06 章</a>。<span class="new">增补</span>
+                表示后续补入手册的实现或用法，不代表已经通过产品验收。</small>
+        </header>
+        <nav id="toc" aria-label="章节目录"><a href="#top"><strong>PTL 358H / 阅读地图</strong></a>
+            <label class="mode"><input type="checkbox" id="introMode">先看直观解释</label>
+            <a href="#base">00　先听懂一场会议</a>
+            <a href="#glossary">高频缩写速查</a>
+            <a href="#overview">四类任务全景</a>
+            <a href="#foundation">六个音频 DSP 基础</a>
+            <a href="#samples">① 采样与通道</a><a href="#frames">② 块、帧与窗</a>
+            <a href="#frequency">③ 频谱与相位</a><a href="#correlation">④ 相关与协方差</a>
+            <a href="#decibels">⑤ 分贝与信噪比</a><a href="#latencies">⑥ 三种时间</a>
+        </nav>
+        <div id="book">
+            <section id="base">
+                <h2>00　先听懂一场会议</h2>
+                <p>你在会议室，另一头的同事小林在家。站在会议室电脑的角度，<b>近端</b>就是你这边，<b>远端</b>就是小林那边。电脑上的扬声器负责放声音，麦克风负责录声音。</p>
+                <ol class="flow">
+                    <li>小林说“喂？”</li>
+                    <li>你的扬声器放出“喂？”</li>
+                    <li>你的麦克风又录进了“喂？”</li>
+                    <li>电脑把录音发回去，小林听见了自己</li>
+                </ol>
+                <p>你戴上耳机后，声音不再大声传到房间里，小林听到的回声往往就小了。但桌边风扇还在响。这是两个不同的问题，需要不同的办法。</p>
+                <div class="math">麦克风录到的声音 = 你的话 + 邻座的话 + 风扇声 + 扬声器传回来的声音</div>
+                <p>麦克风不会给这四种声音贴标签，它只记录混合结果。几支麦克风按已知位置排好、同时录音，就叫<b>麦克风阵列</b>。每支麦克风留下一条录音，叫一个<b>通道</b>，也叫“一路”。每路里都有这四种声音，只是响度和到达时刻略有不同。
+                </p>
+                <aside><b>第一次读，先找三个答案：</b>算法听到了什么？它凭什么做判断？最后交出来的是一段声音，还是一个方向？先看下面的四类任务和六个基础。后面每种算法都保留了公式和代码，第二遍再细看。
+                </aside>
+                <h3 id="glossary">高频缩写：先认识四个任务</h3>
+                <div class="terms">
+                    <div><strong><a href="#ns">NS · 噪声抑制</a></strong><small>Noise
+                            Suppression</small>你停下来喘气时，风扇还在响。利用这个线索，压低说话时的风扇声。</div>
+                    <div><strong><a href="#doa">DoA · 声音到达方向</a></strong><small>Direction of
+                            Arrival</small>右边的麦克风先听见拍手声，说明拍手的人可能在右侧。结果是一个角度。</div>
+                    <div><strong><a href="#bf">BF ·
+                                波束形成</a></strong><small>Beamforming</small>把几条录音里你的声音对齐再合起来，让你所在方向的声音更清楚。</div>
+                    <div><strong><a href="#aec">AEC · 声学回声消除</a></strong><small>Acoustic Echo
+                            Cancellation</small>电脑知道刚才播放了什么，用这份记录判断录音里哪部分是小林自己的声音。</div>
+                </div>
+                <details class="primer">
+                    <summary>读到算法名字再来查：它们各自在做哪一步？</summary>
+                    <div class="terms">
+                        <div><strong><a href="#imcra">IMCRA · 改进最小值控制递归平均</a></strong><small>Improved Minima Controlled
+                                Recursive Averaging</small>趁不同音高上的人声变弱时，估计背景本来有多响。</div>
+                        <div><strong><a href="#omlsa">OM-LSA · 最优修正对数谱幅度估计</a></strong><small>Optimally Modified
+                                Log-Spectral Amplitude</small>结合“这里有人声吗”的判断，决定声音该保留多少。</div>
+                        <div><strong><a href="#gcc">GCC-PHAT · 相位变换加权广义互相关</a></strong><small>Generalized
+                                Cross-Correlation with Phase Transform weighting</small>比较一对麦克风，估计同一个声音相差多久到达。</div>
+                        <div><strong><a href="#srp">SRP-PHAT · 相位变换加权转向响应功率</a></strong><small>Steered Response Power
+                                with PHAT weighting</small>假设声音从某个方向来，逐对检查录音是否支持这个猜测。</div>
+                        <div><strong><a href="#das">DAS ·
+                                    延迟求和</a></strong><small>Delay-and-Sum</small>先把想听的声音在时间上对齐，再平均。</div>
+                        <div><strong><a href="#mvdr">MVDR · 最小方差无失真响应</a></strong><small>Minimum Variance Distortionless
+                                Response</small>在保留指定方向声音的条件下，尽量减少其他声音。</div>
+                        <div><strong><a href="#gev">GEV + BAN · 广义特征向量与盲解析归一化</a></strong><small>Generalized Eigenvector
+                                / Blind Analytic Normalization</small>先找信噪比最高的组合，再决定每个频率保留多大的目标音量。</div>
+                        <div><strong><a href="#nlms">NLMS · 归一化最小均方</a></strong><small>Normalized Least Mean
+                                Squares</small>按播放信号的能量调整学习幅度，逐点修正回声预测。</div>
+                        <div><strong><a href="#pbfdaf">PBFDAF · 分块频域自适应滤波器</a></strong><small>Partitioned Block
+                                Frequency-Domain Adaptive Filter</small>逐段学习扬声器的声音经过房间后会变成什么样。</div>
+                        <div><strong><a href="#vss">VSS · 变步长</a></strong><small>Variable Step
+                                Size</small>控制上面的学习过程每次改多少，避免把你的话也学成回声。</div>
+                        <div><strong><a href="#pf">RES · 残余回声抑制</a></strong><small>Residual Echo
+                                Suppression</small>第一遍没消干净的回声，再判断哪些地方可以压低。</div>
+                        <div><strong><a href="#dtln">DTLN · 双信号变换长短期记忆网络</a></strong><small>Dual-Signal Transformation
+                                LSTM Network</small>LSTM（Long Short-Term Memory）是一类能记住前文的网络。这里用两种声音表示分两步处理回声。</div>
+                    </div>
+                </details>
+            </section>
+            <section id="overview">
+                <h2>四类任务全景：它们解决的不是同一个问题</h2>
+                <p>假设桌上有六支麦克风。<b>输入</b>是交给算法的材料，<b>输出</b>是它处理完交给下一步的结果。按下表看一遍，特别留意哪一步没有产生新录音。</p>
+                <table class="tasks">
+                    <tr>
+                        <th>任务</th>
+                        <th>输入</th>
+                        <th>输出</th>
+                        <th>判断依据</th>
+                        <th>做不到什么</th>
+                    </tr>
+                    <tr>
+                        <td>NS 降噪</td>
+                        <td data-label="输入">一路带风扇声的录音</td>
+                        <td data-label="输出">一路背景更安静的录音</td>
+                        <td data-label="依据">风扇声比较持续，人声有停顿和起伏</td>
+                        <td data-label="局限">邻座也是人声，未必会被去掉</td>
+                    </tr>
+                    <tr>
+                        <td>DoA 定位</td>
+                        <td data-label="输入">六路同步录音和六支麦的位置</td>
+                        <td data-label="输出"><b>方位角</b>，例如右前方 45°，不是音频</td>
+                        <td data-label="依据">同一个音节先后到达各支麦</td>
+                        <td data-label="局限">只知道方向，不能确认是谁，也不会自动降噪</td>
+                    </tr>
+                    <tr>
+                        <td>BF 波束形成</td>
+                        <td data-label="输入">六路录音和要听的方向，或从录音中估出的通道关系</td>
+                        <td data-label="输出">一路更突出目标的录音</td>
+                        <td data-label="依据">让目标声音对齐，其他方向的声音不一定对齐</td>
+                        <td data-label="局限">两个人在同一方向时很难分开</td>
+                    </tr>
+                    <tr>
+                        <td>AEC 消回声</td>
+                        <td data-label="输入">麦克风录音和电脑刚播放的声音</td>
+                        <td data-label="输出">回声更少的录音，本例仍为六路</td>
+                        <td data-label="依据">找出与播放内容有关的延迟副本</td>
+                        <td data-label="局限">不能靠播放记录预测无关的风扇声</td>
+                    </tr>
+                </table>
+                <h3>沿着两条线读图：声音往哪走，方向告诉谁？</h3>
+                <p>电脑把送往扬声器的声音留一份，叫<b>播放参考</b>。从六支麦里选一支作为比较基准，叫<b>参考麦</b>。前者是小林原本说的话，后者是房间里的混合录音。</p>
+                <figure><b>一条典型链路 · 实际执行顺序与学习顺序不同</b>
+                    <svg viewBox="0 0 640 265" role="img" aria-label="多路麦和播放参考进入线性消回声，残差分送定位和波束，角度控制波束，单路再降噪">
+                        <defs>
+                            <marker id="end" markerWidth="7" markerHeight="7" refX="6" refY="3" orient="auto">
+                                <path d="M0 0L6 3L0 6" fill="#006e62" />
+                            </marker>
+                        </defs>
+                        <g fill="#e8f5f0" stroke="#006e62">
+                            <rect x="160" y="118" width="120" height="68" />
+                            <rect x="342" y="15" width="132" height="61" />
+                            <rect x="342" y="118" width="132" height="68" />
+                            <rect x="530" y="118" width="105" height="68" />
+                        </g>
+                        <g stroke="#006e62" stroke-width="2" fill="none" marker-end="url(#end)">
+                            <path d="M15 145H160" />
+                            <path d="M15 154H160" />
+                            <path d="M15 163H160" />
+                            <path d="M15 55H220V118" />
+                            <path d="M280 152H342" />
+                            <path d="M310 152V45H342" />
+                            <path stroke-dasharray="5 4" d="M408 76V118" />
+                            <path d="M474 152H530" />
+                            <path d="M583 186V225" />
+                        </g>
+                        <g text-anchor="middle"><text x="82" y="41">播放参考</text><text x="82" y="130">同步多麦</text><text
+                                x="220" y="145">AEC</text><text x="220" y="171">逐麦消回声</text><text x="408"
+                                y="40">DoA</text><text x="408" y="64">估计方位</text><text x="460" y="104">角度</text><text
+                                x="408" y="145">BF</text><text x="408" y="171">多路合一</text><text x="582"
+                                y="145">NS</text><text x="582" y="171">降噪</text><text x="580" y="249">发往远端</text></g>
+                    </svg>
+                    <figcaption>实线传音频，虚线传控制量。播放参考是送给扬声器的数字信号；参考麦是选定的一个采集通道。两者完全不同。图中省略可选的残余回声抑制。</figcaption>
+                </figure>
+                <p>这条链路先在每支麦上消回声，免得电脑追着自己的扬声器定位。定位和波束形成都拿到六路声音，定位另外把角度交给波束形成。合成一路后，只需再运行一次降噪。</p>
+                <details class="primer">
+                    <summary>想一想：如果只保存了一支麦的录音，还能做哪几件事？</summary>
+                    <p>能做单路降噪。若还保存了同步的播放参考，也能做本项目的单麦消回声。没有其他麦可比较，后文这些多麦定位和波束方法就用不上了。只复制六份同一条录音，也不会产生真实的到达时间差。</p>
+                </details>
+            </section>
+            <section id="foundation">
+                <h2>学习四类算法前，先理解 6 个音频 DSP 基础</h2>
+                <p><b>DSP（Digital Signal Processing，数字信号处理）</b>就是把声音记录成一串数，再用计算改变它。下面一直用同一个例子：一支麦每秒记录 16,000 个数，程序每 10
+                    毫秒处理一次。</p>
+                <h3 id="samples">① 采样：电脑里的声音长什么样？</h3>
+                <p>拍一下手，空气压力会来回变化。麦克风把变化转成电信号，模数转换器（Analog-to-Digital
+                    Converter，ADC）按固定时间间隔记下数值。每记一次叫一次<b>采样</b>。把数值按时间画出来，就是<b>波形</b>。</p>
+                <figure><b>同一段振动，绿色圆点是电脑记下的数</b>
+                    <svg viewBox="0 0 560 144" role="img" aria-label="一段连续波形围绕零上下振动，每隔相同时间记录一个正值、负值或零">
+                        <path d="M36 10V121M36 66H543" stroke="#8294a8" fill="none" />
+                        <path d="M40 66C80 2 120 2 160 66S240 130 280 66S360 2 400 66S480 130 520 66" stroke="#2863a6"
+                            stroke-width="2" fill="none" />
+                        <path
+                            d="M70 66V30M100 66V18M130 66V30M190 66V102M220 66V114M250 66V102M310 66V30M340 66V18M370 66V30M430 66V102M460 66V114M490 66V102"
+                            stroke="#137d72" stroke-dasharray="3 3" />
+                        <g fill="#137d72">
+                            <circle cx="40" cy="66" r="4" />
+                            <circle cx="70" cy="30" r="4" />
+                            <circle cx="100" cy="18" r="4" />
+                            <circle cx="130" cy="30" r="4" />
+                            <circle cx="160" cy="66" r="4" />
+                            <circle cx="190" cy="102" r="4" />
+                            <circle cx="220" cy="114" r="4" />
+                            <circle cx="250" cy="102" r="4" />
+                            <circle cx="280" cy="66" r="4" />
+                            <circle cx="310" cy="30" r="4" />
+                            <circle cx="340" cy="18" r="4" />
+                            <circle cx="370" cy="30" r="4" />
+                            <circle cx="400" cy="66" r="4" />
+                            <circle cx="430" cy="102" r="4" />
+                            <circle cx="460" cy="114" r="4" />
+                            <circle cx="490" cy="102" r="4" />
+                            <circle cx="520" cy="66" r="4" />
+                        </g>
+                        <text x="7" y="24">正</text><text x="7" y="72">0</text><text x="7" y="117">负</text><text x="462"
+                            y="139">时间 →</text>
+                    </svg>
+                    <figcaption>横向看时间，纵向看相对静止位置的起伏。负数表示振动方向相反，并不表示“负音量”。</figcaption>
+                </figure>
+                <p><b>频率</b>是声音每秒振动多少次，单位赫兹（Hz）。<b>采样率</b>是电脑每秒记录多少次。用 16 kHz 录一声 1 kHz 的纯音，电脑每个振动周期会记 16
+                    个点。提高采样率不会让这个音变尖。</p>
+                <table>
+                    <tr>
+                        <th>采样率</th>
+                        <th>每路每秒</th>
+                        <th>每路 10 毫秒</th>
+                        <th>理论频率上界</th>
+                    </tr>
+                    <tr>
+                        <td>16 kHz</td>
+                        <td>16,000 点</td>
+                        <td>160 点</td>
+                        <td>8 kHz</td>
+                    </tr>
+                    <tr>
+                        <td>48 kHz</td>
+                        <td>48,000 点</td>
+                        <td>480 点</td>
+                        <td>24 kHz</td>
+                    </tr>
+                </table>
+                <p>1 秒 = 1,000 毫秒（ms）。理论频率上界是采样率的一半，叫奈奎斯特频率。更快的变化可能被误记成低频，因此采集前要滤掉过高频率。六支麦以 16 kHz 同步录 10 ms，得到六组各 160
+                    个数，时间仍只过了 10 ms。</p>
+                <h3 id="frames">② 块、帧、窗：为什么每次只拿 10 ms，却能分析 20 ms？</h3>
+                <p>电脑不能等会议结束才处理声音。声卡每次交来的一批新数据叫<b>块</b>。算法把上一块留下来，与新块放在一起看，这次分析的整段叫<b>帧</b>。下一帧往前移了多少，叫<b>帧移</b>（hop）。
+                </p>
+                <figure><b>四块新数据，组成三个互相重叠的分析帧</b>
+                    <div class="frames"><span>A<br>0–10 ms</span><span>B<br>10–20 ms</span><span>C<br>20–30
+                            ms</span><span>D<br>30–40 ms</span>
+                        <span class="span2">第 1 帧：A + B</span><span class="shift">第 2 帧：B + C</span><span class="span2"
+                            style="grid-column:3 / span 2">第 3 帧：C + D</span>
+                    </div>
+                    <figcaption>每帧 320 点，每次往前移 160 点。B 被看了两次，但麦克风只录了一次。</figcaption>
+                </figure>
+                <p><b>窗长</b>是一次看的时长。<b>加窗</b>是让这段声音两端的权重逐渐变小，避免硬切时突然跳变，让分析误以为多出了别的频率。还原时把相邻帧的重叠部分按对应权重合回去，听起来才连续。</p>
+                <aside>上一块录音、之前估出的风扇声、网络记住的上下文，都是跨块保存的<b>状态</b>。每块都清空状态，就相当于每隔 10 ms 重新开始听。</aside>
+                <h3 id="frequency">③ 频谱与相位：怎么在“啊”里找出风扇声？</h3>
+                <p>只看波形，很难看出哪部分来自风扇。换个看法：把一小段声音拆成许多高低不同的简单振动，看看每种有多强。按频率排列的结果叫<b>频谱</b>。算它的常用快速方法叫 FFT（Fast Fourier
+                    Transform，快速傅里叶变换）。</p>
+                <p>每隔一小步就对一个短窗做一次变换，叫 STFT（Short-Time Fourier Transform，短时傅里叶变换）。把每一帧的结果并排放，就能看出哪些频率一直响，哪些只在说话时出现。</p>
+                <figure><b>简化时频图 · 横向读时间，纵向读频率</b>
+                    <table class="heat">
+                        <tr>
+                            <th>频率</th>
+                            <th>开口前</th>
+                            <th>说“啊”</th>
+                            <th>继续说</th>
+                            <th>停下来</th>
+                        </tr>
+                        <tr>
+                            <td>600 Hz</td>
+                            <td>弱</td>
+                            <td class="warm">中</td>
+                            <td class="warm">中</td>
+                            <td>弱</td>
+                        </tr>
+                        <tr>
+                            <td>400 Hz</td>
+                            <td>弱</td>
+                            <td class="hot">强</td>
+                            <td class="warm">中</td>
+                            <td>弱</td>
+                        </tr>
+                        <tr>
+                            <td>200 Hz</td>
+                            <td>弱</td>
+                            <td class="hot">强</td>
+                            <td class="hot">强</td>
+                            <td>弱</td>
+                        </tr>
+                        <tr>
+                            <td>100 Hz</td>
+                            <td class="warm">中</td>
+                            <td class="warm">中</td>
+                            <td class="warm">中</td>
+                            <td class="warm">中</td>
+                        </tr>
+                    </table>
+                    <figcaption>教学示意，只画四行。100 Hz 一直存在，可能是风扇；另外三行一起出现又消失，更像人声。这是线索，不能据此认定所有低音都是噪声。</figcaption>
+                </figure>
+                <p>一行是一个<b>频点</b>（bin），一个小格是一个<b>时频点</b>。调低某格的音量，就是乘一个<b>增益</b>：1 原样保留，0.5 让振幅减半，0
+                    清零。给每格一个保留系数，整张系数表就叫<b>掩码</b>（mask）。</p>
+                <p>每格还有图里没画的<b>相位</b>，表示振动在一个周期里走到了哪一步。两条等强的波同时到波峰，相加会更强；一条在波峰、另一条正好在波谷，相加就会抵消。定位和波束形成都要保留这个信息。</p>
+                <details class="primer">
+                    <summary>读公式时再看：频点编号、复数和功率怎么读？</summary>
+                    <p>16 kHz 采样、320 点 FFT，相邻频率格间隔为 16,000 ÷ 320 = 50 Hz。从 0 编号，第 20 格对应 1,000 Hz。实数录音的正负频率信息成对出现，通常只存 0
+                        到 160 共 161 格。</p>
+                    <p>可以把一个<b>复数</b>想成平面上的一根箭头。横、竖坐标叫实部和虚部，长度是幅度，转角是相位。把竖坐标取反，叫取共轭，相当于让角度反向。</p>
+                    <div class="math">X = 3 + 4j　→　箭头长度 |X| = √(3²+4²) = 5　→　长度平方 |X|² = 25</div>
+                    <p>在相同的窗和变换尺度下，用长度平方比较这格的功率。逆短时傅里叶变换（Inverse STFT，ISTFT）再把改过的各格合回声音。</p>
+                </details>
+                <h3 id="correlation">④ 相关、互相关和协方差：两支麦听到的是同一声吗？</h3>
+                <p>假设拍一下手，左麦先收到，右麦晚两个采样点。下面用一个突起的数字 1 代表拍手。试着移动右边的录音，看看什么时候两个 1 正好重合。</p>
+                <figure><b>动手试：把右麦录音往前移</b>
+                    <label>提前点数 <input type="range" id="shiftSamples" min="0" max="4" step="1" value="0"><output
+                            id="shiftValue"></output></label>
+                    <table class="heat">
+                        <tr>
+                            <th>时刻</th>
+                            <th>0</th>
+                            <th>1</th>
+                            <th>2</th>
+                            <th>3</th>
+                            <th>4</th>
+                            <th>5</th>
+                        </tr>
+                        <tr>
+                            <td>左麦</td>
+                            <td>0</td>
+                            <td class="hot">1</td>
+                            <td>0</td>
+                            <td>0</td>
+                            <td>0</td>
+                            <td>0</td>
+                        </tr>
+                        <tr id="shiftRow">
+                            <td>右麦</td>
+                            <td>0</td>
+                            <td>0</td>
+                            <td>0</td>
+                            <td class="hot">1</td>
+                            <td>0</td>
+                            <td>0</td>
+                        </tr>
+                    </table>
+                    <output id="matchScore"></output>
+                    <figcaption>同一列上下两个数相乘，把各列结果加起来。移出画面的点不再参与计算。真实声音会占很多点，最高分也可能不止一个。</figcaption>
+                </figure>
+                <table>
+                    <tr>
+                        <th>术语</th>
+                        <th>它问的是什么？</th>
+                        <th>用在哪里？</th>
+                    </tr>
+                    <tr>
+                        <td>相关</td>
+                        <td>两条记录是否常常一起变大或变小？</td>
+                        <td>看残留回声是否跟播放声一起变化</td>
+                    </tr>
+                    <tr>
+                        <td>互相关</td>
+                        <td>把两条记录错开多少，最能对得上？</td>
+                        <td>DoA 从时间差推方向</td>
+                    </tr>
+                    <tr>
+                        <td>协方差</td>
+                        <td>各自减去平均值后，两个偏差相乘再平均。同涨同落偏正，一升一降偏负。</td>
+                        <td>BF 把各对麦的关系排成方表，叫空间协方差矩阵（SCM）</td>
+                    </tr>
+                    <tr>
+                        <td>功率谱密度（PSD）</td>
+                        <td>平均功率分布在哪些频率？严格说是每单位频宽的功率。</td>
+                        <td>NS 跟踪每个频带的噪声水平</td>
+                    </tr>
+                    <tr>
+                        <td>房间脉冲响应（RIR）</td>
+                        <td>放一个很短的声响，直达声和墙面反射分别何时到、有多强？</td>
+                        <td>AEC 学习扬声器到麦克风的传播路径</td>
+                    </tr>
+                </table>
+                <h3 id="decibels">⑤ 分贝：0 dB 为什么不等于安静？</h3>
+                <p>振幅描述波形起伏有多大。把一段录音中每个数平方再取平均，可以衡量这段信号的<b>平均功率</b>。振幅变成两倍，功率就变成四倍。下面的分贝（decibel，dB）用来表示两个量的比例。</p>
+                <p><b>信噪比</b>（Signal-to-Noise Ratio，SNR）比较的是想听的人声和背景噪声的功率。先看谁更强，再看强多少。</p>
+                <table>
+                    <tr>
+                        <th>语音功率</th>
+                        <th>噪声功率</th>
+                        <th>信噪比</th>
+                        <th>怎么理解</th>
+                    </tr>
+                    <tr>
+                        <td>1</td>
+                        <td>10</td>
+                        <td>−10 dB</td>
+                        <td>噪声功率是语音的 10 倍</td>
+                    </tr>
+                    <tr>
+                        <td>1</td>
+                        <td>1</td>
+                        <td>0 dB</td>
+                        <td>一样强，两者都可以很响</td>
+                    </tr>
+                    <tr>
+                        <td>10</td>
+                        <td>1</td>
+                        <td>+10 dB</td>
+                        <td>语音功率是噪声的 10 倍</td>
+                    </tr>
+                </table>
+                <p>如果把整段录音音量调低一半，人声和噪声的功率都变成四分之一，各降约 6 dB，但两者比例没变。<b>声音变小了，不代表降噪成功了。</b></p>
+                <details class="primer">
+                    <summary>查公式：为什么有时乘 10，有时乘 20？</summary>
+                    <div class="math">功率比：10 × log₁₀(新功率 / 原功率)
+                        振幅比：20 × log₁₀(新振幅 / 原振幅)</div>
+                    <p>log₁₀ 可以先理解为“10 的几次方”：10 的一次方是 10，零次方是
+                        1。功率随振幅的平方变化，所以用振幅算时系数翻倍。换比较对象，就有信回比（SER，语音对回声）和信干比（SIR，目标对干扰）。</p>
+                </details>
+                <h3 id="latencies">⑥ 延迟：每 10 ms 处理一次，为什么声音可能晚 30 ms？</h3>
+                <table>
+                    <tr>
+                        <th>时间</th>
+                        <th>在等什么？</th>
+                        <th>例子</th>
+                    </tr>
+                    <tr>
+                        <td>块缓冲等待</td>
+                        <td>等一批新采样点收齐</td>
+                        <td>10 ms 一块，最早的点要等近 10 ms，最后的点几乎不用等</td>
+                    </tr>
+                    <tr>
+                        <td>算法延迟</td>
+                        <td>算法需要保留一段声音，等后面的信息来了才能给出对应结果</td>
+                        <td>输出比输入落后 3 个 10 ms 块，位移就是 30 ms</td>
+                    </tr>
+                    <tr>
+                        <td>计算耗时</td>
+                        <td>处理器实际运行一次花多久</td>
+                        <td>若每块只算 2 ms，通常能赶在下一块到来前完成</td>
+                    </tr>
+                </table>
+                <figure><b>假设算法把声音推迟三块</b>
+                    <div class="frames"><span>收到 A</span><span>收到 B</span><span>收到 C</span><span>收到
+                            D</span><span>输出静音</span><span>输出静音</span><span>输出静音</span><span
+                            style="background:#137d72;color:white">输出 A</span></div>
+                    <figcaption>进入稳定状态后，每来一块也能交一块，只是交出的是较早的声音。图中不含设备和网络等待。</figcaption>
+                </figure>
+                <aside><b>先记住区别：</b>算得快，说明不容易积压；要等后面几帧，决定了声音要晚多久。把计算从 2 ms 优化到 1 ms，并不会把三块前瞻变成一块。</aside>
+            </section>
+            <section id="ns">
+                <h2>01　NS · 噪声抑制</h2>
+                <p class="first-read">
+                    <strong>先听一个停顿。</strong>你念一句“大家好”，停两秒，再接着说。两秒里麦克风仍然能录到嗡嗡声。电脑可以把这段声音当作背景的样本。但你再次说话时，风扇还在转，怎样把它压低又不吞掉你的声音？
+                </p>
+                <p>先区分两件事：<b>估噪</b>是在猜风扇有多响，<b>求增益</b>是在决定音量旋钮往回拧多少。这里的“滤波器”就是有选择地改变声音的计算方法，可以给不同频率设置不同的音量。</p>
+                <p>Noise Suppression：一路混合波形进，一路增强波形出。只有混合结果，无法唯一反推出两条原始波形。传统算法假设噪声有可跟踪的统计规律；神经网络从训练样本中学习哪些结构像语音。</p>
+                <figure><b>实验 1　一个频点只能拧一个音量旋钮</b>
+                    <p>设真实语音功率 8、噪声功率 2，两者不相关，平均总功率 10。用总功率减去估计噪声，再算简化 Wiener 增益。</p>
+                    <label>估计噪声功率 <input id="noise" type="range" min="0" max="10" step="0.1" value="2"><output
+                            id="gain"></output></label>
+                    <svg viewBox="0 0 620 115" role="img" aria-label="蓝色语音与橙色噪声的输入输出功率"><text x="0"
+                            y="35">输入</text><text x="0" y="90">输出</text>
+                        <g fill="#245ab2">
+                            <rect x="70" y="12" width="432" height="30" />
+                            <rect id="voice" x="70" y="67" height="30" />
+                        </g>
+                        <g fill="#bc5424">
+                            <rect x="502" y="12" width="108" height="30" />
+                            <rect id="hiss" y="67" height="30" />
+                        </g>
+                    </svg>
+                    <figcaption id="power"></figcaption>
+                    <p>把估计调到 8：蓝色人声也会大幅缩小。同一格内两者一起乘增益，信噪比不会改善。整段降噪靠的是给噪声占比高的格子更小的增益。</p>
+                </figure>
+                <h3>传统路线 · 一帧里究竟先做什么？</h3>
+                <p>下面四个名字不是四道要依次运行的工序。<b>IMCRA 负责估噪；Wiener、LSA、OM-LSA 是三种可选的音量调节办法，每次选一种。</b>第一遍可以先读 <a
+                        href="#wiener">Wiener 的例子</a>，再回头看为什么要用历史记录估噪。</p>
+                <table>
+                    <tr>
+                        <th>新词</th>
+                        <th>放回风扇的例子里</th>
+                    </tr>
+                    <tr>
+                        <td>噪声底</td>
+                        <td>即使你不说话，录音里通常还有多大的背景声。</td>
+                    </tr>
+                    <tr>
+                        <td>平滑、递归更新</td>
+                        <td>上次估计是 2，这次测到 10；若只信新值一成，就更新为 2.8。下一次从 2.8 接着算，不必保存整段录音。</td>
+                    </tr>
+                    <tr>
+                        <td>先验、后验</td>
+                        <td>先验是看新证据前已有的判断，后验是看到证据后的判断。在降噪公式中，两种信噪比还有下面的专门定义。</td>
+                    </tr>
+                    <tr>
+                        <td>神经网络、推理</td>
+                        <td>先给模型许多声音例子，让它学会判断，叫训练。把现在的录音交给训练好的模型得到结果，叫推理。</td>
+                    </tr>
+                </table>
+                <div class="math">旧噪声谱 ─→ 估计信噪比 ─→ 算增益 ─→ 乘原复数谱 ─→ 合成声音
+                    ↑
+                    └── 留给下一帧 ← IMCRA 更新 ← 当前未抑制的功率谱</div>
+                <p>功率谱密度（PSD）描述功率怎样分布在频率上。这里用各格的平滑功率估计噪声底。后验 γ 问“眼下总功率是噪声的几倍”，先验 η 问“其中语音大约是噪声的几倍”。后者没有真值，要借历史估计。</p>
+                <div class="math">γ ≈ |Y|² / 旧噪声功率　　η ≈ α × 上次的 H²γ + (1−α) × max(γ−1, 0)
+                    Y 是混合频谱；H 是假定语音存在时的 LSA 增益；α 越大，越信任上一帧。</div>
+                <p>这是决策导向估计的主项，略去数值保护。项目把 γ 限到 10⁸，避免数字静音后第一声造成溢出。三个分支都保存 H²γ，不能一律理解为使用最终输出增益。</p>
+                <div id="nsList"></div>
+            </section>
+            <section id="doa">
+                <h2>02　DoA · 声音从哪里来</h2>
+                <p class="first-read">
+                    <strong>闭上眼，有人在你右边拍手。</strong>声音到右耳的路短一点，所以右耳先听到。电脑不会转头，但只要知道两支麦克风放在哪里、各自什么时候听到，就能利用同样的时间差判断方向。
+                </p>
+                <p>室温下，声音一秒约走 343 米。路程短 3.43 厘米，就能早约 0.1 毫秒听到。两支麦必须用同一把“时钟尺子”录音，否则设备自己慢了 0.1 毫秒，也会被误当成声音多走了一段路。</p>
+                <p>两支相距最远的麦之间的距离叫<b>阵列孔径</b>。当发声的人离阵列足够远时，可以近似认为声音以相同方向扫过所有麦，这叫<b>远场近似</b>。下面先看双麦，后面再看多对麦怎样一起判断。</p>
+                <figure><b>实验 2　把声源绕两支麦转一圈</b><label>从右侧逆时针 <input type="range" id="az" min="0" max="359"
+                            value="45"><output id="angle"></output></label>
+                    <svg viewBox="0 0 620 246" role="img" aria-label="左侧声源方向与水平麦对，右侧两路脉冲的相对到达时间">
+                        <circle cx="124" cy="122" r="100" fill="#f0f6f6" stroke="#94aba9" />
+                        <path d="M24 122H224M124 22V222" stroke="#91aaa6" />
+                        <path id="ray" stroke="#006e62" stroke-width="3" marker-end="url(#end)" />
+                        <g fill="#173744">
+                            <circle cx="85" cy="122" r="6" />
+                            <circle cx="163" cy="122" r="6" />
+                        </g><text x="75" y="153">左</text><text x="154" y="153">右</text><text x="275" y="35">到达时间
+                            →</text><text x="275" y="92">左</text><text x="275" y="178">右</text>
+                        <path d="M459 42V200" stroke="#999" stroke-dasharray="4 5" />
+                        <path id="leftPulse" fill="none" stroke="#245ab2" stroke-width="3" />
+                        <path id="rightPulse" fill="none" stroke="#aa451f" stroke-width="3" /><text x="300"
+                            y="225">中心虚线：阵列中心到达时刻</text>
+                    </svg>
+                    <button id="mirror">切换到镜像角</button> <button id="rotate">连续旋转</button>
+                    <p id="lag"></p>
+                    <figcaption>箭头指向声源，波沿相反方向传播。间距 7 cm，声速 343 m/s，16 kHz。右图是同一脉冲的连续时间示意，非录音。镜像后两条曲线的峰位不变。</figcaption>
+                </figure>
+                <div class="math">到达时刻 tᵢ = −位置 rᵢ 在声源方向 u 上的投影 / 声速 c（相对阵列中心）
+                    时间差 τᵢⱼ = tᵢ − tⱼ = −(rᵢ − rⱼ) · u / c　　左减右 = 间距 × cos θ / c</div>
+                <p>时间差称 TDOA。正负号要与通道顺序一致：声源在右，左麦晚到，左减右为正。两支麦只能确定一个投影；换成非共线麦对，才有机会区分上下两个镜像方向。平面阵列仍有平面两侧的歧义。</p>
+                <div id="doaList"></div>
+            </section>
+            <section id="bf">
+                <h2>03　BF · 用阵列朝一个方向听</h2>
+                <p class="first-read">
+                    <strong>定位告诉电脑你坐在哪里，接下来才是听清你。</strong>想象把六条录音左右平移，直到你说“好”的起音对齐，再合成一条。邻座从另一边说话，他的声音通常没有一起对齐，有些部分相加时就会抵消。
+                </p>
+                <p>“波束”是指阵列对不同方向的声音有不同的敏感程度，并没有真的往外发射一束声波。用字母 <b>M</b> 表示麦克风数量，六麦就是
+                    M=6。每路在合成时算多少份、要不要挪动相位，叫这一路的<b>权重</b>。</p>
+                <p>例如两支麦同一时刻的读数为 6 和 2。各算一半，结果是 4；若第二支麦旁边有风扇，第一支算八成、第二支算两成，结果就变成 5.2。下面几种算法的主要区别，是如何决定这些权重。</p>
+                <figure><b>实验 3　六麦线阵的方向响应</b>
+                    <label>波束指向 <input id="steer" type="range" min="0" max="180" value="90"><output
+                            id="aim"></output></label>
+                    <label>观察频率 <input id="freq" type="range" min="250" max="7500" step="250" value="3000"><output
+                            id="hz"></output></label>
+                    <svg viewBox="0 0 620 245" role="img" aria-label="六麦线阵延迟求和的振幅方向响应，目标在90度，干扰在30度">
+                        <g stroke="#cfdeda" fill="none">
+                            <path d="M50 25H590M50 110H590M50 195H590" />
+                            <path d="M140 25V195" stroke="#aa451f" />
+                            <path d="M320 25V195" stroke="#006e62" />
+                        </g>
+                        <path id="beam" stroke="#245ab2" stroke-width="3" fill="none" />
+                        <g text-anchor="middle"><text x="22" y="32">1</text><text x="22" y="117">0.5</text><text x="22"
+                                y="201">0</text><text x="50" y="225">0°</text><text x="140" y="225">30° 干扰</text><text
+                                x="320" y="225">90° 目标</text><text x="580" y="225">180°</text></g>
+                    </svg>
+                    <output id="response"></output>
+                    <figcaption>横轴是实际来声角，纵轴是保留的振幅比例。按 3.5 cm 等间距、理想远场 DAS 计算，不含房间反射。先把指向拨到 30°，再回到 90°
+                        并降低频率：长波下阵列很难区分方向。高频也可能出现多个强峰。</figcaption>
+                </figure>
+                <h3>读懂七种权重，只看两列</h3>
+                <table>
+                    <tr>
+                        <th>方法</th>
+                        <th>要压低什么</th>
+                        <th>目标怎样确定</th>
+                    </tr>
+                    <tr>
+                        <td>DAS</td>
+                        <td>不单独估计，等权平均</td>
+                        <td rowspan="4">给定方向 + 几何，构造理想平面波。方向可以来自标注或在线定位。</td>
+                    </tr>
+                    <tr>
+                        <td>SD</td>
+                        <td>理论弥散噪声</td>
+                    </tr>
+                    <tr>
+                        <td>MPDR</td>
+                        <td>全部混合声</td>
+                    </tr>
+                    <tr>
+                        <td>MVDR</td>
+                        <td>估计的噪声</td>
+                    </tr>
+                    <tr>
+                        <td>MVDR-RTF</td>
+                        <td>估计的噪声</td>
+                        <td>从录音估计相对传递函数，保留参考麦的目标响应</td>
+                    </tr>
+                    <tr>
+                        <td><a href="#gev">GEV + BAN</a></td>
+                        <td>相对于目标的噪声功率</td>
+                        <td>与 MVDR-RTF 共用目标路径，按各麦目标幅度的均方根定增益</td>
+                    </tr>
+                    <tr>
+                        <td>Souden</td>
+                        <td>估计的噪声</td>
+                        <td>目标协方差与参考通道</td>
+                    </tr>
+                </table>
+                <h3>把矩阵看成一张麦克风关系表</h3>
+                <p>固定一个频率，X 是这一帧各麦的复数读数。把每支麦与每支麦配对，计算一个读数乘另一个的共轭，再跨帧平均，得到空间协方差矩阵 R。对角线是各自功率，其他位置记录一起变化的程度和相位关系。</p>
+                <div class="math">两麦示例：R = [ 4　2 ]　　两个通道的功率为 4 和 1，且同相、完全相关。
+                    [ 2　1 ]　　第二行是第一行的一半，直接求逆会失败。
+                    对角加载：两格对角数各加一个小正数，牺牲一点选择性来换稳定。</div>
+                <p>目标在各麦的响应记为 d，以参考麦为 1。权重 w 的每个复数既能缩放也能移相。上标 H 表示转置并取共轭。每个频率独立计算，之后逆变换合成。</p>
+                <div class="math">输出 z = wᴴX　　保真条件 wᴴd = 1　　输出干扰功率 = wᴴRw
+                    先求解 (R + 加载量 × I) u = d，再令 w = u / (dᴴu)。I 是单位矩阵。</div>
+                <p>这是 MVDR 的做法：第一步偏向干扰弱的组合，第二步把目标响应归一。所谓“无失真”只对假设的 d 成立。GEV 用 BAN 替换第二步，不再要求每个频点的目标增益都等于 1。</p>
+                <div id="bfList"></div>
+            </section>
+            <section id="aec">
+                <h2>04　AEC · 让远端听不到自己</h2>
+                <p class="first-read">
+                    <strong>回到小林的“喂”。</strong>如果电脑知道自己放出了一声“喂”，为什么不直接从录音里减掉它？因为麦克风收到的“喂”晚了一点、变小了一点，还带着墙面反射回来的几份副本。
+                </p>
+                <p>假设播放声在某一刻是 10，到麦克风时只剩 6，这时你的声音是 3，麦克风就录到 9。要留下你的 3，应该减去的是<b>到达麦克风的 6</b>，不是播放器里的 10。电脑并不知道这个
+                    6，必须边听边估计。</p>
+                <div class="terms">
+                    <div>
+                        <strong>回声和混响有何不同？</strong>小林的话从扬声器回到麦克风，是这里要消的回声。你自己的话碰墙后又被录进来，是你这边的房间反射。两者都可能拖尾，但只有前者有现成的播放记录。
+                    </div>
+                    <div><strong>残差和残余回声有何不同？</strong>做完减法后留下的全部声音叫残差，包括你的话、风扇和没减干净的回声。只有最后一项叫残余回声。把残差都消光，你的话也没了。</div>
+                </div>
+                <p>Acoustic Echo Cancellation
+                    多了一条珍贵线索：电脑知道刚才播放了什么。扬声器、墙面、桌面和麦克风让播放声变成多份不同延时、不同强度的副本。它们对一次短脉冲的响应合起来就是回声路径。</p>
+                <div class="math">麦克风 m[n] = 近端语音 s[n] + 噪声 + Σᵢ h[i] × 播放 x[n−i]
+                    预测回声 ŷ[n] = Σᵢ ĥ[i] × x[n−i]　　线性残差 e[n] = m[n] − ŷ[n]</div>
+                <p>求和叫卷积。h 是未知的路径系数，ĥ 是边听边学的估计。直接减播放原波形相当于假设路径只有一个系数 1、无延迟，现实中几乎不会成立。</p>
+                <figure><b>实验 4　差几个采样点，回声还能相减吗？</b>
+                    <label>估计延迟 <input type="range" id="echoDelay" min="0" max="30" value="8"><output
+                            id="echoRead"></output></label>
+                    <label>场景 <select id="talk">
+                            <option value="far">仅远端播放</option>
+                            <option value="both">双讲：本地也说话</option>
+                            <option value="near">仅近端说话</option>
+                        </select> <button id="align">对齐到 12 点</button></label>
+                    <svg viewBox="0 0 640 232" role="img" aria-label="合成的麦克风、预测回声和相减后三路波形">
+                        <path d="M108 40H630M108 116H630M108 192H630" stroke="#b4c5c9" /><text x="0"
+                            y="46">麦克风</text><text x="0" y="122">预测回声</text><text x="0" y="198">相减后</text>
+                        <g fill="none" stroke-width="2">
+                            <path id="capture" stroke="#245ab2" />
+                            <path id="predict" stroke="#aa451f" />
+                            <path id="errorWave" stroke="#006e62" />
+                        </g>
+                    </svg>
+                    <output id="echoScore"></output>
+                    <figcaption>教学信号：16 kHz，横轴 240 点（15 ms），纵轴振幅。真实路径为衰减至 0.6、延迟 12
+                        点的单一副本，无噪声。只改变估计延迟，不模拟滤波器训练。双讲对齐后应留下近端波形，而不是一条直线。</figcaption>
+                </figure>
+                <table>
+                    <tr>
+                        <th>时段</th>
+                        <th>应该听到</th>
+                        <th>自适应滤波该怎样学</th>
+                    </tr>
+                    <tr>
+                        <td>远端单讲</td>
+                        <td>尽量安静</td>
+                        <td>误差主要来自路径未学好，可积极更新</td>
+                    </tr>
+                    <tr>
+                        <td>近端单讲</td>
+                        <td>完整本地语音</td>
+                        <td>没有播放激励，无法辨认路径</td>
+                    </tr>
+                    <tr>
+                        <td>双讲 DT</td>
+                        <td>本地语音，少回声</td>
+                        <td>误差也含人声，不能因误差大就加速学习</td>
+                    </tr>
+                </table>
+                <aside><b>消除与抑制的区别：</b>线性 AEC 预测一条波形再相减；残余回声抑制（RES）判断剩下的哪些成分像回声，再衰减它们。后者能应对部分扬声器失真，却可能一起压掉近端人声。</aside>
+                <div id="aecList"></div>
+            </section>
+            <section id="chain">
+                <h2>05　从单算法到会议链路</h2>
+                <h3>残余回声抑制放在哪里？</h3>
+                <div class="math">A　多麦 → 逐麦线性 AEC → 逐麦 RES → BF → 可选 NS
+                    B　多麦 → 逐麦线性 AEC → BF → 单路 RES → 可选 NS
+                    └→ 参考麦对齐 → 第二路 RES → 可选混合 ↗</div>
+                <table>
+                    <tr>
+                        <th>选择</th>
+                        <th>为什么这样接</th>
+                        <th>检查什么</th>
+                    </tr>
+                    <tr>
+                        <td>A · 先抑制</td>
+                        <td>进入波束的回声可能更少</td>
+                        <td>各麦独立非线性增益会改变空间统计，六麦需六份 RES 状态</td>
+                    </tr>
+                    <tr>
+                        <td>B · 先合束</td>
+                        <td>多路相位关系先用于空间滤波，通常只运行一份 RES</td>
+                        <td>给神经 RES 的播放也要延迟 AEC + BF 的位移</td>
+                    </tr>
+                    <tr>
+                        <td>B + PF</td>
+                        <td>用同一组波束权重处理逐麦回声估计，得到与波束相匹配的回声</td>
+                        <td>影子流 process_shadow 独立维护窗历史，不能直接拿参考麦的回声估计替代</td>
+                    </tr>
+                    <tr>
+                        <td>B + 切换</td>
+                        <td>没有明显空间收益时可退回参考麦</td>
+                        <td>第二份 RES 增加开销；参考麦须补齐 BF 延迟</td>
+                    </tr>
+                </table>
+                <figure><b>实验 5　波束变安静，真的是好事吗？</b><label>参考麦比波束强 <input id="advantage" type="range" min="-2" max="6"
+                            step="0.1" value="2"><output id="advRead"></output></label>
+                    <svg viewBox="0 0 600 36" role="img" aria-label="参考麦和波束的线性混合系数">
+                        <rect width="600" height="36" fill="#006e62" />
+                        <rect id="mixBar" height="36" fill="#245ab2" />
+                    </svg><output id="mixRead"></output>
+                    <figcaption>根据源码默认阈值演示稳态系数，不是输出能量占比。两条支路都经过 RES，再平滑功率。若波束把目标也消掉，功率同样会降低，所以这不是语音质量检测器。</figcaption>
+                </figure>
+                <div class="math">G = 10 log₁₀(P参考 / P波束)　　w = 限制到 [0,1] 的 (G−1)/(3−1)
+                    输出 = w × 波束 + (1−w) × 参考麦</div>
+                <p><code>sw=gain</code> 默认以 2 秒时间常数平滑，块内逐点过渡。<code>sw=log</code> 只记录、输出波束；<code>sw=none</code>
+                    不开第二支路。调优参数可能覆盖默认值。入口：<code>cpp/app/mapoc_run.cpp</code>。</p>
+                <h3>算一笔延迟账</h3>
+                <p>16 kHz 下，10 ms 的外层块是 160 点。若后级每次只吃 128 点，两者边界不总重合，需要适配缓存。串行模块的音频位移要相加；并行支路先对齐，不能把两个支路的位移再加一遍。</p>
+                <table>
+                    <tr>
+                        <th>量</th>
+                        <th>怎么读</th>
+                        <th>不能推断</th>
+                    </tr>
+                    <tr>
+                        <td>算法位移</td>
+                        <td>例：0 ms 线性级 + 10 ms 普通 BF + 10 ms PF + 34 ms DF3_RS = 54 ms（同为 160 点步长，无额外适配）</td>
+                        <td>不包含声卡、排队、采集与播放缓冲</td>
+                    </tr>
+                    <tr>
+                        <td>计算耗时</td>
+                        <td>p99 表示约 99% 的块在该时间内跑完；要跟块周期比较</td>
+                        <td>平均很快不代表不会偶发超时</td>
+                    </tr>
+                    <tr>
+                        <td>实时率 RTF</td>
+                        <td>处理耗时 / 音频时长；小于 1 表示平均跟得上</td>
+                        <td>此处不是 BF 里的相对传递函数 RTF</td>
+                    </tr>
+                    <tr>
+                        <td>方向响应</td>
+                        <td>互谱平滑、更新周期、跟踪确认和掩码等待都会影响转向</td>
+                        <td>定位没有音频位移不等于能立刻跟人</td>
+                    </tr>
+                </table>
+            </section>
+            <section id="measure">
+                <h2>06　读实测，别只看最高分</h2>
+                <p>摘自 <a href="W3_baseline_results.md">W3 实测汇总</a>和<a href="../results/p0_paired_compare.md">P0
+                        同样本配对表</a>，非本次重新跑分。SYN 是合成场景，RealMAN
+                    是真实录音数据集。它们都不证明目标设备实物阵列上的端到端效果。</p>
+                <h3>降噪 · 先检查输入电平</h3>
+                <figure><b>RealMAN 48 kHz · SI-SDR 改善量，单位 dB，越高越好</b>
+                    <svg viewBox="0 0 650 175" role="img" aria-label="OM-LSA 提升2.3，DF3提升4.5，DF3关闭电平归一后下降7.9分贝"><text
+                            x="5" y="36">OM-LSA</text><text x="5" y="87">DF3</text><text x="5" y="138">DF3 关闭归一</text>
+                        <path d="M440 5V151" stroke="#486373" />
+                        <rect x="440" y="15" width="80.5" height="28" fill="#245ab2" />
+                        <rect x="440" y="66" width="157.5" height="28" fill="#006e62" />
+                        <rect x="163.5" y="117" width="276.5" height="28" fill="#aa451f" /><text x="529"
+                            y="36">+2.3</text><text x="601" y="87">+4.5</text><text x="449" y="138">−7.9</text><text
+                            x="435" y="170">0</text>
+                    </svg>
+                    <figcaption>SI-SDR 是把整体音量差异消掉后，目标成分与失真成分的功率比。末尾 i 表示相对输入的改善量。关闭归一后从正变负，先检查录音电平和状态，再判断网络结构。
+                    </figcaption>
+                </figure>
+                <h3>定位与波束 · 看方向从哪里来</h3>
+                <table>
+                    <tr>
+                        <th>实验</th>
+                        <th>对照结果</th>
+                        <th>正确解读</th>
+                    </tr>
+                    <tr>
+                        <td>SYN 16 kHz · SRP</td>
+                        <td>不跟踪 → 跟踪：平均绝对角误差 25.0° → 20.7°；10° 内命中 73% → 78%</td>
+                        <td>跟踪后误差中位数仅 7.3°，均值被少数大错拉高。线阵按几何折叠评分，不代表能分辨前后。</td>
+                    </tr>
+                    <tr>
+                        <td>RealMAN · SRP</td>
+                        <td>25.1° → 23.8°，差值 95% 置信区间 −3.7° 至 +0.7°</td>
+                        <td>区间跨零，不足以断言平均误差稳定降低。还要看漏检。</td>
+                    </tr>
+                    <tr>
+                        <td>RealMAN · 真方向 BF</td>
+                        <td>DAS / MPDR / MVDR 信噪比增益分别 0.5 / 1.0 / 3.3 dB</td>
+                        <td>MPDR 降噪量 8.7 dB 高于 MVDR 的 7.9 dB，但信噪比提升更少。目标也可能被压低。</td>
+                    </tr>
+                </table>
+                <h3 id="gev-results">波束选型 · 压低噪声还是保留语音？</h3>
+                <p>RealMAN 16 kHz，350 条录音配对比较。两组调优实验采用估计方向配置，<a href="#gev">GEV</a> 复用 <a href="#rtf">MVDR-RTF</a>
+                    在开发集上选出的参数。两者都从录音估计目标路径，不直接用角度构造权重。下表的信噪比增益按整段音频计算，ESTOI 衡量语音可懂度。</p>
+                <table>
+                    <tr>
+                        <th>波束方案</th>
+                        <th>信噪比增益 ↑</th>
+                        <th>ESTOI ↑</th>
+                    </tr>
+                    <tr>
+                        <td>GEV + BAN（调优，纯传统）</td>
+                        <td><b>10.05 dB</b></td>
+                        <td>0.541</td>
+                    </tr>
+                    <tr>
+                        <td>MVDR-RTF（调优）</td>
+                        <td>8.03 dB</td>
+                        <td>0.534</td>
+                    </tr>
+                    <tr>
+                        <td>MVDR-RTF + DF3 掩码</td>
+                        <td>6.65 dB</td>
+                        <td><b>0.603</b></td>
+                    </tr>
+                </table>
+                <p><b>优先压噪：</b>调优 GEV 的信噪比增益约 10.1 dB，比调优 MVDR-RTF 高 2.0 dB（95% 置信区间 +1.4 至 +2.5 dB），92%
+                    的样本更好。用默认参数时，两者只差 0.85 dB。</p>
+                <p><b>优先听清人声：</b>保留 MVDR-RTF + DF3 掩码。调优 GEV 比这套方案多拿到 3.4 dB 信噪比增益，但目标失真更大，ESTOI 低 0.06，PESQ 低
+                    0.05。这是两套配置的比较，不能把差值全部归因于 BAN。</p>
+                <p>另看六麦 16 kHz 的空闲单线程计时：纯传统 GEV 约占单核 1.4%，算法位移 10 ms；MVDR-RTF + DF3 掩码约占 7.2%，位移 44 ms。</p>
+                <h3 id="nlms-results">消回声 · 远端单讲与双讲要一起看</h3>
+                <p>SYN 16 kHz 六麦圆阵只取第 0 麦。ERLE 是回声返回损耗增强，远端单讲时近似为 10 log₁₀(处理前功率 / 处理后功率)。双讲列用近端 SI-SDR 绝对值，不是改善量。</p>
+                <table>
+                    <tr>
+                        <th>1×1 处理</th>
+                        <th>远端单讲 ERLE ↑（32 条）</th>
+                        <th>双讲近端 SI-SDR ↑（16 条）</th>
+                    </tr>
+                    <tr>
+                        <td><a href="#nlms">NLMS</a>（无双讲检测）</td>
+                        <td>14.8 dB</td>
+                        <td>−3.2 dB</td>
+                    </tr>
+                    <tr>
+                        <td>NLMS + Geigel（阈值 0.5）</td>
+                        <td>9.2 dB</td>
+                        <td>2.1 dB</td>
+                    </tr>
+                    <tr>
+                        <td>PBFDAF-VSS 双路径</td>
+                        <td>15.6 dB</td>
+                        <td><b>13.5 dB</b></td>
+                    </tr>
+                    <tr>
+                        <td>Speex MDF</td>
+                        <td>16.5 dB</td>
+                        <td>8.9 dB</td>
+                    </tr>
+                    <tr>
+                        <td>WebRTC AEC3</td>
+                        <td><b>29.5 dB</b></td>
+                        <td>2.0 dB</td>
+                    </tr>
+                </table>
+                <p>不开双讲检测时，NLMS 与 PBFDAF-VSS 的单讲 ERLE 差异不显著，双讲时却严重损伤近端语音。打开 Geigel 后，合成集上近端有所恢复，但在 AEC Challenge
+                    真实录音上几乎停止更新，ERLE 从 6.4 降到 0.5 dB。阈值取决于回声路径增益，需按设备标定。</p>
+                <aside><b>NLMS 用于短滤波接线诊断，长尾基线仍用 PBFDAF-VSS。</b>
+                    把输出全部静音也能让远端单讲时的残余能量很低。双讲才检验能否留下近端人声。存在干扰人的评测中，输出能量还含干扰与噪声，不再是纯回声量。
+                </aside>
+                <p>补充指标：PESQ 对比参考语音评估感知质量，ESTOI 侧重可懂度；DNSMOS
+                    不需干净参考，用模型预测语音、背景及整体听感。预测分不能验证留下的是不是指定发言人。对比时保持数据集、麦数、采样率、方向来源和对齐方式一致。</p>
+            </section>
+            <section id="debug">
+                <h2>07　接手项目时怎样排查</h2>
+                <table>
+                    <tr>
+                        <th>症状</th>
+                        <th>最先做的对照</th>
+                        <th>怎样解释</th>
+                    </tr>
+                    <tr>
+                        <td>开口就吞字</td>
+                        <td>检查满刻度、电平归一，比较先静音与立即说话</td>
+                        <td>仅后一种差，检查噪声初始化；持续偏低则检查幅度尺度</td>
+                    </tr>
+                    <tr>
+                        <td>方向总是反的</td>
+                        <td>用已知方向的脉冲核对麦序、坐标轴、时差符号</td>
+                        <td>若镜像角也给相同时差，先判断阵列是否可观测</td>
+                    </tr>
+                    <tr>
+                        <td>一开波束人声更小</td>
+                        <td>参考麦 → 真方向 DAS → 真方向 MVDR → 估计方向 MVDR</td>
+                        <td>第一步就错查几何；第二步查统计污染；最后才错查跟踪</td>
+                    </tr>
+                    <tr>
+                        <td>GEV 压噪更多，人声却变薄</td>
+                        <td>固定参数和噪声估计，只切换 <code>mvdr_rtf</code> 与 <code>gev</code></td>
+                        <td>检查各频点的 BAN 增益，再对照目标失真和 ESTOI，别只比较整段信噪比</td>
+                    </tr>
+                    <tr>
+                        <td>回声忽好忽坏</td>
+                        <td>只播远端，记录参考欠载、延迟漂移和复位次数，再加入近端</td>
+                        <td>单讲都差先查同步与滤波长度，双讲才差查步长和 RES 强度</td>
+                    </tr>
+                    <tr>
+                        <td>NLMS 不收敛，或停声后又要重学</td>
+                        <td>只播远端，停顿后续播；对照关闭 Geigel 与阈值 0.5 的结果</td>
+                        <td><code>hold_fraction</code> 高先查欠载与双讲误判；<code>per_mic_resets</code> 在停声时增加则查发散保护</td>
+                    </tr>
+                    <tr>
+                        <td>单模块好，整链差</td>
+                        <td>保留相同块长，逐级旁路，保存每级波形并按位移对齐</td>
+                        <td>检查重复抑制、掩码错帧、切换权重和状态跨录音泄漏</td>
+                    </tr>
+                </table>
+                <h3>从实验配置读到源码</h3>
+                <p>以下均相对 <code>configs/experiments/w3/</code>。文件名描述实验组合，不是新增模型数。先看参数，再沿工厂到封装、内核和测试。</p>
+                <table>
+                    <tr>
+                        <th>实验配置</th>
+                        <th>阅读问题</th>
+                    </tr>
+                    <tr>
+                        <td><code>ns_rnnoise_rs_synenh16k.yaml</code></td>
+                        <td>如何让 48 kHz 库处理 16 kHz 数据？</td>
+                    </tr>
+                    <tr>
+                        <td><code>doa_srp_phat_mask_realman16k.yaml</code></td>
+                        <td>加权后和 raw 版本的跟踪开关有何不同？</td>
+                    </tr>
+                    <tr>
+                        <td><code>bf_mvdr_mask_dfn3rs_maskdoa_synenh16k.yaml</code></td>
+                        <td>定位掩码、协方差掩码分别影响哪一步？</td>
+                    </tr>
+                    <tr>
+                        <td><code>bf_gev_tuned_estimated_realman16k.yaml</code></td>
+                        <td>调优版怎样用 <code>cov_tau_s=4</code> 和 <code>spp_delta=8</code> 改变统计？</td>
+                    </tr>
+                    <tr>
+                        <td><code>bf_gev_mask_dfn3rs_maskdoa_realman16k.yaml</code></td>
+                        <td>加入 DF3 掩码后，哪些步骤多了等待时间？与纯传统 GEV 有何区别？</td>
+                    </tr>
+                    <tr>
+                        <td><code>aec_nlms_geigel_synaec16k_mic0.yaml</code></td>
+                        <td>对照 <code>aec_nlms_synaec16k_mic0.yaml</code>，为什么暂停更新会同时影响单讲和双讲？</td>
+                    </tr>
+                    <tr>
+                        <td><code>aec_cascade_pbfdaf_pf_dfn3rs_synaec16k_mic0.yaml</code></td>
+                        <td>线性相减、残回声抑制和后级降噪分别依赖什么输入？</td>
+                    </tr>
+                </table>
+                <div class="math">cpp/pipeline/factory.cpp　查类型如何实例化，部分第三方实现受编译开关控制
+                    cpp/core/module.h　查模块契约与状态　→　cpp/app/mapoc_run.cpp　查整链时序
+                    cpp/kernels/　查算法内核　→　tests/cpp/test_modules.cpp、tests/python/test_ai_modules.py　查行为约束</div>
+                <h3>范围与依据</h3>
+                <p>项目事实以当前工作树的实现为主，包括未提交文件。原理图和公式省略部分边界保护，网络内部按模型设计解释，具体张量和状态以封装为准。编程时使用 AI 辅助，与运行时是否需要神经模型是两件事。</p>
+                <p><b>设计 P0 核对（2026-12-21）：</b>补齐 <a href="#nlms">NLMS</a> 与掩码波束的 <a href="#gev">GEV</a> 分支后，除需训练的 AI
+                    定位外，其余 P0 均已实现并评分。多通道 SpeexDSP、WebRTC AEC3、Microsoft ONNX 基线和线性 AEC → BF → DF3 链路此前已覆盖。</p>
+                <p>本轮新增 39 个配置，原 384 个不变，共 423 个，全部运行完成且无报错，另测了空闲计时。项目记录：114 项 Python 测试和 33 项 C++
+                    测试均通过，声明延迟与实测一致，评测协议检查通过。</p>
+                <p><b>尚待验证：</b>FDKF（设计 P1）、需要训练的 AI 定位与残余回声抑制模型，以及 358H 实机阵列数据。现有掩码辅助定位不等于已训练的 AI 定位，Cross3D
+                    等候选未计入已实现方法。</p>
+                <p>数据与限制：<a href="PTL358H_Mic_Array_PoC_Progress_Report.html#r-p0">进展报告 7.8</a>、<a
+                        href="W3_baseline_results.md">W3 实测汇总</a>、<a href="../results/p0_paired_compare.md">P0
+                        配对比较</a>、<a href="W3_external_sources.md">外部实现与许可</a>。配置存在不代表效果达标或获准商用。</p>
+                <p>原理延伸：Cohen 与 Berdugo（2001，OM-LSA）、Cohen（2003，IMCRA）、Souden 等（2010，参考麦形式）、Markovich-Golan 与
+                    Gannot（2015，RTF）、Valin（2007，双讲学习率）。模型出处及权重条款以各封装文件头和上游版本为准。</p>
+                <a href="#top">返回阅读地图 ↑</a>
+            </section>
+        </div>
+    </main>
+    <script>
+        const byId = name => document.getElementById(name);
+        function showGain() {
+            const estimate = Number(byId('noise').value), amplitude = (10 - estimate) / 10, scale = amplitude ** 2;
+            byId('gain').textContent = `${estimate.toFixed(1)} · 振幅增益 ${amplitude.toFixed(2)}`;
+            byId('voice').setAttribute('width', 432 * scale);
+            byId('hiss').setAttribute('x', 70 + 432 * scale);
+            byId('hiss').setAttribute('width', 108 * scale);
+            byId('power').textContent = `输出功率：蓝 · 语音 ${(8 * scale).toFixed(2)}　橙 · 噪声 ${(2 * scale).toFixed(2)}。功率乘的是振幅增益的平方。`;
+        }
+        byId('noise').oninput = showGain; showGain();
+        function showAz() {
+            const degrees = Number(byId('az').value), angle = degrees * Math.PI / 180, projection = Math.cos(angle), seconds = .07 * projection / 343;
+            byId('angle').textContent = degrees + '°';
+            byId('ray').setAttribute('d', `M124 122l${100 * projection} ${-100 * Math.sin(angle)}`);
+            for (const [name, sign, base] of [['leftPulse', 1, 88], ['rightPulse', -1, 174]]) {
+                const peak = 459 + sign * projection * 95;
+                byId(name).setAttribute('d', `M310 ${base}H${peak - 14}l14 -43 14 43H610`);
+            }
+            byId('lag').textContent = `左减右：${(seconds * 1e6).toFixed(1)} 微秒 ≈ ${(seconds * 16000).toFixed(2)} 个采样点。${Math.abs(projection) < 1e-6 ? '同时到达' : projection > 0 ? '右麦先到' : '左麦先到'}。`;
+        }
+        let rotation;
+        function stopRotation() { clearInterval(rotation); rotation = null; byId('rotate').textContent = '连续旋转' }
+        byId('az').oninput = () => { stopRotation(); showAz() };
+        byId('mirror').onclick = () => { stopRotation(); byId('az').value = (360 - Number(byId('az').value)) % 360; showAz() };
+        byId('rotate').onclick = () => { if (rotation) return stopRotation(); byId('rotate').textContent = '暂停旋转'; rotation = setInterval(() => { byId('az').value = (Number(byId('az').value) + 1) % 360; showAz() }, 45) };
+        showAz();
+        const chapters = { ns: '01　降噪 NS', doa: '02　定位 DoA', bf: '03　波束 BF', aec: '04　消回声 AEC' };
+        function showBeam() {
+            const steer = Number(byId('steer').value), frequency = Number(byId('freq').value);
+            byId('aim').textContent = steer + '°'; byId('hz').textContent = frequency + ' Hz';
+            const cosine = degrees => Math.cos(degrees * Math.PI / 180);
+            function response(direction) {
+                const phase = 2 * Math.PI * frequency * .035 * (cosine(direction) - cosine(steer)) / 343;
+                let real = 0, imag = 0;
+                for (let mic = 0; mic < 6; mic++) { real += Math.cos(mic * phase); imag += Math.sin(mic * phase) }
+                return Math.hypot(real, imag) / 6;
+            }
+            byId('beam').setAttribute('d', Array.from({ length: 361 }, (_, index) => `${index ? 'L' : 'M'}${50 + 1.5 * index} ${195 - 170 * response(index / 2)}`).join(''));
+            byId('response').textContent = `目标保留 ${(response(90) * 100).toFixed(1)}%　干扰保留 ${(response(30) * 100).toFixed(1)}%`;
+        }
+        byId('steer').oninput = byId('freq').oninput = showBeam; showBeam();
+        function showEcho() {
+            const delay = Number(byId('echoDelay').value), scene = byId('talk').value;
+            byId('echoRead').textContent = `${delay} 点 / ${(delay / 16).toFixed(3)} ms`;
+            const far = sample => scene === 'near' || sample < 0 ? 0 : .6 * (Math.sin(.16 * sample) + .42 * Math.sin(.055 * sample)) * Math.sin(Math.PI * sample / 240);
+            const tracks = [[], [], []]; let original = 0, residual = 0;
+            for (let sample = 0; sample < 240; sample++) {
+                const near = scene === 'far' ? 0 : .45 * Math.sin(.31 * sample) * Math.sin(Math.PI * sample / 240), echo = far(sample - 12), guess = far(sample - delay);
+                original += echo ** 2; residual += (echo - guess) ** 2;
+                [near + echo, guess, near + echo - guess].forEach((value, row) => tracks[row].push(`${sample ? 'L' : 'M'}${108 + sample * 2.18} ${40 + 76 * row - value * 18}`));
+            }
+            ['capture', 'predict', 'errorWave'].forEach((name, index) => byId(name).setAttribute('d', tracks[index].join('')));
+            byId('echoScore').textContent = original ? `剩余回声功率 / 原回声功率：${(100 * residual / original).toFixed(1)}%（不含近端声，超过 100% 说明减错反而更响）` : '无播放，回声比无定义；近端信号原样通过。';
+        }
+        byId('echoDelay').oninput = byId('talk').onchange = showEcho; byId('align').onclick = () => { byId('echoDelay').value = 12; showEcho() }; showEcho();
+        function showCorrelation() {
+            const shift = Number(byId('shiftSamples').value);
+            const left = [0, 1, 0, 0, 0, 0];
+            const right = [0, 0, 0, 1, 0, 0];
+            const row = byId('shiftRow');
+            let score = 0;
+            left.forEach((value, index) => {
+                const shifted = right[index + shift] || 0;
+                row.cells[index + 1].textContent = shifted;
+                row.cells[index + 1].classList.toggle('hot', shifted === 1);
+                score += value * shifted;
+            });
+            byId('shiftValue').textContent = `${shift} 点`;
+            byId('matchScore').textContent = `相似得分：${score}。` + (score ? '两个峰重合！右麦原本晚 2 点，在 16 kHz 下是 0.125 ms。' : '两个峰没有重合。');
+        }
+        byId('shiftSamples').oninput = showCorrelation;
+        showCorrelation();
+        function setMenu(open) {
+            byId('toc').classList.toggle('open', open);
+            byId('menu').setAttribute('aria-expanded', String(open));
+            byId('menu').textContent = open ? '收起目录 ▴' : '章节目录 ▾';
+        }
+        byId('menu').onclick = () => setMenu(!byId('toc').classList.contains('open'));
+        byId('toc').onclick = event => { if (event.target.closest('a')) setMenu(false); };
+        const speex = 'https://github.com/xiph/speexdsp/tree/SpeexDSP-1.2.1/libspeexdsp/';
+        const webrtc = 'https://gitlab.freedesktop.org/pulseaudio/webrtc-audio-processing/-/tree/v2.1/webrtc/modules/audio_processing/';
+        const notes = {
+            imcra: {
+                origin: 'I. Cohen，IEEE TSAP，2003，Noise Spectrum Estimation in Adverse Environments: Improved Minima Controlled Recursive Averaging。上一代 MCRA 用局部低谷控制平均，IMCRA 又加入一次排除强语音的估计。',
+                url: 'https://doi.org/10.1109/TSA.2003.811544',
+                question: '为什么找了最小值，还要再算两轮平均？',
+                theory: [
+                    '假设只观察一个频点。即使空调恒定，瞬时功率也会上下跳动。取长时间最小值会挑中最偶然的低谷；直接取均值又会把人声一起算进去。所以最小值只负责判断“眼前是否异常偏高”，不直接当成噪声功率。',
+                    '第一轮有两道检查：瞬时功率是否突然冒尖？平滑功率是否持续高于低谷？两者都低才给这个格子打上“可能没有语音”的标记。第二轮在频率方向只让打了标记的格子参加平均，并按剩余权重重新归一。一个邻居都不可信时沿用旧值，不能拿 0 当作观测。',
+                    '第二轮也跟踪低谷。当前能量越接近它，语音缺席先验越大。再结合本帧 γ、η 算出语音存在后验 p̂。最后由 p̂ 决定把本帧吸收多少。这是软更新，而不是碰到一帧语音就整条频带停更。'
+                ],
+                example: '取三个相邻格的功率 2、50、4，仅为演示使用等权。全取时均值约 18.7；若中间是语音峰，第二轮只取两侧，均值变成 3。真实代码使用 Hann 权重。这个 3 用于判断低谷，最终噪声估计还要经过时间递推。',
+                code: `S ← 0.9 × S旧 + 0.1 × 频率平滑功率
+Ind ← 瞬时比值和持续比值都低于阈值
+St ← 平滑(只取 Ind 有效邻居；无有效邻居则保持)
+q̂ ← 比较当前功率与第二轮最小值 Smint
+p̂ ← 用观测修正 q̂，得到存在概率
+a ← 0.85 + 0.15 × p̂
+lam_dav ← a × lam_dav旧 + (1−a) × |Y|²
+lam_d ← 1.47 × lam_dav`,
+                check: 'ns_imcra_default_cfg 中最小值窗口默认 1.2 s，分子窗滚动；1.47 是偏差补偿，不是输出增益。调参前先区分 lam_dav 和实际供下一帧使用的 lam_d。用“静音 → 稳定风扇 → 人声 → 停顿”检查噪声估计是否跟着每个音节跳动。'
+            },
+            wiener: {
+                origin: 'N. Wiener，Extrapolation, Interpolation, and Smoothing of Stationary Time Series，1949。这里用的是经典线性最小均方误差思想在单个频点上的形式，时变噪声估计由本项目另行提供。',
+                question: '为什么最合适的增益恰好是功率占比？',
+                theory: [
+                    '把一个频点写成 Y=S+N，输出是 GY。它与干净语音 S 的差为 (G−1)S+GN。第一项是误伤的人声，第二项是放过的噪声。G 变小会同时让第一项变坏、第二项变好。',
+                    '假设语音和噪声不相关，求平均平方误差时交叉项消失，得到 J(G)=(1−G)²Pₛ+G²Pₙ。令斜率 2(G−1)Pₛ+2GPₙ 为零，就得到 G=Pₛ/(Pₛ+Pₙ)。分子分母同时除以噪声功率，便是下面的 η 形式。',
+                    '真实录音只有 Y，所以上式不能直接代真值。决策导向估计把前一帧已经增强过的能量与当前超出噪声底的部分混合。它能减少忽明忽暗的频点，但新起音也可能因此被压低。'
+                ],
+                example: '取 Pₛ=8、Pₙ=2。原样输出的误差为 2；全部静音的误差为 8；G=0.8 时语音损失项 0.32、噪声项 1.28，合计 1.60。它追求最小总误差，不追求把噪声降到零。',
+                code: `γ ← min(当前功率 / 旧噪声估计, 10⁸)
+η ← max(η下限, 0.92 × eta2旧 + 0.08 × max(γ−1,0))
+G ← max(g_min, η / (1+η))
+输出复数谱 ← (G × 实部, G × 虚部)`,
+                check: '内核默认 g_min_db 与 eta_min_db 都是 −18 dB，但前者是振幅比约 0.126，后者是功率比约 0.0158。不能把二者当同一数字。实验 1 没有启用这两个下限。'
+            },
+            lsa: {
+                origin: 'Y. Ephraim 与 D. Malah，IEEE ASSP，1985，Speech Enhancement Using a Minimum Mean-Square Error Log-Spectral Amplitude Estimator。与两位作者 1984 年的线性谱幅度估计不是同一个目标。',
+                url: 'https://doi.org/10.1109/TASSP.1985.1164550',
+                question: '为什么 Wiener 后面又乘一个大于 1 的数？',
+                theory: [
+                    'LSA 关心的是 log|S| 和 log|Ŝ| 的距离。假设当前格有语音，给定观测 Y 后，对数域最小均方误差的最优解是先求 log|S| 的条件平均，再取指数。这相当于求几何平均，不等于先平均幅度再取对数。',
+                    '经典推导用复高斯语音与噪声模型计算条件平均。得到的增益可以拆成 Wiener 主项与修正因子。修正与 v 有关：先验很强且观测也强时，v 大，修正接近 1；证据较弱时，LSA 比没有下限的 Wiener 保留更多幅度。',
+                    '这里估计的是幅度，不是干净相位。实现用正实数乘输入复谱，所以若该格被干扰主导，即使幅度估计对了，相位仍可能不对。'
+                ],
+                example: '设 η=1、γ=2，则 v=1，E₁(1)≈0.2194，Wiener 增益 0.5，LSA 增益约 0.558。若两种模式输出几乎相同，先看是否处于高 v 区域，或两者都被增益下限截住。',
+                code: `v ← γ × η / (1+η)
+H ← min(1, η/(1+η) × exp(0.5 × E₁(v)))
+G ← max(H, g_min)
+eta2 ← H² × γ`,
+                check: 'expint_e1 在 v 大于 50 时直接返回 0，因为修正已经小到浮点增益近似不变。检查数值稳定性时，可覆盖静音后突然起音以及极弱频点。'
+            },
+            omlsa: {
+                origin: 'I. Cohen 与 B. Berdugo，Signal Processing，2001，Speech Enhancement for Non-Stationary Noise Environments。关键改进是把“这一格可能没有语音”也纳入对数域估计。',
+                url: 'https://doi.org/10.1016/S0165-1684(01)00140-1',
+                question: '已有 LSA，为什么还需要局部、宽频和整帧三种证据？',
+                theory: [
+                    '局部证据观察附近是否也有连续的谱峰，宽频证据检查更大范围内是否像语音，整帧证据帮助识别起音和停顿。项目把平滑先验信噪比映射为三组支持度。三者相乘得到初始存在支持度，其补数 q 表示观测修正前的缺席概率。',
+                    'q 不是最后的判决。把 q/(1−q) 看成“无语音对有语音的赔率”，乘上 (1+η)exp(−v) 后再转回概率。观测很强时 exp(−v) 变小，语音存在后验 p 会升高。',
+                    '在有语音假设下用 H，在无语音假设下用最低增益。由于优化目标在对数域，组合的是 p log H + (1−p) log Gmin。取指数才得到幂乘形式。它与 IMCRA 的 p̂ 不同：这里控制输出，后者控制学习。'
+                ],
+                example: '沿用 LSA 的 η=1、γ=2、H≈0.558。若三种证据给出的 q=0.5，后验 p≈0.576。取项目默认 Gmin≈0.126，最终增益约 0.297。同一个观测，从 Wiener 的 0.500、LSA 的 0.558 到这里的 0.297，区别来自对语音存在性的假设。',
+                code: `ζ ← 0.7 × ζ旧 + 0.3 × η
+q ← min(q_max, 1 − P局部 × P宽频 × P整帧)
+p ← 1 / (1 + q/(1−q) × (1+η) × exp(−v))
+G ← H^p × g_min^(1−p)
+保存 H²γ，合成后再用原始功率更新 IMCRA`,
+                check: '默认 q_max=0.95，给强观测保留纠正先验的机会。若尾音断续，先画 q、p、H 和 G 四条曲线：H 正常、G 很低，才优先看存在概率分支。'
+            },
+            speexns: {
+                origin: 'Xiph.Org，SpeexDSP 1.2.1 的 preprocess.c。它来自语音通话预处理器，库中除降噪还可控制响度、语音活动和残余回声，项目将这些用途分开评测。',
+                url: speex + 'preprocess.c', kind: 'vendor',
+                question: '为什么既看单个频点，又看一组频点？',
+                theory: [
+                    '单格功率容易因为随机相位而抖动，整个频带又会把窄谐波抹平。Speex 将频点投影到感知频带，先利用频带证据约束语音存在概率和增益，再把结果插值回更细的频点。',
+                    '预处理器跟踪平滑功率及低谷，控制噪声谱更新。当前观测和前次增强功率用于估计后验与先验信噪比。库内用谱幅度估计、语音存在不确定性和抑制下限共同决定输出，并非调用项目自己的 IMCRA。',
+                    '合成时要把前一帧尾部和当前帧头部重叠。上一帧留下的不只是噪声统计，还有真正待输出的声音，所以音频切换时必须同时复位两类状态。'
+                ],
+                example: '在一片风扇噪声上叠加一个窄人声谐波。若只按整带调音量，谐波和风扇一起保留；若每格完全独立，则容易留下跳动亮点。频带与频点结合是在这两种失真之间取舍。',
+                code: `每麦创建 SpeexPreprocessState
+设置 DENOISE 与 NOISE_SUPPRESS，关闭自动增益和去混响
+每帧：浮点限幅 → PCM16 → speex_preprocess_run → 浮点
+跨帧保留同一状态；新录音重新初始化`,
+                check: 'W3 记录 16/48 kHz 位移分别为 160/480 点，均为 10 ms。若强音出现破裂，先看输入削顶计数；削顶发生在滤波之前，减弱抑制量无法修复。'
+            },
+            webrtcns: {
+                origin: 'WebRTC Audio Processing，项目集成 freedesktop webrtc-audio-processing v2.1。上游 ns 目录分别实现噪声估计、语音概率、Wiener 滤波和频带合成。',
+                url: webrtc + 'ns', kind: 'vendor',
+                question: '通话抑噪器如何识别像噪声的平坦频谱？',
+                theory: [
+                    '噪声估计器在启动阶段缺少历史，先以当前频谱和分位数统计建立初值。随后结合历史估计与当前帧判断，减少在说话时把语音写进底噪的机会。',
+                    '语音概率估计不只看音量。谱平坦度看能量是摊开还是集中在少数谐波；与保守噪声谱的差异提供另一条线索；似然比比较有声和无声两种假设。它们共同影响噪声更新和抑制。',
+                    '低频带使用随频率变化的滤波器。较高采样率下还需处理上方频带，按语音概率和低带增益推断抑制程度，避免高频嘶声在低频清理后突出。'
+                ],
+                example: '相同总功率的两帧，一帧能量集中在成串谐波，另一帧近乎均匀。单纯能量门给出相同结果，频谱特征却不同。注意清辅音也可接近宽带噪声，因此强档不一定更清楚。',
+                code: `每支麦独建 APM 实例 → 设置降噪等级
+每 10 ms 输入一帧浮点音频
+APM 分析与抑制 → 从同一实例取回该通道
+保持既有通道顺序，再与参考音频按位移对齐`,
+                check: 'W3 的实测位移是 16 kHz 下 96 点、48 kHz 下 334 点；这不是 10 ms 的调用周期。对照时固定采样率和等级，分别听静音间隙与“丝、是”等清辅音。'
+            },
+            dense: {
+                origin: 'Open Model Zoo 的 noise-suppression-denseunet-ll-0001 模型说明。它借鉴 PoCoNet / Channel-Attention Dense U-Net，面向实时语音缩短时间轴上的处理路径，并去掉多头注意力。',
+                url: 'https://docs.openvino.ai/2023.3/omz_models_model_noise_suppression_denseunet_ll_0001.html', kind: 'ai',
+                question: '每块只有 8 ms，怎么辨认一个持续几十毫秒的音节？',
+                theory: [
+                    '编码器逐步把局部纹理变成更抽象的模式，解码器把粗粒度判断还原成细节。U 形跳连把同一分辨率上的早期特征传给后半段，因此解码器不必从压缩表示里猜回所有边界。',
+                    '密集连接和跳连并不是一件事。前者让同一组内较后的卷积重复利用前面多层的特征；后者跨过编码器和解码器之间的瓶颈。时间扩张卷积让相邻卷积核元素隔开若干时间步，从而扩大历史范围。',
+                    '流式处理不重复喂入所有旧声音，而是保留中间张量。状态是模型需要的记忆，不是 39 支麦，也不是 39 帧额外前瞻。宿主只需满足波形和状态契约，不能把示意网络结构当成导出图的精确层数。'
+                ],
+                example: '假设每次只看当前、前 2、前 4 块，三个位置就能跨越 5 块的范围。这是扩张卷积的教学例，不是模型层参数。若每块把历史清空，后两个位置永远读到零。',
+                code: `首次：为 39 对输入状态置零
+每收到 128 点：
+    波形输出, out_state_* ← OpenVINO(波形输入, inp_state_*)
+    将每个 out_state_k 送到下次的 inp_state_k
+    依据模型 delay 对齐输出，而非丢弃每块前 384 点`,
+                check: '项目使用 OMZ IR，默认不启用 DF3 的电平归一。对同一段音频连续推理和每块复位各跑一次，比较块边界；再测试整段复位能否复现首次结果。'
+            },
+            gtcrn: {
+                origin: 'Rong 等，ICASSP 2024，GTCRN: A Speech Enhancement Model Requiring Ultralow Computational Resources。论文报告约 23.7K 参数，项目使用上游 DNS3 权重与流式 ONNX。',
+                url: 'https://github.com/Xiaobin-Rong/gtcrn', kind: 'ai',
+                question: '小模型怎样同时利用相邻频率和很久以前的声音？',
+                theory: [
+                    '先看频率方向。子带特征把每个中心频带与邻居一起送入后续模块，便于发现谱峰边缘和谐波结构。分组卷积把一部分通道分开处理，减少所有输入通道与所有输出通道两两连接的成本。',
+                    '再看时间方向。卷积缓存负责最近的局部细节；时序循环注意力利用过去的信息调整特征重要性；跨帧循环状态保留更长的演变。三类记忆对应上游流式接口的不同缓存，不能只回传其中一项。',
+                    '复数掩码允许改变幅度和相位。对输入 a+jb 与掩码 c+jd，输出为 (ac−bd)+j(ad+bc)。宿主拿到的是增强复谱，不应再当作掩码重复乘一次。'
+                ],
+                example: '输入 3+4j 的幅度为 5，若复掩码为 0.5−0.5j，输出为 3.5+0.5j，幅度约 3.54。若把它用于掩码波束，传给空间统计的是 3.54/5≈0.707，复数相位不会传过去。',
+                code: `mix ← STFT(512 点窗，256 点步长)
+enh, 新缓存 ← infer(mix, conv_cache, tra_cache, inter_cache)
+缓存 ← 新缓存
+波形 ← ISTFT(enh)，按重叠区相加`,
+                check: '输入输出形状均为 [1,257,1,2]，末维是实部和虚部。与上游对照时先比第一帧复谱，再比连续帧。首帧已错多半先查窗和归一；首帧对而后面错，再查缓存。'
+            },
+            dfn: {
+                origin: 'Schröter 等，DeepFilterNet（ICASSP 2022）提出全带宽两阶段框架；此处实际模型为 DeepFilterNet3，项目固定官方权重，并基于 torchDF 的流式实现导出。原论文与当前权重版本应分开看。',
+                url: 'https://github.com/Rikorose/DeepFilterNet', kind: 'ai',
+                question: '只调频带音量为什么不够？跨帧滤波能做到什么？',
+                theory: [
+                    '人耳对低频分得更细，对高频通常以更宽的频带感知。ERB 特征把大量频点压缩为一组听觉带的能量；编码器结合这些能量和低频复谱，给两条预测分支提供上下文。',
+                    '频带增益分支降低明显的宽带背景，但同一带里同时出现的谐波和噪声会一起缩小。深度滤波分支预测一组复系数，利用不同时间帧之间稳定的相位推进增强周期成分。两类操作分别解决粗包络和细结构问题。',
+                    '同一频率跨帧的相位不一定相同，先旋转再相加才有意义。网络可以学习这种旋转和每帧可信度。对突然出现的短辅音，可借用的相邻信息较少，错误组合反而会拖尾。'
+                ],
+                example: '若连续两帧的目标复数值为 1 与 −1，直接平均会抵消。给第二帧乘 −1 再平均，目标变回 1。互不相关的噪声却不一定同时对齐。这解释了复系数为什么比一个实数增益能表达更多操作。',
+                code: `输入块均方功率 → 因果平滑 → 增益 g，限制在 −20 至 +40 dB
+增强块, 新状态 ← 流式图(g × 输入块, 旧状态)
+输出 ← 增强块 / 该输出对应输入时刻的 g
+延迟队列：480 点分析合成 + 2 × 480 点前瞻`,
+                check: '导出图已含 STFT、特征、网络、滤波与逆变换。状态按相对初值的偏移量保存。若声音突然变大，在 30 ms 后才应撤销该块的输入增益。第 06 章给出关闭电平归一的实录反例。'
+            },
+            rnnoise: {
+                origin: 'J.-M. Valin，MMSP 2018，A Hybrid DSP/Deep Learning Approach to Real-Time Full-Band Speech Enhancement。项目使用 Xiph.Org 后续版本 70f1d25，原始论文的层宽和参数量不能直接套用。',
+                url: 'https://github.com/xiph/rnnoise', kind: 'ai',
+                question: '为什么网络已经估计了增益，还要专门找基音？',
+                theory: [
+                    '发元音时，声带振动使短时间内的波形重复。找到一个近似周期 T，取出延后 T 的信号，就得到一份与当前浊音很相似、但噪声细节不同的副本。基音搜索还需防止把两个周期错认成一个。',
+                    '每个频带比较当前谱与周期副本的相关程度。网络根据能量和周期线索给出各带增益；基音滤波按相关性混入副本并重新调整能量，突出谐波，减轻同一带内谐波间的噪声。',
+                    '最终把较粗的频带增益插值到各个频点。项目使用的库还参考上次增益，限制过快下降，并对帧间能量变化作补偿。低通式的平滑能减少抽动，但突发噪声也可能多留一会儿。'
+                ],
+                example: '48 kHz 下 200 Hz 的基音周期是 240 点。若两个周期间语音重复、噪声不相关，简单平均可使理想噪声功率减半。库里并非固定平均：无声辅音、噪声或错误周期需要不同权重。',
+                code: `rnnoise_process_frame：高通 → 周期搜索与特征
+非静音分支：compute_rnn → rnn_pitch_filter(延迟谱)
+历史增益约束 → interp_band_gain → 频谱相乘
+合成及重叠相加 → 更新延迟帧`,
+                check: '内部逻辑见 cpp/3rdparty/rnnoise/src/denoise.c。网络还给出语音活动概率；不要把 API 返回的概率当成增强波形。比较库与封装时保持浮点量程和两帧位移一致。'
+            },
+            resample: {
+                origin: '多速率数字信号处理中的整数插值与抽取，可参见 Crochiere 与 Rabiner，Multirate Digital Signal Processing，1983。这里的 _rs 与 identity 是项目自有适配器和消融对照，不是论文模型。',
+                question: '为什么插值、抽取前后都要低通？',
+                theory: [
+                    '在原采样点之间插零只是改变采样时钟，频谱会产生重复的镜像。插值滤波器保留原来的低频部分，压掉镜像，并用 R 倍通带增益补回插零造成的平均幅度下降。',
+                    '模型是非线性系统，可能产生原输入没有的高频。若直接每 R 点抽取一次，这些高频会折叠到低频，变成无法再分开的假信号，因此抽取前还要低通。',
+                    '理想低通的脉冲响应无限长。项目用 Kaiser 窗截取为 193 个对称系数，线性相位意味着各通带频率统一推迟 (193−1)/2=96 个高采样率点。滤波器的历史也需要跨块保存。'
+                ],
+                example: '16 kHz 输入的原始上限是 8 kHz。若 48 kHz 处理中产生 11 kHz 分量，直接降采样会在 5 kHz 附近听见假音。截止取 0.47×16000=7520 Hz，是给滤波器留过渡带。',
+                code: `R ← 48000 / 输入采样率
+R=1：直接调用内部模型
+否则：插零 → R 倍低通 → 模型 → 单位增益低通 → 抽取
+输出位移(低速点数) ← (192 + 内部模型位移) / R`,
+                check: '先比 identity 和 identity_rs：16 kHz 下后者的两次滤波共 64 点位移。先对齐再比较低频正弦和接近截止频率的正弦，可把滤波损失与模型损失分开。'
+            }
+        };
+        Object.assign(notes, {
+            gcc: {
+                origin: 'C. Knapp 与 G. Carter，IEEE ASSP，1976，The Generalized Correlation Method for Estimation of Time Delay。论文讨论广义相关时延估计；项目在 PHAT 相关峰之后加了多麦对方向拟合。',
+                url: 'https://doi.org/10.1109/TASSP.1976.1162830',
+                question: '把幅度除掉以后，时差为什么没有丢？',
+                theory: [
+                    '想象两支麦听到同一个拍手声，第二支晚了几格。把两条波形相对平移，每个位置都将重叠样点逐个相乘再累加。两个脉冲重合时乘积最大，这就是互相关峰。直接做互相关时，特别响的频率会支配整个结果。',
+                    '平移 τ 秒，对频率 f 的影响是相位转过 −2πfτ。两路互谱 XᵢXⱼ* 把声源共同相位抵消，留下相对相位。再除以模长，相当于把每个频率变成长度为 1 的小指针，方向仍然带着时差信息。',
+                    '逆变换在尝试一系列延迟。猜对时，各频率的指针被转回相同方向，累加形成峰；猜错时它们朝向不同，部分抵消。这也解释了为何单一纯音不可靠：相差一个周期的多个延迟都能对齐。'
+                ],
+                example: '左声道比右声道晚 2 个采样点，16 kHz 下就是 125 微秒，路程差为 4.29 cm。麦距 7 cm，则 cos θ≈0.613，得到约 52.2° 或 307.8°。若估出 6 点，相当于 12.86 cm，超过麦距，应检查搜索范围、通道同步和反射。',
+                code: `每个活跃帧、每一麦对：
+    计算 PHAT 互谱并跨帧平滑
+每到更新时刻：
+    保留分析频带，普通模式再次归一化，补零后逆变换
+    在 ±max_lag 中取峰，除以 fs × interp 得到秒数
+    枚举候选方向，找到整组时差平方误差最小者`,
+                check: 'doa_gcc_process 默认 300 至 4000 Hz、4 倍插值。16 kHz 下搜索格距为 15.625 微秒，不能把它当作真实测量精度。关闭跟踪时 conf 源于时差拟合的均方根残差；打开跟踪后含义改变。'
+            },
+            srp: {
+                origin: 'J. H. DiBiase，Brown University 博士论文 A High-Accuracy, Low-Latency Technique for Talker Localization in Reverberant Environments，2000。SRP-PHAT 是面向混响环境的经典扫描定位方法。',
+                question: '为什么不把每对麦估出的角度直接平均？',
+                theory: [
+                    '每一对麦有不同朝向，一条时间差只约束一个投影。对 A、B 麦成立的镜像解，不一定对 B、C 麦成立。而且平均角度并不等于寻找几何上一致的方向，特别是在 359° 和 1° 附近。',
+                    '换一个问题：假设声源就在 θ，从这个方向传来的波在每一对麦上应错开多少？拿这些理论时差到相关曲线上分别读数。即使某一对在正确位置只有第二高的峰，它的支持也不会被丢弃。',
+                    '它还可以从波束能量理解。把各路按候选方向对齐后相加再平方，会得到每路自身能量与所有麦对的交叉项。自身能量不随指向改变；扫描时真正区分角度的是交叉项。PHAT 改变的是这些项的频率权重。'
+                ],
+                example: '三支麦形成三对。下面流程中的例子里，方向 A 有一对特别确信，却与其余两对矛盾；B 每对都不是极强，却整体一致。若反射在所有麦对上都强，B 也可能是墙面镜像，所以高分仍不是身份证明。',
+                code: `初始化：tau[方向,麦对] ← 几何投影 / 声速（按通道约定取符号）
+        lag ← 将时差换算成插值后的循环索引
+更新时：先计算所有麦对的相关曲线
+        score[方向] ← 各对在对应 lag 处的读数之和
+        最大方向 → 局部峰候选 → 可选单目标跟踪`,
+                check: '默认方位步长 1°、仰角固定 0°。一次 360 个方向、6 麦的扫描约需 5400 次麦对读数，不需要为每个方向重算 FFT。raw 模式的峰强度还按麦对数、变换长度和有效频带归一；开启跟踪后输出的是历史接受率。'
+            },
+            track: {
+                origin: '本项目 doa_gcc.c 的 srp_candidates 与 track_step。它是针对一个主声源的门限、候选峰和状态机组合，不是多目标定位网络，也不是卡尔曼滤波。',
+                question: '既想抗偶发干扰，又想在换人时跟上，怎么取舍？',
+                theory: [
+                    '能量门负责“要不要更新互谱”。先把各麦分析频带中的功率求和转成 dB。底噪估计遇到更低值立即下降，遇到更高值每帧只增加约 0.05 dB，避免人一开口就把噪声底一起拉高。',
+                    'SRP 会在强峰之外保留足够高的局部峰。跟踪器一边找离旧方向最近的峰，另一边观察最强峰是否在远处反复出现。这样旧方向的旁瓣不能永远阻止换人。GCC 分支只提供一个候选。',
+                    '角度必须绕圆周算差值。从 179° 到 −179° 的最短变化是 2°，不是 −358°。代码先把差值折回最短弧，再乘平滑系数。跟踪置信度是最近十次更新里接受证据的比例，不是概率模型预测的正确率。'
+                ],
+                example: '已锁定 10°，随后主峰为 80°、82°、81°，旧方向附近仍有合格次峰。默认前两次可沿次峰延续旧轨迹，第三次一致主峰使轨迹切到约 81°。若主峰中途回到旧方向，待切换计数会清掉；无证据的更新不等于反向证据。',
+                code: `没有轨迹或主峰在门外 → 累积位置一致的待选峰
+达到确认次数 → 建立或替换轨迹
+否则若存在旧轨迹 → 选择门内最近合格峰，沿最短弧平滑
+未接受更新 → miss 加一；超过保持次数才删除轨迹
+conf ← 最近 10 次接受次数 / 10`,
+                check: '不要混用默认与调优值。configs/tuned/srp_phat.yaml 把能量门从 3 调到 6 dB，方向门从 25° 缩到 15°，平滑系数从 0.5 改为 0.8，确认从 3 次降到 2 次。更新周期变化时，保持 30 次就不一定是 3 秒。'
+            },
+            maskdoa: {
+                origin: '项目在 GCC/SRP-PHAT 互谱累积前加入的混合方案，见 GccDoa 与 doa_gcc_set_weights。模型负责单麦增强，方向仍由阵列几何求出；没有训练一个从波形直接回归角度的模型。', kind: 'ai',
+                question: '为何给所有麦对同一份掩码，而不先把每支麦都降噪？',
+                theory: [
+                    '每支麦独立增强会引入各自的幅度与相位变化。若这些变化来自网络而非物理传播，定位会把加工痕迹误当作时间差。共享掩码只改变某个频点的话语权，保留各对原来的相对相位。',
+                    '把每帧的单位相位指针乘 p 或 p² 后累积。若某频点在许多帧都保留，且相位方向一致，平均向量就长；若相位乱跳或总被 NS 抑制，平均向量就短。因此向量长度同时表达频率权重和时间一致性。',
+                    '普通路径会再次把平均互谱归一到单位长度。掩码路径特意不这么做，否则刚才把某格缩成 0.09，下一步又除以 0.09，权重就消失了。'
+                ],
+                example: '两个频点分别给出 p=0.9 和 p=0.3。一次权重的贡献比是 3:1，平方权重变成 9:1。若第二格恰好是弱辅音，模式 1 也会让有用信息更少。',
+                code: `参考麦当前块 → NS 原生块缓存 → 增强参考谱
+所有原始麦 → 延迟 D → 与增强参考处在同一时刻
+每格 p ← 截断幅度比到 [0,1]
+每对 C ← αC旧 + (1−α) × 权重 × PHAT
+保留 C 的幅度做逆变换 → GCC 拟合或 SRP 投票`,
+                check: '在 16 kHz、定位步长 160 点、dfn3_rs 块长也为 160 点时，D=544 点即 34 ms。测试时固定跟踪开关和时间基准，分别比 raw、mask raw、mask + 跟踪，否则无法判断改进来自哪里。'
+            },
+            das: {
+                origin: '经典延迟求和阵列处理。可参见 H. L. Van Trees，Optimum Array Processing，2002。项目采用频域、以参考麦为基准的实现，未直接调用外部波束库。',
+                question: '为什么每支麦只乘一个复数就能“挪动时间”？',
+                theory: [
+                    '对一条固定频率的正弦波，时间移动会转化为相位旋转。例如延迟 0.25 ms，在 1 kHz 是四分之一周期，在 2 kHz 却已经是半周期。因此每个频点必须有自己的相位补偿。',
+                    '把参考麦的响应写成 1，另一支麦写成 exp(−j2πfτ)。求和前乘它的共轭，相位正好相反。对于从指定方向来的目标，各麦都变成同一个复数；除以麦数后保留原目标幅度。',
+                    '如果从别处来，补偿后还留有相位差。两麦等权时，剩余振幅比例是 |cos(Δφ/2)|。相差 0° 全留，90° 约留七成，180° 才完全抵消。波束不是方向内全通、方向外全静音的开关。'
+                ],
+                example: '目标在两麦正前方，响应为 [1,1]；假设某一频率上的干扰为 [1,−1]。权重各 0.5，目标输出 1，干扰输出 0。若干扰频率减半导致相差只剩 90°，振幅会变成约 0.707。',
+                code: `bf_set_steer：由几何计算各麦到达时间 tₘ
+每个频点：dₘ ← exp(−j2πf × (tₘ−t参考))
+das_weights：wₘ ← dₘ / M
+每帧：合成 Σ conj(wₘ) × Xₘ`,
+                check: '先用同一条波形复制到各麦并指定相同到达时间，输出应与参考麦一致，只差窗引入的位移。再人为给一支麦加入已知时差，检查导向符号是否补偿而非加倍。'
+            },
+            sd: {
+                origin: '超指向方法来自阵列指向性优化；稳健约束可参见 Cox、Zeskind 与 Kooij，Practical Supergain，1986。此项目用球面各向同性噪声模型和逐频点加载。',
+                question: '为什么越想做出尖锐波束，越可能放大电路底噪？',
+                theory: [
+                    '设想从球面所有方向都有独立噪声到达。对各个方向造成的相位差取平均，两支理想全向麦的理论相关程度只取决于麦距与波长之比，得到下面的 sinc 形式。这里的 sinc 使用 sin(q)/q 定义。',
+                    '当波长远大于麦距，麦克风几乎听到相同噪声，矩阵的各行很相似。为了从微小差异中分开声音，求解器可能给出很大的正负权重。对符合模型的波它们能抵消，但独立电子噪声的功率按权重平方相加。',
+                    '对角线上加 μ 等效于告诉求解器“还存在每支麦各自的白噪声”。μ 越大，就越不愿意采用很大的权重。极端时噪声矩阵接近单位阵的倍数，解会退回 DAS。'
+                ],
+                example: '两个同相目标用 [4,−3] 仍能得到 1，但独立等功率自噪会变成 16+9=25 倍，WNG 约 −14 dB。换成 [0.5,0.5]，自噪只剩 0.5 倍，WNG 约 +3 dB。两组都“无失真”，稳健性却不同。',
+                code: `几何与频率 → Γ
+μ ← sd_mu；求解加载后的无失真权重
+若 WNG 低于规定下限 → μ 翻倍再求解
+有限次重试仍失败 → 采用 DAS 并增加回退计数`,
+                check: 'bf_default_cfg 默认 sd_mu=0.01，wng_min_db=−10 dB。WNG 是对白噪声的稳健性，不是实验数据的 SNR 增益。若提高下限后权重更温和但干扰压制变弱，这是预期取舍。'
+            },
+            mpdr: {
+                origin: 'Minimum Power Distortionless Response 与 Capon 的最小方差谱估计紧密相关。参见 J. Capon，High-Resolution Frequency-Wavenumber Spectrum Analysis，1969。本文按项目使用的矩阵区分 MPDR 与 MVDR。',
+                question: '最小化包含目标的总功率，为什么有时也能保住目标？',
+                theory: [
+                    '若 X=dS+N，且语音与噪声不相关，则混合协方差 Rᵧ=Pₛddᴴ+Rₙ。把它放入输出功率，得到 Pₛ|wᴴd|²+wᴴRₙw。保真约束让第一项恒为 Pₛ，所以在理想、不加载且统计准确的条件下，两种最小化有相同的解。',
+                    '若实际声源响应是 h 而非 d，第一项变成 Pₛ|wᴴh|²。约束只能保证 wᴴd=1，不能保证 wᴴh=1。此时把真正的目标也减掉，反而能让目标函数更小。',
+                    '加载量与平均通道功率成比例，因此录音统一放大时，正则化强度也随之缩放。过大的加载会让权重趋向平均，过小则容易利用偶然的样本相关。'
+                ],
+                example: '假定导向 [1,1]，实际目标 [1,0.8]。权重 [−4,5] 对假定导向的响应为 1，对实际人声却是 −4+5×0.8=0。这是失配自消的极端示例，并非每次都会得到这组权重。',
+                code: `每帧更新 Rᵧ 的下三角：逐对累积 Xᵢ × conj(Xⱼ)
+到达 w_update 周期 → 按矩阵迹计算加载量 L
+Cholesky 分解 Rᵧ + LI → 两次三角求解 → 归一化
+解无效时退回 DAS`,
+                check: '默认 cov_tau_s=0.5 s、loading=0.05、w_update=1。Cholesky 是把矩阵拆成三角矩阵来解方程，并未显式计算整个逆矩阵。对照时先固定方向，再只替换 Rᵧ 与 Rₙ。'
+            },
+            mvdr: {
+                origin: '经典最小方差无失真波束形成。语音增强中的矩阵形式可参见 Benesty 等的 Microphone Array Signal Processing（2008）。项目另采用 Cohen 与 Berdugo（2002）的简化 MCRA 思路估计语音存在概率。',
+                question: '矩阵求解怎样决定“哪支麦值得多听”？',
+                theory: [
+                    '以噪声矩阵 Rₙ 度量代价，沿噪声大的组合方向移动一点就要付出很高代价。在所有满足 wᴴd=1 的权重中寻找最小代价，拉格朗日条件给出 Rₙw 与 d 成比例。先解 Rₙu=d，再除以 dᴴu 就能同时满足两条要求。',
+                    '对角元素告诉你单支麦有多吵，非对角元素则表示干扰如何共同到达。若干扰在两麦间有确定的相位关系，解可以利用负权或复权形成指向该干扰的低响应区。',
+                    '真实工作中没有纯噪声轨。SPP 分支先对各麦功率取平均再平滑，比较近期低谷。高于门限就更可能含语音，减小该格外积写入噪声矩阵的比例。这里更新的是每个频率的整张关系表，而不是给最终声音乘一个降噪增益。'
+                ],
+                example: '取两麦目标 d=[1,1]，噪声独立、功率为 1 和 4。忽略加载，解出 u=[1,0.25]，归一得 w=[0.8,0.2]。噪声输出功率 0.8²+4×0.2²=0.8，低于 DAS 的 1.25，目标仍为 1。',
+                code: `P ← 各麦 |X|² 的平均；S ← 0.8 × S旧 + 0.2 × P
+I ← 初始化结束 且 S 大于 spp_delta × Smin
+p ← 0.2 × p旧 + 0.8 × I
+根据 p 递推 Rₙ，定期分解加载后的 Rₙ
+求解并归一化；失败时用 DAS`,
+                check: '默认 init_s=0.25 s，spp_delta=5，noise_tau_s=1 s；configs/tuned/mvdr.yaml 改为门限 3、噪声时间常数 0.5 s、加载系数 0.02。若 oracle 噪声显著好于 SPP，先查噪声统计，而不是盲目加密方向网格。'
+            },
+            rtf: {
+                origin: 'S. Markovich-Golan 与 S. Gannot，ICASSP 2015，Performance Analysis of the Covariance Subtraction Method for Relative Transfer Function Estimation and Comparison to the Covariance Whitening Method。项目采用白化与广义特征值路线。',
+                question: '不知道方向时，如何从两张协方差表里估计目标？',
+                theory: [
+                    '房间反射让实际响应不再只是一个传播时延。对每支麦的传递函数除以参考麦的传递函数，就得到相对传递函数 h。它描述把参考麦里的目标变成其他麦里的目标需要多大缩放、多少相位旋转。',
+                    '沿某个组合 v，比较混合功率与噪声功率之比 vᴴRᵧv / vᴴRₙv。最大比值对应的方向是最显著的额外成分，而非简单找最响的一支麦。把所有噪声方向拉到统一尺度再比较，称为白化。',
+                    '主特征向量 v 描述区分目标与噪声的滤波方向，不直接等于目标传播路径。要乘回噪声矩阵，再用参考麦元素归一化。项目在这两步使用同一个加载后的矩阵，避免前后统计不一致。'
+                ],
+                example: '沿用两麦独立噪声功率 1 和 4。假设主向量与 [1,0.25] 成比例，忽略加载，乘回噪声矩阵得到 [1,1]。这才是目标两麦同相同幅的响应。把原主向量直接当导向会错误地认为第二支麦目标弱四倍。',
+                code: `A ← Rₙ + LI；从上次 v 开始，默认做两次：
+    解 A z = Rᵧ v；λ估计 ← ||z||；v ← z / ||z||
+若 λ估计 ≥ 门限且参考分量有效：h ← A v / (A v)参考
+若证据较弱：沿用 h旧
+仍用当前的 A 与 h 求解 MVDR 权重`,
+                check: '这里以 bf_mvdr.c 运算为准：门限保护的是 h，不是把权重冻结。默认 rtf_min_lambda=2。configs/tuned/mvdr_rtf.yaml 将混合统计时间常数提高到 4 s，有助于稳定，但换人时可能响应更慢。'
+            },
+            gev: {
+                origin: 'E. Warsitz 与 R. Haeb-Umbach，IEEE TASLP，2007，Blind Acoustic Beamforming Based on Generalized Eigenvalue Decomposition。BAN 的实现也可对照 pb_bss。',
+                url: 'https://github.com/fgnt/pb_bss/blob/master/pb_bss/extraction/beamformer.py',
+                question: '每个频点的信噪比都没变，整段录音为什么能变？',
+                theory: [
+                    '同一时频格里，权重乘一个正数，语音和噪声的功率都乘这个数的平方，比例不变。所以最大化信噪比只能选出各麦怎样组合，不能决定输出多响。',
+                    '本项目把参考麦的目标响应设为 1。MVDR-RTF 让输出保持这个响应；BAN 则取各麦目标幅度的均方根，保留相对于参考麦的零相位。若某个频点两麦的幅度是 1 和 0.5，增益就是 √((1² + 0.5²)/2) ≈ 0.79。',
+                    '整段信噪比先分别累加语音和噪声功率，再求比值。不同频点乘上不同增益，贡献就变了。若噪声占优的频点被压得更多，整段信噪比会上升，语音的频谱形状也会变。'
+                ],
+                example: '两个频点的语音 / 噪声功率分别为 9 / 1 和 1 / 9，总比值是 10 / 10。若只把第二格振幅乘 0.8，功率就乘 0.64。两格各自的比值不变，总比值却变为 9.64 / 6.76，约提高 1.54 dB。',
+                code: `沿用 MVDR-RTF 的门限判断和 h，令 h参考 = 1
+解 (Rₙ + LI) z = h；求分母 Re(hᴴz)
+若分母过小，回退到参考麦
+否则 w ← z × √(hᴴh / M) / Re(hᴴz)`,
+                check: '对比 bf_mvdr.c 的 BF_GEV 与 BF_MVDR_RTF 分支时，先固定协方差、加载量和 h，只看最后的归一化。换用 DF3 掩码还会改变噪声统计，已不是单独比较归一化。'
+            },
+            souden: {
+                origin: 'M. Souden、J. Benesty、S. Affes，IEEE TASLP，2010，On Optimal Frequency-Domain Multichannel Linear Filtering for Noise Reduction。矩阵写法也可参考 pb_bss 的 get_mvdr_vector_souden。',
+                url: 'https://github.com/fgnt/pb_bss/blob/master/pb_bss/extraction/beamformer.py',
+                question: '为什么取一列、再除以矩阵的迹，就能选出参考麦？',
+                theory: [
+                    '若目标恰好是一个空间模式，语音协方差 Φ=Pₛhhᴴ，所有列都只是 h 的不同倍数。这就是秩一。选择参考麦那一列，得到 Pₛh 乘参考响应的共轭。令参考响应为 1，这一列就只差一个语音功率因子。',
+                    '左乘噪声逆矩阵后，分子是 PₛRₙ⁻¹h，迹为 PₛhᴴRₙ⁻¹h。相除后 Pₛ 消去，恢复以 h 为导向的 MVDR。因此理想秩一情形下它和 RTF 形式可以一致。',
+                    '现实中混合矩阵和噪声矩阵来自不同时间的估计。两者相减可能包含其他人声、残留噪声甚至非物理的负功率方向。Souden 使用整个差矩阵；RTF 强制留下一个主模式，这才是两者容易拉开差距的地方。'
+                ],
+                example: '仍取 h=[1,1]、目标功率 1，Φ 是全 1 矩阵。按噪声功率 1、4 白化求解后，A 两行分别为 [1,1] 和 [0.25,0.25]。选第一列除以迹 1.25，得到 [0.8,0.2]，与上例吻合。',
+                code: `分解一次 Rₙ + LI
+逐列构造 Φ 的列向量，复用同一分解求解
+累加解的对角元素，只保留参考列
+若迹的实部或模过小，退回参考麦；否则做复数除法`,
+                check: '它不依赖显式 DoA 来构造目标权重，但不代表任意麦序都行。ref_mic 决定输出对应哪支麦的语音。检查静音段或噪声占优时的回退次数，再比较不同参考麦。'
+            },
+            maskbf: {
+                origin: '神经掩码辅助波束可参见 Heymann、Drude 与 Haeb-Umbach，ICASSP 2016，Neural Network Based Spectral Mask Estimation for Acoustic Beamforming。项目没有复刻该训练网络，而是复用 NS 输出构造幅度比。', kind: 'ai',
+                question: '为什么要让原始多麦等一等？',
+                theory: [
+                    '降噪模型输出的第一个样本通常属于更早的时刻。如果把它与当前麦克风谱直接相比，语音刚起音时分子仍是静音，掩码会错误地把人声交给噪声矩阵学习。',
+                    '还有第二种等待：模型每 B 点才返回一块，波束却每 H 点消耗一块。边界以最大公约数为最小间隔重复错开，最坏情况下还缺 B−gcd(B,H) 点。缓存既要覆盖模型本身的位移，也要覆盖这种调度差。',
+                    '对齐后，增强和原始参考麦都用 BF 的窗重新分析，避免把模型自己的频率格直接套到另一种窗长上。最终被滤波的是延时后的原始多麦，不是单麦增强音频。'
+                ],
+                example: '若某格原始幅度 4、增强幅度 3，p=0.75。假定基础更新率为 0.1，则当前观测写入权重为 0.1×(1−0.75)=0.025。含语音的格子只缓慢改变噪声模型，而不是让输出直接保留 75%。',
+                code: `mask_ns → 参考麦增强流；原始多麦和影子流统一延迟 D
+原、增强参考麦 → 同一规格 STFT → 幅度比 p
+bf_push_mask(p) → bf_process(多麦)
+Rₙ 更新使用 p，再按 MVDR、RTF、Souden 或 GEV 求权重`,
+                check: '对照 mask_delay_samples、mean_spp、steer_missing_blocks。固定同一方向做 spp 与 mask 对比；再固定 BF 只换定位方法。否则两个掩码同时改变，无法分清哪一路提供收益。'
+            }
+        });
+        Object.assign(notes, {
+            nlms: {
+                origin: 'NLMS 是最小均方自适应滤波的归一化形式。项目用时域实现检查播放参考、通道映射和回声路径，可选 Geigel 峰值双讲检测。',
+                question: '为什么播放越响，更新时反而要除以越大的数？',
+                theory: [
+                    '把最近的播放样本排成向量 x，每个延时对应一个系数。预测偏小时，残差 e 会反复与某些延时的播放样本同向，沿这些方向修正系数就能减少误差。',
+                    '同一条路径下，若播放振幅翻倍，纯回声造成的预测误差也翻倍，更新项 e × x 就放大四倍。除以同样放大四倍的参考能量，学习速度就不容易受音量影响。正则项防止安静时分母过小。',
+                    '双讲时，残差里还含近端人声。Geigel 把当前麦克风块的峰值与播放历史峰值比较，怀疑双讲就暂停更新。旧系数仍用于预测回声，只有发散保护触发时才清空该麦的系数。'
+                ],
+                example: '播放历史峰值 0.8，阈值 0.5，判断线就是 0.4。麦克风峰值 0.45 会触发暂停。若设备仅靠回声就能录到 0.45，即使没人插话也会误判，滤波器很难学到路径。',
+                code: `逐麦判断：参考欠载、外部报告双讲或处于保持期 → 暂停更新
+启用 Geigel 时，麦峰值 > geigel_t × 播放峰值 → 暂停并延长保持期
+逐点输出 e = 麦信号 − 预测回声；允许更新时才修正系数
+块末比较平滑能量：残差能量 > 4 × 麦能量 + 保护量 → 只复位该麦`,
+                check: '旧版逐块比较能量，远端停声时麦信号先变小，预测尾音还在，容易误清系数。现已改用约 0.25 s 的平滑能量。只播远端再停声，查 per_mic_resets；若始终学不动，查 hold_fraction 和参考欠载。'
+            },
+            pbfdaf: {
+                origin: 'J. M. Páez Borrallo 与 M. García Otero，Signal Processing，1992，On the Implementation of a Partitioned Block Frequency Domain Adaptive Filter for Long Acoustic Echo Cancellation。项目的固定步长分支用于验证基础运算。',
+                question: '长达几千点的房间响应，怎样每次只等 160 点？',
+                theory: [
+                    '先看一个系数的情形。假设麦克风仅有 0.6 倍播放声，而当前估计是 0.4 倍。残差与播放同号，相关值为正，系数就应增加；若估计太大，相关值转负，系数应减小。自适应的本质是用误差与输入的相关性修正路径。',
+                    '真实房间有许多延迟。第 0 段滤波器负责最近一块，第 1 段负责上一块，以此类推。每块参考只做一次变换并保存在历史里。将各段滤波器乘对应历史参考谱，跨段、跨播放通道求和，只需一次逆变换即可得到一支麦的预测。',
+                    '频域相乘天然对应循环卷积。把上一块和当前块拼成 2B 点，丢弃逆变换中受环绕影响的前半段，保留后 B 点，这是重叠保留法。更新梯度也需回到时域，把超出每段 B 点范围的尾巴清零，否则会学到环绕的假回声。'
+                ],
+                example: '设块长 B=4，某条反射晚 9 点到达。9=2×4+1，所以它属于第 2 段的第 1 个偏移（从 0 开始）。不必等 9 点新数据才输出，所需的旧参考已经在队列里。滤波长度是记忆范围，不等于音频位移。',
+                code: `参考历史 X[0] ← FFT(上一块拼当前块)
+预测谱 ← 对所有播放通道和分段求和 H[段] × X[段]
+ŷ ← IFFT(预测谱) 的后 B 点；e ← 麦 − ŷ
+E ← FFT(前 B 点为零，后 B 点为 e)
+每段：梯度 ← conj(X[段]) × E / 归一化功率
+      投影到有效的 B 点长度，再乘步长并加回 H`,
+                check: '固定模式 mu 控制更新幅度，delta 与慢速功率统计用于避免分母太小。用已知单延迟的合成回声，依次查对齐、预测波形与误差下降。若参考落后于真实回声，再长的因果滤波器也学不到未来播放。'
+            },
+            vss: {
+                origin: 'J.-M. Valin，IEEE TASLP，2007，On Adjusting the Learning Rate in Frequency Domain Echo Cancellation With Double-Talk。项目从 SpeexDSP 1.2.1 浮点 MDF 路径移植步长与双路径思想，统计按麦独立。',
+                url: speex + 'mdf.c',
+                question: '误差突然变大，是用户开始说话，还是设备被挪动了？',
+                theory: [
+                    '两种情况都会使残差功率升高。设备移动后，旧滤波器预测不准，多出来的残差往往随播放声一起起伏。近端讲话则通常与远端无关。比较功率谱相对各自历史均值的涨落，可估计有多少预测回声泄漏到了残差。',
+                    '用泄漏率乘预测回声功率，估计每格未消掉的回声。它占总误差的比例越大，更新越积极。实现还把每格信息与整块的残回声误差比 RER 混合，防止个别频点因统计不足而突然大幅更新。刚启动时还没有可信预测，必须先走单独的启动学习率。',
+                    '学习安全与输出安全是两个问题。后台允许探索更好的路径；前台先用已有可靠系数输出。后台的残差显著降低时才升为前台，切换时平滑交叉淡化；若后台被双讲扰乱，复制前台系数回去恢复。'
+                ],
+                example: '假设预计残回声功率都是 1。远端单讲总误差为 2，粗比例为 0.5；双讲时总误差增至 20，比例只剩 0.05。若设备移动让预计残回声也升至 10，比例又回到 0.5。三种情况不能只看总误差决定步长。',
+                code: `未充分收敛 → 使用启动学习率
+否则：e功率 ← 每格误差功率 + 保护量
+      r ← min(泄漏率 × 预测功率, 0.5 × e功率)
+      r ← 0.7 × r + 0.3 × RER × e功率
+      由 r / e功率、参考功率与分段数确定更新量
+更新后台 → 比较两路残差 → 接替、保持或回退`,
+                check: 'aec_pbfdaf.c 的 two_path 是实际执行依据。异常保护只重置受影响的麦。configs/tuned/pbfdaf_vss.yaml 在开发集选了 100 ms，基线为 200 ms；更短能减少待估参数，却可能覆盖不了更长房间尾音。'
+            },
+            mdf: {
+                origin: 'J.-S. Soo 与 K. K. Pang，IEEE ASSP，1990，Multidelay Block Frequency Domain Adaptive Filter。项目对照使用 Xiph.Org SpeexDSP 1.2.1 的 mdf.c，含后续工程改进。',
+                url: speex + 'mdf.c', kind: 'vendor',
+                question: '同样是分块频域滤波，它和自研 VSS 的差异在哪里？',
+                theory: [
+                    'MDF 也是长滤波器分区方法。多延迟是指把不同延迟段交给不同的参考历史块，不是多个麦克风的意思。即使只有一支麦和一个扬声器，也可以运行 MDF。',
+                    'Speex 的工程路径还有输入预处理、前后台滤波、分段学习量分配与发散保护。预加重改变不同频率的相对权重，直流抑制去掉不随声音变化的偏置。输出不再只是把一个预测波形从原数字样点逐点减去。',
+                    '多麦版本保存不同的路径系数，却共享部分自适应控制统计。若某支麦严重削顶，影响可能不只出现在那一支麦。自研版本则希望把这种故障隔离到单通道。'
+                ],
+                example: '6 支麦与 1 路播放需要描述 6 条路径；换成 2 路播放就有 12 条。若两路播放内容完全相同，麦克风只能可靠观察两条响应相加的结果，输入缓冲有两列不代表能独立学出两条路径。',
+                code: `speex_echo_state_init_mc(每帧点数, 滤波长度, 麦数, 参考数)
+按采样时刻交织各通道，限幅转 PCM16
+speex_echo_cancellation(采集帧, 同步播放帧) → 解交织
+监控非零输入却所有输出为零的块；复位时重建状态`,
+                check: '封装不用会隐含两帧等待的异步播放/采集接口。对比时应分别跑单麦、完整多麦和单麦异常输入；zeroed_blocks 只能提示异常，不足以独立证明内部重置原因。'
+            },
+            mdfres: {
+                origin: 'SpeexDSP 官方回声消除与预处理组合。mdf.c 提供残回声估计，preprocess.c 通过 SPEEX_PREPROCESS_SET_ECHO_STATE 获取它。项目新增的是逐麦组合封装。',
+                url: speex + 'preprocess.c', kind: 'vendor',
+                question: '为什么不能简单地在多麦 MDF 后面串一个普通 Speex NS？',
+                theory: [
+                    '只看残差，剩余的远端语音仍像普通讲话。绑定回声状态后，预处理器还可查看 MDF 估计的回声功率及泄漏线索，因而能把疑似残余回声当成一种额外的、随播放变化的干扰。',
+                    '近端不太可能说话时，可以更强地压低残余；近端活跃时，允许保留更多信号，降低一起吞掉本地语音的风险。两套参数决定允许的抑制范围，不是检测结果一变就把整帧乘固定系数。',
+                    'Speex 的残回声读取按单通道工作。本封装必须给每支麦配独立的 MDF 与预处理状态。还要打开 denoise，库才真正执行增益，因而背景噪声也会改变。'
+                ],
+                example: '默认 −40 dB 和 −15 dB 分别对应约 0.01 和 0.178 的振幅比例。近端活跃时允许的最深压制更浅。若把两个阈值都拉到 −60 dB，很可能在双讲时把人声一起压低。',
+                code: `对每一支麦分别建立 mono MDF + preprocess
+把本麦的 echo_state 绑定到本麦的 preprocess
+同步采集与播放 → MDF 残差 → 预处理器联合抑制
+控制参数：echo_suppress、echo_suppress_active、noise_suppress`,
+                check: 'configs/tuned/speex_res.yaml 选择 −60 / −5 / −20 dB，分别对应普通回声、近端活跃回声、固定噪声。要隔离 RES 效果，优先用单麦 MDF 对照，避免把多麦共享控制方式变化算成 RES 收益。'
+            },
+            aec3: {
+                origin: 'WebRTC Audio Processing 的第三代回声消除系统 AEC3。项目使用 webrtc-audio-processing v2.1；它是多组件工程系统，以下按上游 aec3 目录与项目 APM 包装分层解释。',
+                url: webrtc + 'aec3', kind: 'vendor',
+                question: '已经有长滤波器，为什么还需要对齐和非线性后级？',
+                theory: [
+                    '声卡缓冲与播放调度可能让回声整体晚到许多毫秒。如果全部交给自适应滤波器，大量系数会浪费在描述路径开始前的空白。参考历史和延迟估计先把主要回声放进有效处理范围，再利用滤波器描述细小反射。',
+                    '线性级根据对齐后的播放预测可解释的回声。播放设备的限幅、失真和未覆盖的反射仍可留在误差里。残回声估计器评估这些能量的频率分布，抑制增益模块结合近端活动等信息控制输出。',
+                    '抑制过深会造成背景突然消失、停顿处抽动。上游还包含舒适噪声等处理来改善听感。分析项目结果时要把它视为一个整体，不能把所有 ERLE 都解释成线性滤波器学得更准。'
+                ],
+                example: '假设线性处理已经把回声功率从 100 降到 10，后级再把振幅乘 0.1，功率会降到 0.1。总体 ERLE 是 30 dB，其中只有前 10 dB 来自线性抵消。若同格有人声，后级的 20 dB 也可能作用在人声上。',
+                code: `APM：开启 echo canceller 与 multi_channel_capture
+先提交播放方向的数据，再处理同步采集帧
+内部执行参考管理、滤波、残回声估计及抑制
+输出仍为多路采集音频，不使用单声道线性残差代替回声`,
+                check: 'W3 capture 侧实测位移为 16 kHz 下 128 点、48 kHz 下 430 点。分别检查远端单讲的安静程度和双讲的近端清晰度，不能只对比最终波形能量。'
+            },
+            msaec: {
+                origin: 'Microsoft AEC Challenge，ICASSP 2022 的 DEC baseline，项目固定上游版本 8f861f0。输入特征和模型状态按 baseline/icassp2022 的增强脚本实现，不能把其他挑战赛网络的结构当作该模型结构。',
+                url: 'https://github.com/microsoft/AEC-Challenge/tree/main/baseline/icassp2022', kind: 'ai',
+                question: '模型只看功率，不看原始时差，如何知道哪些声音像回声？',
+                theory: [
+                    '把播放与采集各自的能量图放在同一时间轴上。远端说一个音节，稍后麦克风中可能出现类似的频谱轮廓。输入两条对数功率谱，让模型可以利用这种先后关系，而不是只判断当前帧像不像语音。',
+                    'GRU 是带门控的循环单元。更新门控制保留多少旧记忆，重置门影响形成新候选状态时如何使用过去。历史状态让当前决策利用过去播放信息，但并不保证模型能应对任意延迟。',
+                    '输出是每个麦克风频点的幅度掩码，没有显式估计房间的每个抽头。掩码只改变原有复谱的长度，无法在同一个频点中只旋转远端语音的相位来精确相减。'
+                ],
+                example: '某格麦功率为 100，播放功率为 0.01，对应输入特征分别为 0.1 与 −0.1。若网络给掩码 0.2，麦振幅从 10 变成 2，功率从 100 变成 4。0.2 是模型预测示例，不能从这两个数直接推算。',
+                code: `窗口 320 点，每次滑动 160 点；两路采用相同平方根 Hann 窗
+特征 ← 拼接两组 161 维对数功率，按上游尺度缩放
+mask, hn1, hn2 ← ONNX(特征, h01, h02)
+h01, h02 ← hn1, hn2；输出 ← ISTFT(mask × 麦复谱)`,
+                check: '归一化是 log10(功率)/20，不能换成通常的 10 log10(功率)。先查静音功率下限和输入顺序，再查跨块状态。只要特征尺度不同，同一权重也会产生不同结果。'
+            },
+            dtln: {
+                origin: 'N. L. Westhausen 与 B. T. Meyer，ICASSP 2021，Acoustic Echo Cancellation with the Dual-Signal Transformation LSTM Network。项目接入作者发布的两段 TFLite，而不是只有麦克风输入的 DTLN 降噪版本。',
+                url: 'https://arxiv.org/abs/2010.14337', kind: 'ai',
+                question: '两段网络是在同一份声音上重复降噪吗？',
+                theory: [
+                    '第一段在固定傅里叶基底上运行，输入麦和播放的幅度谱。长短期记忆网络（LSTM）用门控的细胞记忆保留上下文，预测幅度掩码。与 DEC 相似，这一步仍沿用麦相位。',
+                    '先逆变换回时域，再把粗处理波形与播放波形喂给第二段。第二段在训练学出的信号表示中继续估计，输出的是可重叠合成的时域帧。它不再局限于逐个傅里叶频点缩放，能够进一步改变波形。',
+                    '两个模型各有自己的隐藏状态和细胞状态，不能共享或错位。512 点窗每次仅前进 128 点，一个样点会收到多帧贡献。最后一份贡献到达之前，当前输出片段还不能交付。'
+                ],
+                example: '第一块新数据只有 128 点，窗里其余 384 点是历史。连续送四块后才有一个完整的 512 点真实窗。稳定运行时每块都输出 128 点，但输出内容比当前输入旧 3 个块。不能把 32 ms 窗长、8 ms 调用周期和 24 ms 位移混为一谈。',
+                code: `M, F ← 两路 512 点实 FFT
+mask, state1 ← 第一网(|M|, state1, |F|)
+粗波形 ← 逆变换(mask × M)
+细化帧, state2 ← 第二网(粗波形, state2, 播放原帧)
+重叠相加，不再乘合成窗；取最早完成的 128 点`,
+                check: '对照上游 run_aec.py 时要复现起始补零和结尾裁剪。封装支持不同 units，但实际可用还取决于本地是否有对应的两份权重。比较单独 DTLN 与线性级后 DTLN，能观察输入分布变化的影响。'
+            },
+            pf: {
+                origin: '项目自研的频域残余回声后滤波器。泄漏率估计借鉴 Valin（2007）和 SpeexDSP MDF，后面组合了本项目的回声尾音保持与决策导向 Wiener 增益，不是调用 Speex 预处理器。',
+                question: '只有相减结果和预测回声，怎样估出还漏了多少？',
+                theory: [
+                    '用 Pₑ 表示残差功率，Pŷ 表示预测回声功率。假设近端和环境声与回声没有系统性的共同涨落。若 Pŷ 增加 10 时 Pₑ 往往增加 1，就有理由把泄漏比例估在 0.1 附近，而不是把整个残差都当回声。',
+                    '实现先从各频点功率减去各自的运行均值，再把跨频点的共同变化与预测功率自身的变化做比值，即协方差除以方差。得到每个通道共享的泄漏斜率 η，限制在 leak_min 到 1 之间；再乘各频点的预测功率得到逐格残余。',
+                    '播放突然停止时，房间还在响。用上一帧残余估计乘衰减系数，和当前估计取较大值，使尾巴逐步消失。最后用 over 放大要防范的回声功率，计算信号对残回声比，并在最低增益以上平滑压制。'
+                ],
+                example: '若当前残差功率 20，估计回声功率 2，over=2 时 γ=5；改成 8 后 γ=1.25。忽略历史项，按 max(γ−1,0) 求先验再套 Wiener，增益会从 0.8 降至 0.2。真实实现还混合前帧状态，变化不会这样立即完成。',
+                code: `η ← 限幅(平滑共同涨落 / 平滑预测方差)
+λ ← max(η × Pŷ, 尾音衰减 × λ旧)
+ξ ← dd × G旧²γ旧 + (1−dd) × max(γ−1,0)
+G ← max(gmin, ξ/(1+ξ))；无回声功率时直接取 1
+合成 G × 残差谱`,
+                check: 'configs/tuned/res_pf.yaml 将 over 从 2 改为 8、增益下限从 −30 改为 −40 dB。开发集双讲近端 SI-SDR 从 11.26 降至 10.27 dB，虽然综合目标上升。这是调参记录，不是独立测试集结论。'
+            },
+            nsres: {
+                origin: '项目自有实验包装 NsResAec。它不是新训练的回声模型；算法出处沿用第 01 章对应降噪器，新增的是把同一个 NS 接到残余回声位置的对照方法。',
+                question: '没有播放参考，后级还能消掉哪些回声？',
+                theory: [
+                    '线性级把大部分相干回声减掉后，剩下的可能是弱而破碎的尾音、非线性失真和背景声。若它们不再像连贯讲话，普通 NS 有机会把它们压低。反过来，一旦残余保留了清晰音节，网络反而可能努力保留它。',
+                    '这个边界可以用可辨识性解释：构造两段完全相同的残差波形。一段是近端独自说话，另一段是没有消掉的回放。只看残差的确定性模型必须给出同一结果，但两种场景期望的输出正好相反。',
+                    '因此该实验回答的是“线性级之后再做普通增强是否有益”，而不是证明单输入 NS 学会了回声路径。它与显式参考神经网络、利用 ŷ 的 PF 正好构成三种信息条件。'
+                ],
+                example: '远端播报“你好”，本地没有人。若残差里仍是一声清晰的“你好”，NS 可能保留它。把同一残差送给看得见播放参考的后级，它才可能判断这与播放内容吻合。',
+                code: `解析类型 nsres_ 后的名称 → make_ns(内部名称)
+调用 NS 的 prepare、reset 和原生块长接口
+播放输入不参与后级估计
+对线性级输出调用内部 NS，继承其音频位移`,
+                check: '同一个线性级后对照 res=none、nsres_dfn3_rs 和 pf。分别看远端单讲、近端单讲及双讲；若只是环境噪声下降而清楚的回放仍在，就不能把听感改善归因于回声识别。'
+            },
+            cascade: {
+                origin: '项目的 CascadeAec 工程组合。线性消除后再抑制残余的任务拆分可参考 Braun 与 Valero，ICASSP 2022，Task Splitting for DNN-based Acoustic Echo and Noise Removal。项目未照搬其训练流程。',
+                question: '为什么接口相同的两个模块，不一定能直接串起来？',
+                theory: [
+                    '先看信息。神经 AEC 要原始播放作为参照；PF 要能够解释为线性相减的预测回声；普通 NS 不看参考。把播放本身当作 PF 的预测回声会漏掉扬声器、房间和麦克风所造成的变化。',
+                    '再看时刻。该级联把原始播放送给后级，没有另做线性级的延迟补偿，所以要求线性级位移为零。若前级推迟了声音，后级看到的就不是同一段播放和回声。结构 B 的波束后处理另有对齐逻辑，不能混淆。',
+                    '最后看块长。若 RES 与 post 都指定固定块长，必须相同。若 PF 本身服从宿主步长，后级 NS 可以决定整个组合的运行块长。这里不像完整链路末端的单路 NS 那样总有独立适配器。'
+                ],
+                example: '16 kHz 下 PF 跟随 160 点块，post=dfn3_rs 也用 160 点，位移是 10+34=44 ms。若改为 128 点的 DTLN 再接 160 点 DF3_RS，该级联会拒绝块长不匹配，而非自动拼接。',
+                code: `prepare：拆分 lin_ / res_ / post_ 参数，核对块长与线性级位移
+若 PF 需要 ŷ，先留一份原麦，再运行线性级
+ŷ ← 原麦 − 线性残差；交给 PF
+依次调用可选 RES、可选 post
+报告位移 ← RES 位移 + post 位移`,
+                check: '查看 cascade_aec.cpp 的 prepare 和 process_capture。只有无 RES、无 post 且线性级本身可相减时，整个组合才仍声明 linear_subtractive。不能把经过抑制的成品输出再当作纯线性残差。'
+            }
+        });
+        const intuitions = {
+            imcra: '风扇转了一整分钟，你却只说了几句话。电脑分别观察不同频率，找出人声暂时变弱的时刻，再用这些线索慢慢修正背景音量。它交出来的是一份背景估计，还不是降噪后的录音。',
+            wiener: '同一格里，人声占八份、风扇占两份，音量就先保留八成。如果主要是风扇，就把音量再调低。它不会把风扇单独挖出来，而是尽量兼顾少留噪声和少伤人声。',
+            lsa: '音量从 1 变到 2，与从 10 变到 11，数字都多了 1，但前者翻了一倍。这个方法更在意相对变化，因此在决定保留多少声音时，也会顾及较弱的部分。',
+            omlsa: '先问这里像不像有人在说话，再问该保留多少。像人声时沿用前一节的办法；像停顿时把音量压得更低。它允许“有点像，但不确定”，不用突然把声音切断。',
+            speexns: '这是现成的通话降噪工具。它既看一个音高附近的小变化，也看相邻一片频率的整体趋势，避免仅凭一个突然变响的小点就认定有人说话。',
+            webrtcns: '想象一边通话一边开窗，背景忽然变吵。这个工具边听边更新环境判断，还会看声音有没有人声常见的高低分布。把抑制开到最强，有时也会把“丝”这样的轻音压掉。',
+            dense: '只听一句话中间极短的一小截，很难判断是什么。网络每次看一点新声音，也接着用上一次留下的记忆。它先辨认整体结构，再从早期保留的信息里找回细节。',
+            gtcrn: '给计算能力有限的设备做降噪，不能每次都把整段话重听一遍。这个小网络把工作拆成小组，同时记住刚才和更早的声音，用来判断当前一小段应该怎样修复。',
+            dfn: '拉长声音念“啊”，相邻几小段很相似。它先把明显的背景压低，再借前后几段重复的振动补强这声“啊”。要等后面的声音到来，所以会增加等待时间。',
+            rnnoise: '发“啊”时声带有规律地振动，发“嘶”时就不那么规律。程序寻找重复节奏，网络判断各段频率该保留多少，再让传统滤波器动手。找不到节奏不代表没人说话。',
+            resample: '录音每秒只有 16,000 个数，模型却要求 48,000 个。适配器先估出中间的数，让模型按熟悉的节奏处理，再换回原来的节奏。原本没录到的高音不会凭空回来。',
+            gcc: '就像前面的拍手实验，先把两条录音左右错开，找最像的位置。它还会减少特别响的频率对结果的支配。每对麦克风先报一个时间差，再一起推算方向。',
+            srp: '换一种问法：如果拍手的人在左前方，各支麦应该相差多久才听见？电脑把每个方向都试一遍，选出最符合所有麦克风录音的那个方向。',
+            track: '你一直坐在左边，右边突然掉了一支笔。定位结果可能跳到右边一次。跟踪器会等几次，看右边是否持续出现声音，再决定要不要转过去。',
+            maskdoa: '如果风扇在右边、人声在左边，哪个方向值得追？先用一支麦判断哪些频率更像讲话，再让这些频率在定位时多投一点票。时间差仍从原始录音中读取。',
+            das: '把你的每一声“好”对齐后，六支麦各占六分之一。六份相同的人声平均后依然清楚，不同步的杂声可能相互抵消。这是最容易亲手验证的波束方法。',
+            sd: '假设噪声从四面八方传来。只要知道麦克风怎么摆，就能预先算出每一路该占多少。但如果为了分清方向把两路放得很大再相减，麦克风自身的小杂音也可能被放大。',
+            mpdr: '先规定你所在方向的声音必须保留，再找一种让输出整体最安静的组合。危险在于，若方向记错了，电脑可能保住了空座位的方向，反而压低了你。',
+            mvdr: '你停下来时，电脑听听每支麦周围哪里更吵、哪些杂声会一起出现。等你开口，它尽量保住你的方向，同时少用容易带进噪声的组合。它重点压低的是估计出的噪声。',
+            rtf: '墙壁反射会让同一句话在各支麦里听起来不同。这个方法从录音中学习这种差异，用它替代“只按座位算时间差”的理想估计。如果别人更突出，也可能学错人。',
+            gev: '和 MVDR-RTF 一样，先找出怎样组合几支麦才能听清目标。区别在最后的音量旋钮：每个频率都按几支麦合起来的情况调，不必和指定的参考麦一样响。',
+            souden: '先记录整屋声音在各支麦之间的关系，再减去估计的背景关系，剩下的当作人声线索。选一支麦作为声音基准，尽量保留你在那支麦里的样子。这里减的是统计表，不是两条录音。',
+            maskbf: '先用降噪模型帮忙标记哪些地方像人声。遇到这些地方，就少把它们当成噪声来学习。最后送出的声音仍由多支麦共同合成，不是那条单麦降噪结果。',
+            nlms: '程序用刚播放过的声音猜测麦克风里的回声。每猜一次，就根据差了多少改一点。你同时开口时，如果它还把差值都当成回声来学，就可能连你的话也减掉。',
+            pbfdaf: '把扬声器到麦克风的回声按到达早晚分成几段。程序记住刚刚播放过的声音，用它预测直达声和晚到的反射声，再从麦克风录音里减掉预测结果。',
+            vss: '减完以后突然变响，可能是电脑被挪动了，也可能只是你开始讲话。前一种情况要赶快重学回声，后一种情况要少改。它控制的是学习速度，不是扬声器音量。',
+            mdf: '这是 Speex 提供的分段消回声实现。它把不同时刻播放的声音留在手边，分别估计它们此刻会传回来多少。可以用它与项目自研的消回声方法做对照。',
+            mdfres: '第一遍减完回声，还能隐约听到小林。第二遍让降噪器也参考第一遍留下的回声线索，专门压低可疑的残留。你同时开口时，它会尽量少压一些。',
+            aec3: '这是一套通话消回声系统。先找哪一段播放对应当前录音，再减掉能预测的部分，最后压低没减干净的回声。通话开头很安静，还要检查两人同时说话时你是否依然清楚。',
+            msaec: '把小林的原声和麦克风录音分别画成随时间变化的频谱。网络对照两张图和前面的记录，判断录音里每一小格该保留多少。它不需要先算出墙面反射的每一条路径。',
+            dtln: '第一遍看频率分布，压低疑似来自扬声器的声音。第二遍把处理后的波形和播放波形再对照一次，继续修整细节。两遍看的材料不一样，也各自保留记忆。',
+            pf: '第一遍估计小林的声音变大时，如果剩下的声音也经常跟着变大，就可能还有回声没消干净。程序估计漏了多少，再把相关频率压低一些。',
+            nsres: '把消回声后的录音交给普通降噪器，但不给它小林的播放记录。破碎的尾音可能被压低，清楚的回声却很像正常讲话，所以它未必知道应该去掉谁。',
+            cascade: '这不是另一种神秘算法。它把已有工具按顺序接起来：先预测并减掉回声，再压低剩余回声，最后按需要去风扇声。每接一步都要确认，前后处理的是同一时刻的声音。'
+        };
+        const refresh = { ns: ['frequency', '频谱与音量'], doa: ['correlation', '拍手与时间差'], bf: ['frequency', '相位与抵消'], aec: ['overview', '播放参考与参考麦'] };
+        byId('introMode').onchange = event => {
+            document.body.classList.toggle('intro-only', event.target.checked);
+        };
+        byId('book').addEventListener('click', event => {
+            const button = event.target.closest('.deeper');
+            if (!button) return;
+            const expanded = button.closest('article').classList.toggle('expanded');
+            button.setAttribute('aria-expanded', String(expanded));
+            button.textContent = expanded ? '收起详细讲解' : '展开原理、例子与项目实现';
+        });
+        function lesson(group, key, title, why, steps, math, how, benefit, risk, source, added = false) {
+            const list = byId(group + 'List');
+            if (!byId(group + 'Nav')) byId('toc').insertAdjacentHTML('beforeend', `<details><summary>${chapters[group]}</summary><div id="${group}Nav"><a href="#${group}">任务与实验</a></div></details>`);
+            const number = String(list.childElementCount + 1).padStart(2, '0');
+            byId(group + 'Nav').insertAdjacentHTML('beforeend', `<a href="#${key}">${number}　${title.split(' · ')[0]}</a>`);
+            const note = notes[key];
+            list.insertAdjacentHTML('beforeend', `<article id="${key}" class="${note?.kind || ''}">
+                <h3>${chapters[group].slice(0, 2)}.${number}　${title} ${added ? '<span class="new">增补</span>' : ''}</h3>
+                <p class="first-read"><strong>先这样理解　</strong>${intuitions[key]}</p>
+                <p class="src">回顾基础：<a href="#${refresh[group][0]}">${refresh[group][1]}</a>　·　<a href="#glossary">缩写速查</a></p>
+                <button class="deeper" aria-expanded="false" aria-controls="${key}-more">展开原理、例子与项目实现</button>
+                <div class="advanced" id="${key}-more">
+                ${note ? `<div class="source"><strong>背景与出处</strong>　${note.origin} ${note.url ? `<a href="${note.url}" target="_blank" rel="noopener">原始资料 ↗</a>` : ''}</div>` : ''}
+                <p>${why}</p>
+                ${note ? `<h4>${note.question}</h4>${note.theory.map(text => `<p>${text}</p>`).join('')}` : ''}
+                <h4>处理流程</h4>
+                <ol class="flow">${steps.split('|').map(step => `<li>${step}</li>`).join('')}</ol>
+                <div class="math">${math}</div>
+                ${note ? `<p class="worked"><b>具体例子　</b>${note.example}</p>` : ''}
+                <h4>本项目怎么实现</h4><p>${how}</p>
+                ${note ? `<pre>${note.code}</pre><p><b>读代码时注意　</b>${note.check}</p>` : ''}
+                <div class="src">源码入口 · <code>${source}</code></div>
+                </div>
+                <h4>优点与局限</h4>
+                <div class="pair"><div><b>优势与适用场景　</b>${benefit}</div><div><b>代价或失效点　</b>${risk}</div></div>
+            </article>`);
+        }
+        const classic = 'cpp/ns/imcra_ns.cpp → cpp/kernels/ns_imcra.c';
+        lesson('ns', 'imcra', 'IMCRA · 说话时怎样量底噪', '改进最小值控制递归平均。风扇一直响，语音的不同频率却会轮流停顿。沿时间寻找低谷可以提供底噪线索，但直接拿最小值会偏低。', '平滑功率，跟踪多个子窗口的最小值|对照最小值，粗选可能无语音的格子|仅用这些格子再平滑，减少强语音污染|估计语音概率，控制更新速度', '新噪声估计 ≈ a × 旧估计 + (1−a) × 当前功率\n语音越可能存在，a 越接近 1。例：旧值 2、当前 10，a=0.98 时只升到 2.16。', '共享估计器，不是单独的 NS 类型。内核先合成音频，再做两轮估计、偏差处理和子窗轮换。这里的概率控制学习速度，和 OM-LSA 控制输出的概率分工不同。', '持续背景声；可观察噪声谱是否跟着语音起伏。', '突然开风扇时跟不上；长时间稳定的音调也可能被学成噪声。', classic);
+        lesson('ns', 'wiener', 'Wiener · 维纳滤波', '在不相关的语音与噪声模型下，找一个线性系数，让估计复数谱与干净谱的平均平方误差最小。', '用旧噪声谱算 γ|融合历史得到 η|算功率占比并设下限|实部、虚部同乘增益', 'G = max(Gmin, η / (1+η))　　η = 4 → G = 0.8 → 语音振幅也只剩 80%', 'wiener 分支复用 IMCRA。实际 η 做了时间平滑，所以不会逐格等同于实验 1 的瞬时减法。', '作为低成本对照，容易判断问题来自估计还是增益。', '低信噪比下容易损失弱辅音；随机孤立的亮点会听起来像细碎哨音。', classic);
+        lesson('ns', 'lsa', 'LSA · 对数谱幅度估计', '直接算平方误差会偏重强音。Log-Spectral Amplitude 改为惩罚对数振幅误差：从 1 到 2 和从 10 到 20 的比例误差相同。', '先算 Wiener 主项|结合观测强度 γ 得 v|用指数积分修正幅度|限制增益，保留输入相位', 'v = γη/(1+η)　　H = min(1, η/(1+η) × exp(E₁(v)/2))\nE₁(v) 是从 v 到无穷对 exp(−t)/t 积分，v 大时修正趋近 1。', 'lsa 用 max(H,Gmin)。expint_e1 对小参数用级数，较大参数用连分式。', '希望兼顾弱音的相对误差。', '即使无语音也按有语音建模，可能放过噪声。', classic);
+        lesson('ns', 'omlsa', 'OM-LSA · 语音在不在也要算', '最优修正对数谱幅度估计。若某格是停顿，让增益靠近抑制下限；若很像语音，让 LSA 接管。', '平滑先验信噪比|合并局部、宽频邻域和整帧证据|由缺席先验 q 与观测算存在概率 p|在对数域混合两种增益', 'G = Hᵖ × Gmin^(1−p)　　H=0.8、Gmin=0.05、p=0.5 → G=0.2，不是 0.425', 'omlsa 限制 q 的最大值。三个分支在低于 k_lo 的频点统一使用 g_min；调参见 configs/tuned/omlsa.yaml。', '传统主基线，可用概率连续过渡，避免硬开关。', '把弱语音判为缺席时会吞尾音；在本项目部分指标上与 Wiener 近似持平。', classic);
+        lesson('ns', 'speexns', 'Speex NS · 通话预处理器', 'SpeexDSP 把噪声估计、频带统计和抑制封装在一个预处理器里。适合先建立传统库对照。', '浮点转有符号 16 位|按帧估噪和语音存在情况|按频带与频点算抑制增益|合成后转回浮点', '抑制限值 −20 dB 对应振幅比 0.1（换算示例，不是每帧固定乘 0.1）。', 'speex_ns 每麦一份状态，仅降噪；关闭自动增益、语音活动判决输出和去混响。转换时饱和并统计削顶。', '成熟轻量，可直接调最大抑制量。', '超过满量程的峰会削平；抑制过重会让人声发闷。', 'cpp/ns/speex_ns.cpp');
+        lesson('ns', 'webrtcns', 'WebRTC NS · 实时通话抑噪', 'WebRTC 音频处理模块（APM）把实时预算固定在短帧里，用噪声统计和语音概率在抑制量与自然度之间取舍。', '分析频带和频谱|更新噪声与语音概率|求带下限的类 Wiener 增益|处理高频带并合成', '低 → 中 → 高 → 很高：控制抑制策略，不是一个固定音量旋钮。', 'webrtc_ns 用 10 ms 浮点帧，每麦独立 APM，避免自动混成单声道。高通、自动增益、消回声与瞬态抑制关闭。', '通话基线，便于比较不同强度。', '背景更静不等于语音更清晰；应分开听语音损伤和残噪。', 'cpp/ns/webrtc_ns.cpp');
+        lesson('ns', 'dense', 'DenseUNet LL · 低延迟编码与重建', 'U 形网络先压缩特征来识别结构，再逐层恢复细节。跳连把浅层细节送回解码器，密集连接复用前层特征，扩张卷积隔点观察更长时间。', '送入一小段波形|编码并复用多层特征|结合跨块上下文解码|交回波形与下一块状态', '16 kHz：128 点 = 8 ms；输出相对输入后移 384 点 = 24 ms。', 'denseunet_ll 通过 OpenVINO 运行 OMZ 模型。39 对状态首块置零，随后把 out_state_k 送回 inp_state_k；每通道独立。宿主读取 delay 输出。', '16 kHz 单路后处理，直接接收波形。', '逐麦复制增加计算；每帧清空状态会破坏连续性。', 'cpp/ns/omz_ns.cpp');
+        lesson('ns', 'gtcrn', 'GTCRN · 小网络估计复数谱', '分组时序卷积循环网络把特征分组以减少计算。相邻频带提供谐波线索，循环单元和时序注意力判断它是否持续。', '平方根 Hann 窗分析|提取子带和分组特征|跨帧更新循环状态|输出增强复数谱再合成', '16 kHz：512 点窗 / 256 点步长 → 257 个复数频点，单步延迟 16 ms。', 'gtcrn 的 ONNX 接口输入 mix、输出 enh，均含实部和虚部；维护 conv_cache、tra_cache、inter_cache。BF 使用的标量掩码是另算的幅度比。', '轻量，合成集上改善明显。', '权重按研究评估处理；阶段报告记录该版 NPU 编译失败，不能从参数量推断设备速度。', 'cpp/ns/gtcrn_ns.cpp');
+        lesson('ns', 'dfn', 'DeepFilterNet3 · 先压频带，再修谐波', '听觉分辨率随频率变化。等效矩形带宽（ERB）把频点分成听觉频带，先估计粗包络，再利用持续元音在相邻帧间的相位规律。', '归一电平并分析频谱|预测 ERB 增益，压低宽带噪声|在低频用多帧复系数组合细节|合成并撤销对应输入增益', '深度滤波示意：输出[k,t] = Σᵢ 系数[k,t,i] × 频谱[k,t−i]\n系数能旋转相位；允许前瞻时也能取未来帧，代价是等待。', 'dfn3 在 48 kHz 每次处理 480 点，前瞻两帧，总位移 30 ms。默认跟踪均方功率至 −26 dBFS（相对数字满刻度），反归一用延迟匹配的旧增益。NPU 使用专门缩放的 FP16 图。', '全带宽单路增强；低电平实录尤其要检查归一。', '延迟较大；错用当前增益反归一会造成音量抽动。', 'cpp/ns/omz_ns.cpp · scripts/export_dfn3.py');
+        lesson('ns', 'rnnoise', 'RNNoise · 让网络控制传统滤波', '传统滤波知道如何改频谱，却难以辨认语音。RNNoise 保留频谱分析与基音滤波，把频带增益预测交给循环网络。', '估计基音周期|提取频带能量与周期相关性|网络预测各带保留量|结合基音滤波与增益重建', '基音周期若为 5 ms，对应 200 Hz；相隔一个周期仍相似，是浊音的重要线索。', 'rnnoise 调用随项目集成的库，每麦一份 DenoiseState。48 kHz、480 点一帧，入库乘 32768，出库除回；两帧位移共 20 ms，不走 OpenVINO。', '复用原生库，兼有语音先验和传统滤波。', '输入尺度弄错会改变特征；周期性干扰也可能像人声。', 'cpp/ns/rnnoise_ns.cpp · cpp/3rdparty/rnnoise', true);
+        lesson('ns', 'resample', '重采样与直通 · 复用 48 kHz 模型', 'dfn3_rs、rnnoise_rs 是适配器，不是重训模型。把 16 或 24 kHz 的采样时钟变成模型需要的 48 kHz。', '每 R 点保留一个原样点，其余填零|低通插值，增益 R|运行原模型|低通防混叠，再每 R 点取一', 'R = 48000 / 输入采样率。两次滤波各延迟 96 个高采样率点，共 4 ms。\n16 kHz 下 DF3： (192 + 1440)/3 = 544 点 = 34 ms；RNNoise 同理为 24 ms。', 'Kaiser 加窗 sinc 低通，截止约为原采样率的 0.47 倍。identity 原样通过，identity_rs 可单测转换损失。48 kHz 时直接调用内部模块。', '同一低采样率下比较模型。', '升采样不会找回缺失的高频；增加计算和延迟。', 'cpp/ns/resample_ns.cpp', true);
+        const doaSource = 'cpp/doa/gcc_doa.cpp → cpp/kernels/doa_gcc.c';
+        lesson('doa', 'gcc', 'GCC-PHAT · 先找每对麦的峰', '广义互相关比较两路信号错开多少时最相似。相位变换加权（PHAT）把强频率的幅度优势去掉，让各频率用相位差作证。', '频谱 Xᵢ 乘 Xⱼ 的共轭|除以模长并跨帧平滑|补零逆变换得到更密的时差曲线|各对取峰，网格拟合方向', 'C = Xᵢ × conj(Xⱼ)　　R = IFFT[C / (|C|+ε)]\n候选方向误差 = Σ(各对测得时差 − 该方向理论时差)²，取最小者。', 'gcc_phat 在物理时差范围内寻找峰，再联合所有麦对。共轭把相位相加变成相减；ε 防止除零。插值只细化读数，不增加独立观测。', '宽带声源，容易按麦对检查通道顺序。', '纯音每隔一个周期又有峰；错误峰一旦选中，后面难以补救。', doaSource);
+        lesson('doa', 'srp', 'SRP-PHAT · 先提出方向再查证', '转向响应功率保留各对整条相关曲线。即使某一对的最高峰是墙面反射，其他对仍能支持正确方向。', '从几何预存候选方向的时差表|算各对 PHAT 相关曲线|按理论时差逐对取值并求和|找最高分及局部候选峰', 'P(θ) = Σ Rᵢⱼ(τᵢⱼ(θ))　　6 麦有 6×5/2 = 15 对。\n三对示例：方向 A 得 0.9+0.1+0.1=1.1；B 得 0.7+0.6+0.6=1.9，选 B。', 'srp_phat 利用预先计算的 lag 索引查表。最大分除以麦对数可表征峰强度，不等于方向正确的概率。', '多麦互相校验，不必先锁死单对峰值。', '网格越密开销越大；强反射和另一位说话人也能得高分。', doaSource);
+        lesson('doa', 'track', '门控与跟踪 · 不要每次都跟最响的峰', '没有人在说话时仍会有最大值。门控判断这次值不值得听，跟踪判断是否值得换人。', '底噪快降慢升，检查能量|活跃帧累计互谱|优先跟随附近可信峰|远峰连续确认才切换，失联暂时保持', '阶段基线：高于底噪 3 dB → 每 100 ms 更新 → 最多 4 个 SRP 峰\n连续性门限 25°，切换确认 3 次，保持 3 秒。具体值随配置变化。', 'track=0 且 gate_db=0 是 raw 对照。最强峰偏离时，即使还有近峰也会累计切换证据。非更新块 ctx.doa 可为空，不能当作方位 0°。', '压低静音乱跳和偶发反射。', '快速转向会滞后；能量门不是语音识别器。', doaSource);
+        lesson('doa', 'maskdoa', '掩码定位 · 哪些频率值得投票', 'PHAT 让弱噪声也可能有较大投票权。先在参考麦降噪，用保留下来的比例给所有麦对加权，原始多路相位仍用于定位。', '增强参考麦，缓存多麦|对齐同一时刻的频谱|PHAT 互谱乘频点权重再平滑|走 GCC 或 SRP 和跟踪器', 'p = min(1, |增强谱| / |参考麦谱|)　　模式 1 用 p²，模式 2 用 p。\np=0.3 时权重分别为 0.09、0.3；前者对弱证据更严格。', 'gcc_phat_mask 与 srp_phat_mask 默认 48 kHz 用 dfn3，16/24 kHz 用 dfn3_rs。等待量 D = NS 延迟 + NS 块长 − gcd(NS 块长,定位步长)，单位为点。保留平均互谱幅度，不再抹掉权重。', '减少非语音频带对定位的干扰，不用另训定位网络。', '音频输出延迟字段为 0，方向却已滞后 D 点；目标语音被 NS 压掉时也会少票。', doaSource, true);
+        const bfSource = 'cpp/bf/mvdr_bf.cpp → cpp/kernels/bf_mvdr.h · bf_mvdr.c';
+        lesson('bf', 'das', 'DAS · 延迟求和', 'Delay-and-Sum 先把目标对齐。时域挪动一小段时间，等价于在每个频率旋转一个不同的角度，因此可以补偿不足一个采样点的时差。', '方向和坐标算各麦相对延迟|按频率生成导向向量 d|乘共轭抵消相位差|求和除以麦数', 'dₘ = exp(−j2πfτₘ)　　w = d/M。若六路目标相同、噪声互不相关且等功率，平均后噪声功率为 1/6，理想提升 7.8 dB。', 'das 以参考麦为相位基准。先用真方向做对照，再换估计方向，可以分离几何问题和定位问题。', '第一条应当跑通的多麦基线，不依赖噪声学习。', '真实低频噪声常在各麦高度相关，不能套用 7.8 dB 理想值。', bfSource);
+        lesson('bf', 'sd', 'SD · 超指向波束', 'Superdirective 假设噪声从三维空间各方向均匀到达。相近两麦在低频听见的噪声很像，利用这种相关性可比等权平均更有选择性。', '由麦距构造理论相关矩阵 Γ|加载对角线并求权重|检查白噪声增益 WNG|不够稳就加大加载', 'Γᵢⱼ = sin(q)/q，q = 2πf × 麦距 / 声速，q=0 时取 1。\nWNG = |wᴴd|² / Σ|wₘ|²。若权重很大、正负相抵，麦克风自噪会被放大。', 'sd 从 sd_mu 开始逐频点加倍加载以满足 wng_min_db。方向不变时不依赖当前录音重新估噪。', '噪声接近弥散场、缺少纯噪声样本。', '对位置、增益和相位误差敏感；单个定向干扰不符合模型。', bfSource);
+        lesson('bf', 'mpdr', 'MPDR · 最小输出功率', 'Minimum Power Distortionless Response 直接学习混合声协方差。若目标严格等于 d 乘一个波形，保真约束已固定目标功率，最小化总功率也能压制干扰。', '用所有帧更新混合矩阵 Rᵧ|按平均通道功率加载|在保真约束下最小化总功率|定期更新复权重', 'Rᵧ ← aRᵧ + (1−a)XXᴴ　　加载量 = loading × tr(Rᵧ)/M，tr 是对角元素之和。', 'mpdr 由 cov_tau_s 控制平滑，w_update 控制重算间隔。没有额外的语音检测。', '无需先分出纯噪声，可作为噪声估计的消融对照。', '混响或角度误差让真实人声偏离 d，算法可能把最响的目标自己压掉。', bfSource);
+        lesson('bf', 'mvdr', 'MVDR · 最小方差无失真响应', 'Minimum Variance Distortionless Response 只最小化噪声功率。难点在于人说话时也要保持一份不混入太多人声的噪声关系表。', '多麦平均功率与滑动最小值比较|平滑为语音存在概率 p（SPP）|按 p 更新噪声矩阵 Rₙ|用 Rₙ 和方向 d 求权重', 'a′ = aₙ + (1−aₙ)p　　Rₙ ← a′Rₙ + (1−a′)XXᴴ\np=1 时冻结；p=0 时以正常速度学习。和 IMCRA 一样要防止学进人声，但这里更新的是矩阵。', 'mvdr 默认 noise_cov=spp，初始 init_s 秒按纯噪声处理。noise_cov=oracle 用分离的真实噪声，仅用于诊断；它与给定真实方向是两个独立开关。', '目标方向可信且环境有可学习的干扰。', '开机就说话会污染初始化；方向错时仍会伤人声。', bfSource);
+        lesson('bf', 'rtf', 'MVDR-RTF · 从录音学习目标路径', '相对传递函数（Relative Transfer Function）描述相对参考麦的幅度与相位，能包含房间反射。白化相当于先把噪声拉到同一尺度，再找超出噪声最明显的空间模式。', '同时维护混合与噪声矩阵|用上帧结果起步做幂迭代|主方向还原为相对传递函数 h|以 h 替代理想 d 计算 MVDR', '忽略加载时：Rᵧv = λRₙv　　取最大 λ 的向量 v；h = Rₙv / (Rₙv)参考麦\n只留一个主模式叫秩一近似。λ 接近 1 意味着缺少超过噪声的明确证据。', 'mvdr_rtf 用 rtf_iters 限制迭代次数。低于 rtf_min_lambda 时保留上次的相对传递函数，仍按当前噪声矩阵求权重。不用显式角度导向。', '直达模型不准、一个人占主导的混响场景。', '最突出的人未必是目标；换人时历史权重可能滞后。', bfSource);
+        lesson('bf', 'souden', 'Souden MVDR · 直接取参考麦的语音成分', '假设语音与噪声不相关，从混合矩阵减掉噪声矩阵可近似得到语音矩阵。Souden 形式直接由矩阵构造参考麦输出，不单独估计角度。', '估计 Rᵧ 和 Rₙ|相减得到 Φ|按噪声矩阵求解 A|取参考列并按迹归一', 'Φ = Rᵧ − Rₙ　　A = (Rₙ + L I)⁻¹Φ　　w = A e_ref / tr(A)\ne_ref 只有参考麦位置为 1，所以右乘它等于选一列。', 'mvdr_souden 目标是参考麦里的语音，包括混响。与 RTF 的区别是没有先投影到单个主模式。', '不需显式方向，适合对照矩阵估计方法。', '两个估计相减容易留下噪声；差很小时相对误差更大。', bfSource);
+        lesson('bf', 'gev', 'GEV + BAN · 怎样给每个频率定音量', '广义特征向量（GEV）给出最大信噪比的空间组合，盲解析归一化（BAN）再确定它的幅度。这里与 MVDR-RTF 比较时，假设输入和统计参数相同。', '估计混合与噪声矩阵|沿用 RTF 的主模式与门限|按各麦目标幅度计算均方根|缩放权重并合成输出', 'M 为麦数，h 为相对传递函数，h参考 = 1\nα = √(Σₘ |hₘ|² / M)　　w_GEV = α × w_MVDR-RTF　　w_GEVᴴh = α', 'gev 不需要显式角度导向。默认用传统语音存在概率估噪，位移 10 ms；用 noise_cov=mask 接入 DF3_RS 后成为混合方案，位移 44 ms。', '纯传统方案算力低，适合压噪优先的场景。<a href="#gev-results">查看 RealMAN 配对结果</a>。', '不保证目标无失真。听清人声优先时，对照 MVDR-RTF + DF3 掩码。', bfSource, true);
+        lesson('bf', 'maskbf', '掩码 MVDR / GEV · 神经网络只管何时学噪声', '把语音概率来源换成单麦降噪模型。网络输出用来指导空间统计，真正送去合成的仍是多麦加权结果。', '参考麦运行 NS|缓存所有麦并对齐|用 BF 自己的窗算增强前后幅度比|替换 SPP 更新 Rₙ', 'p = min(1, |增强谱|/|原谱|)　　BF 位移 = D + hop\n例：GTCRN 延迟 256 点，块 256，BF 步长 160；D=256+256−32=480 点，总计 640 点即 40 ms。', 'noise_cov=mask 支持 mvdr、mvdr_rtf、mvdr_souden 和 gev。掩码可来自 GTCRN、DenseUNet、DF3 或 DF3_RS。掩码定位改变“往哪看”，这里改变“哪些帧拿来估噪”。', '可替换单路模型而复用波束内核。', '幅度比不是校准概率；若模型也保留干扰人声，波束可能学不到该干扰。', bfSource, true);
+        const linearSource = 'cpp/aec/pbfdaf_aec.cpp → cpp/kernels/aec_pbfdaf.c';
+        lesson('aec', 'nlms', 'NLMS · 逐点学习短回声路径', '归一化最小均方算法把每个麦克风与每路播放参考配成一条路径。每个采样点先减去所有路径的预测值，再用剩下的误差修正各条路径。', '保存各路播放历史 x|逐麦判断能否更新|逐点预测并输出残差 e|按参考能量归一化更新', '把各路历史和系数分别拼成 x 和 w，麦信号记为 d\ne = d − wᵀx　　Δw = μ × e × x / (xᵀx + 正则项)', 'nlms 默认每条路径 128 ms（16 kHz 下 2048 个系数），算法位移 0 ms。默认 μ=0.5，正则项约为 0.1 × 每路系数数目 × 平滑参考功率。geigel_t=0 关闭内部检测；设为 0.5 时，触发后默认再保持 60 ms。', '用短滤波器核对接线、参考同步和各麦响应。<a href="#nlms-results">查看单讲与双讲对照</a>。', '路径越长，每点运算越多；固定双讲阈值不能跨设备照搬。长尾基线用 <a href="#vss">PBFDAF-VSS</a>。', 'cpp/aec/nlms_aec.cpp → cpp/kernels/aec_nlms.c', true);
+        lesson('aec', 'pbfdaf', 'PBFDAF · 把长回声路径分块学习', '分块频域自适应滤波器。若回声尾长 200 ms，在 16 kHz 要描述 3200 个系数。按 160 点分成 20 段，每次只等一个块，就能用保存的播放历史覆盖长尾。', '保存连续参考块，做 2B 点 FFT|各段滤波器乘对应历史块并相加|逆变换保留有效后半块，麦减预测|残差与参考相关，修正系数并约束有效长度', '更新方向示意：ΔH ∝ μ × conj(X) × E / (参考功率 + 正则项)\nX 是对应历史播放谱，E 是误差谱。误差若反复与播放同向，说明预测不足，应增加该路径。', 'pbfdaf 是固定步长冒烟对照。M 麦、R 路参考有 M×R 条路径。先 push_render，再 process_capture；参考欠载用零、跳过学习并报告。', '能从原理看懂分块、滤波长度和学习速度。', 'μ 大可能发散，小则收敛慢；远端停顿又有近端声时尤其危险，不作正式基线。', linearSource);
+        lesson('aec', 'vss', 'PBFDAF-VSS · 按频点决定学多快', 'Variable Step Size 要分辨“没学好的回声”和“新出现的近端人声”。只有前者值得追。利用残差谱与预测回声谱的共同涨落估计泄漏。', '初期给启动步长|估计每格残回声占误差的比例|后台据此更新，前台稳定输出|后台显著更好就接替，更差则恢复', '直觉：步长随 估计残回声功率 / 总误差功率 增大。双讲让分母变大，但不一定增加分子。', 'pbfdaf_vss 逐麦独立统计和复位；默认 two_path 开启，接替时在块内用 Hann 平滑过渡。two_path=0 直接用自适应路径。固定模式的 mu 不是这里的步长旋钮。', '可得到明确的线性回声估计，适合放在 BF 前或接 PF。', '扬声器削顶等非线性无法由固定卷积精确描述；移动设备后要重新收敛。', linearSource);
+        lesson('aec', 'mdf', 'Speex MDF · 多延迟块频域滤波', 'Multi-Delay Block Frequency-Domain 方法也将路径分段。不同历史块负责不同延迟，库内部调节学习速度，配合前后台滤波降低突然失配的影响。', '转交织 PCM16|同步送入多麦与播放|MDF 分段估计并抵消|转回浮点并监控异常静音', 'M 路输入 → M 路残差；共享步长控制不等于把 M 支麦合成一个空间波束。', 'speex_mdf 走 speex_echo_state_init_mc 和同步 cancellation。复位重建实例，记录 zeroed_blocks。库内预加重与直流处理使输入减输出不能直接当作纯回声估计。', '成熟的传统对照，单麦也能使用。', '多麦共享控制，异常复位可能影响整组；不适合直接驱动本项目 PF。', 'cpp/aec/speex_mdf_aec.cpp');
+        lesson('aec', 'mdfres', 'Speex MDF + RES · 用库内残回声估计', '给 Speex 的预处理器接上回声状态，它才知道哪些频带的剩余能量可能来自扬声器。近端说话时降低抑制强度。', '每麦建立单声道 MDF|得到线性处理结果|绑定对应回声状态|联合抑制残余回声和噪声', '默认回声抑制下限 −40 dB，近端活跃时 −15 dB；噪声抑制参数 −15 dB。调优配置另计。', 'speex_mdf_res 逐麦独立 MDF 和预处理器，因为取残回声估计的接口按单通道工作。必须开启 denoise 才应用增益；本路径也会去稳态噪声。', '不依赖神经模型，可用库内的残余估计。', '与多麦 speex_mdf 相比，控制共享方式和降噪也变了，差异不能全归给 RES。', 'cpp/aec/speex_res_aec.cpp · configs/tuned/speex_res.yaml', true);
+        lesson('aec', 'aec3', 'WebRTC AEC3 · 一套完整的通话消回声器', '实际通话还存在播放缓冲、路径变化和非线性回声。AEC3 把参考对齐、线性估计和残余抑制放在一个系统里。', '分析播放历史|对齐采集与播放，估计路径|抵消可预测成分|估计剩余回声并施加非线性增益', '最终输出 ≠ 原麦 − 线性回声。远端单讲时很安静，可能既来自抵消也来自压低输出。', 'webrtc_aec3 经 APM 保留多通道采集和强制高通，关闭独立 NS 与自动增益。播放可能在内部混合，不能用缓冲区形状判断有效参考数。', '通话成套方案，远端单讲压制强。', '双讲要单独检查近端语音；不能把最终输出拿来反推线性回声。', 'cpp/aec/webrtc_aec3.cpp');
+        lesson('aec', 'msaec', 'Microsoft DEC · 用两条频谱预测掩码', 'ICASSP 2022 回声挑战基线。门控循环单元（GRU）通过记忆最近的播放与采集频谱，预测麦克风各格该保留多少。', '两路各做 320 点变换|拼接缩放后的对数功率|GRU 更新两组状态|掩码乘麦克风谱，重叠合成', '161 + 161 = 322 个输入特征 → 161 个幅度掩码值。每路特征为 log₁₀(max(功率,10⁻¹²))/20。', 'ms_aec_icassp2022 用 OpenVINO 执行 ONNX，16 kHz、20 ms 窗、10 ms 步长及位移。每麦独立模型，共用一路播放。', '联合考虑远端内容与历史，可独立使用或接在线性后。', '只调幅度，沿用麦克风相位；重叠语音可能受损。权重按研究评估处理。', 'cpp/aec/ms_aec_onnx.cpp');
+        lesson('aec', 'dtln', 'DTLN-aec · 两次变换，两次判断', '双信号变换长短期记忆网络。第一段从频谱找回声，第二段在学习到的表示上利用波形和播放参考细化，弥补单个幅度掩码的限制。', '麦与播放各取 512 点|双路幅度谱预测 257 格掩码|掩蔽后逆变换，再与播放波形送第二网|叠加输出帧，两套状态分别传递', '16 kHz，矩形窗 512 点，步长 128 点。位移 = 512−128 = 384 点 = 24 ms。', 'dtln_aec 通过 OpenVINO 读取两个 TFLite，units 可选 128、256、512。每麦一套，共用单路播放；第二级输出不再乘合成窗。', '适合验证复杂残余回声能否进一步去除。', '复制到多麦会放大计算量；线性残差与训练时原麦分布不同。权重按研究评估处理。', 'cpp/aec/dtln_aec.cpp');
+        lesson('aec', 'pf', 'PF · 从泄漏估计残余回声', '线性滤波只能覆盖有限尾长。若预测回声功率变化时残差功率也跟着变，就有理由认为路径仍有泄漏。这里估计的是剩余多少，不是再估一次完整路径。', '对残差 e 和预测回声 ŷ 分别做 STFT|以功率共同涨落估计泄漏率 η|取当前泄漏与旧尾音衰减值的较大者|按信号与残回声比做 Wiener 抑制', 'λₜ = max(η × Pŷ, decay × λₜ₋₁)　　γ = Pₑ / (over × λₜ)\n例：η=0.05、Pŷ=100、旧 λ=12、衰减 0.6 → 取 7.2 而非 5，避免尾音突然漏出。', 'pf 必须得到线性级的 ŷ。决策导向平滑后设最低增益，无回声格直通。延迟一个 hop；默认与 configs/tuned/res_pf.yaml 要区分。', '无需模型，泄漏率与平均增益可诊断。', 'over 越大压得越重；双讲误判会伤近端。不能单独只喂播放参考运行。', 'cpp/aec/res_pf_aec.cpp → cpp/kernels/res_pf.c', true);
+        lesson('aec', 'nsres', 'NS-as-RES · 不看播放的后级', '把现有降噪器包装成残余抑制器。它只听线性消回声后的音频，检验普通语音先验能否清理残留。', '线性 AEC 先相减|把残差送给 NS 接口|按模型块长更新状态|输出增强残差', 'nsres_dfn3_rs = 以 RES 角色调用 16/24 kHz 适配后的 DF3；没有新增回声网络。', 'nsres_ 前缀交给 make_ns。可对照 denseunet_ll、dfn3、dfn3_rs；区别于 pf 利用回声估计，也区别于 DTLN 显式看播放。', '复用降噪器，减少后级参考对齐需求。', '残留若仍像清楚的人声，NS 没有证据知道它来自远端。', 'cpp/aec/res_pf_aec.cpp · NsResAec', true);
+        lesson('aec', 'cascade', 'Cascade · 把三种职责接起来', '级联是接线方式。先处理能用线性卷积解释的部分，再让后级对付残留，最后可选普通降噪。', '选择零位移线性级|选择 RES 的证据来源|按需要接逐麦 post|累加各级延迟并与旁路比较', 'linear=pbfdaf_vss → res=dtln_aec / ms_aec_icassp2022 / pf / nsres_… / none → post=NS 或 none', 'cascade 的 lin_、res_、post_ 前缀分别下发参数。神经 AEC 取原播放和线性残差；PF 取麦减残差。新增 post 可测试 PF 后再接 DF3。比较 res=none 时也要保持相同块长。', '逐步消融，判断收益究竟来自哪一级。', '连续两次抑制会积累语音损伤；多麦逐路运行还可能改变空间关系。', 'cpp/aec/cascade_aec.cpp', true);
+        function showMix() {
+            const gain = Number(byId('advantage').value), weight = Math.min(1, Math.max(0, (gain - 1) / 2));
+            byId('advRead').textContent = gain.toFixed(1) + ' dB';
+            byId('mixBar').setAttribute('width', 600 * (1 - weight));
+            byId('mixRead').textContent = `蓝 · 参考麦 ${(100 * (1 - weight)).toFixed(0)}%　绿 · 波束 ${(100 * weight).toFixed(0)}%`;
+        }
+        byId('advantage').oninput = showMix; showMix();
+        byId('toc').insertAdjacentHTML('beforeend', '<a href="#chain">05　链路与切换</a><a href="#measure">06　实测与指标</a><a href="#debug">07　排查与源码</a>');
+    </script>
+</body>
+
+</html>

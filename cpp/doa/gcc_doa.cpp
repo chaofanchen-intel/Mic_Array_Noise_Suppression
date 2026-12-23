@@ -1,20 +1,29 @@
-// Host wrapper: DoaEstimator -> kernels/doa_gcc.h. Types: srp_phat | gcc_phat.
+// Host wrapper: DoaEstimator -> kernels/doa_gcc.h. Types: srp_phat | gcc_phat | srp_phat_mask | gcc_phat_mask.
 // Writes one estimate into ctx.doa every `update_ms` (ctx.doa left empty on other blocks, and while the tracker
 // has no track). Params: kernel fields by name (track=0, gate_db=0 -> the untracked per-update estimate).
+// *_mask (NS/DoA hybrid, no training): a single-channel NS (mask_ns; default dfn3 at 48 kHz, dfn3_rs at 16 / 24 kHz,
+// both MIT OR Apache-2.0) runs on the ref mic (ref_mic, default 0); p_k = min(1, |S^_k| / |X_ref,k|) in the kernel's
+// STFT framing weights the pair spectra (doa_gcc_set_weights, mask_mode 1 | 2). As in mask-MVDR (cpp/bf/mvdr_bf.cpp)
+// the mics are delayed by D = L_ns + B_ns - gcd(B_ns, hop) so that S^ is available: the direction estimate refers
+// to audio D samples old (no audio output, so latency_samples stays 0). mask_threads / mask_device go to the NS.
 #include <cmath>
+#include <numeric>
 #include <memory>
 #include <stdexcept>
 #include <vector>
 
 #include "core/module.h"
 #include "kernels/doa_gcc.h"
+#include "kernels/kstft.h"
 
 namespace mapoc {
 
 class GccDoa : public DoaEstimator {
  public:
-  explicit GccDoa(int method) : method_(method) {}
-  std::string name() const override { return method_ == DOA_SRP_PHAT ? "srp_phat" : "gcc_phat"; }
+  GccDoa(int method, bool mask) : method_(method), mask_(mask) {}
+  std::string name() const override {
+    return std::string(method_ == DOA_SRP_PHAT ? "srp_phat" : "gcc_phat") + (mask_ ? "_mask" : "");
+  }
   void prepare(const StreamInfo& s, const Params& p) override {
     if (!s.geometry || int(s.geometry->mic_xyz_m.size()) != s.num_mics)
       throw std::invalid_argument(name() + ": needs array geometry for all M mics");
@@ -40,26 +49,120 @@ class GccDoa : public DoaEstimator {
     c.track_confirm = int(p.num("track_confirm", c.track_confirm));
     c.track_hold = int(p.num("track_hold", c.track_hold));
     c.track_peaks = int(p.num("track_peaks", c.track_peaks));
+    c.mask_mode = int(p.num("mask_mode", c.mask_mode));
     cfg_ = c;
+    delay_ = 0;
+    ns_.reset();
+    if (mask_) {
+      ref_ = int(p.num("ref_mic", 0));
+      if (ref_ < 0 || ref_ >= s.num_mics) throw std::invalid_argument(name() + ": ref_mic out of range");
+      mask_type_ = p.str("mask_ns", s.fs == 48000 ? "dfn3" : "dfn3_rs");
+      ns_ = make_ns(mask_type_);
+      Params np;
+      np.kv["threads"] = p.str("mask_threads", "1");
+      np.kv["device"] = p.str("mask_device", "CPU");
+      ns_->prepare(StreamInfo{s.fs, s.hop, 1, 0, nullptr}, np);
+      ns_block_ = ns_->block_samples() > 0 ? ns_->block_samples() : s.hop;
+      const int L = ns_->latency_samples();
+      delay_ = L + ns_block_ - std::gcd(ns_block_, s.hop);
+      ns_pad_ = delay_ - L;
+      ns_buf_.assign(size_t(ns_block_), 0.f);
+      const size_t ksz = kstft_mem_size(s.hop);
+      kmem_.assign(2, std::vector<std::byte>(ksz));
+      for (int i = 0; i < 2; ++i) kst_[i] = kstft_init(s.hop, kmem_[size_t(i)].data(), ksz);
+      S_.assign(size_t(s.hop + 1), kcpx{0, 0});
+      X_.assign(size_t(s.hop + 1), kcpx{0, 0});
+      w_.assign(size_t(s.hop + 1), 0.f);
+      dly_.assign(size_t(s.num_mics) * s.hop, 0.f);
+    }
     const size_t sz = doa_gcc_mem_size(&c);
     if (!sz) throw std::invalid_argument(name() + ": invalid configuration");
     mem_.assign(sz, std::byte{0});
     st_ = doa_gcc_init(mem_.data(), sz, &c);
     if (!st_) throw std::runtime_error(name() + ": init failed");
     ptr_.resize(size_t(s.num_mics));
+    if (ns_) reset();
   }
-  void reset() override { doa_gcc_reset(st_); }
+  void reset() override {
+    doa_gcc_reset(st_);
+    if (ns_) {
+      ns_->reset();
+      for (auto* k : kst_) kstft_reset(k);
+      dl_.assign(size_t(cfg_.num_mics), std::vector<float>(size_t(delay_), 0.f));
+      ns_in_.clear();
+      ns_out_.assign(size_t(ns_pad_), 0.f);
+      wsum_ = 0;
+      wn_ = 0;
+    }
+  }
   int block_samples() const override { return cfg_.hop; }
   int latency_samples() const override { return 0; }
-  std::string stats_json() const override { return "\"kernel_bytes\":" + std::to_string(mem_.size()); }
+  std::string stats_json() const override {
+    std::string j = "\"kernel_bytes\":" + std::to_string(mem_.size());
+    if (ns_)
+      j += ",\"mask_ns\":\"" + mask_type_ + "\",\"mask_delay_samples\":" + std::to_string(delay_) + ",\"mask_mode\":" +
+           std::to_string(cfg_.mask_mode) + ",\"mean_mask\":" + std::to_string(wn_ ? wsum_ / double(wn_) : 0.0) +
+           ",\"mask_ns_stats\":{" + ns_->stats_json() + "}";
+    return j;
+  }
   void process(const AudioView& mic, FrameCtx& ctx) override {
-    for (int m = 0; m < mic.channels; ++m) ptr_[size_t(m)] = mic.ch(m);
+    if (ns_) {
+      masked_frame(mic);
+    } else {
+      for (int m = 0; m < mic.channels; ++m) ptr_[size_t(m)] = mic.ch(m);
+    }
     doa_est e;
     if (doa_gcc_process(st_, ptr_.data(), &e) && e.valid) ctx.doa.push_back({e.az_deg, e.el_deg, e.conf});
   }
 
  private:
+  // NS on the undelayed ref mic -> S^ (pre-padded by ns_pad_); mics delayed by delay_; weights from |S^| / |X_ref|
+  void masked_frame(const AudioView& mic) {
+    const int hop = cfg_.hop, K = hop + 1;
+    const float* ref = mic.ch(ref_);
+    ns_in_.insert(ns_in_.end(), ref, ref + hop);
+    FrameCtx nctx;
+    while (int(ns_in_.size()) >= ns_block_) {
+      std::copy(ns_in_.begin(), ns_in_.begin() + ns_block_, ns_buf_.begin());
+      ns_in_.erase(ns_in_.begin(), ns_in_.begin() + ns_block_);
+      AudioView v{ns_buf_.data(), 1, ns_block_, ns_block_};
+      ns_->process(v, nctx);
+      ns_out_.insert(ns_out_.end(), ns_buf_.begin(), ns_buf_.end());
+    }
+    if (int(ns_out_.size()) < hop) throw std::logic_error(name() + ": NS output not available (delay too short)");
+    for (int m = 0; m < mic.channels; ++m) {
+      auto& d = dl_[size_t(m)];
+      d.insert(d.end(), mic.ch(m), mic.ch(m) + hop);
+      std::copy(d.begin(), d.begin() + hop, dly_.begin() + size_t(m) * hop);
+      d.erase(d.begin(), d.begin() + hop);
+      ptr_[size_t(m)] = dly_.data() + size_t(m) * hop;
+    }
+    kstft_analyze(kst_[0], ns_out_.data(), S_.data());
+    kstft_analyze(kst_[1], ptr_[size_t(ref_)], X_.data());
+    ns_out_.erase(ns_out_.begin(), ns_out_.begin() + hop);
+    double ws = 0;
+    for (int k = 0; k < K; ++k) {
+      const float s2 = S_[size_t(k)].r * S_[size_t(k)].r + S_[size_t(k)].i * S_[size_t(k)].i;
+      const float x2 = X_[size_t(k)].r * X_[size_t(k)].r + X_[size_t(k)].i * X_[size_t(k)].i;
+      w_[size_t(k)] = std::min(1.f, std::sqrt(s2 / (x2 + 1e-20f)));
+      ws += w_[size_t(k)];
+    }
+    wsum_ += ws / K;
+    ++wn_;
+    doa_gcc_set_weights(st_, w_.data());
+  }
   int method_;
+  bool mask_ = false;
+  std::unique_ptr<NoiseSuppressor> ns_;
+  std::string mask_type_;
+  int ref_ = 0, delay_ = 0, ns_block_ = 0, ns_pad_ = 0;
+  std::vector<float> ns_in_, ns_out_, ns_buf_, w_, dly_;
+  std::vector<std::vector<float>> dl_;
+  std::vector<std::vector<std::byte>> kmem_;
+  kstft* kst_[2] = {nullptr, nullptr};
+  std::vector<kcpx> S_, X_;
+  double wsum_ = 0;
+  long wn_ = 0;
   doa_gcc_cfg cfg_{};
   std::vector<std::byte> mem_;
   doa_gcc* st_ = nullptr;
@@ -67,8 +170,10 @@ class GccDoa : public DoaEstimator {
 };
 
 std::unique_ptr<DoaEstimator> make_gcc_doa(const std::string& type) {
-  if (type == "srp_phat") return std::make_unique<GccDoa>(DOA_SRP_PHAT);
-  if (type == "gcc_phat") return std::make_unique<GccDoa>(DOA_GCC_PHAT);
+  if (type == "srp_phat") return std::make_unique<GccDoa>(DOA_SRP_PHAT, false);
+  if (type == "gcc_phat") return std::make_unique<GccDoa>(DOA_GCC_PHAT, false);
+  if (type == "srp_phat_mask") return std::make_unique<GccDoa>(DOA_SRP_PHAT, true);
+  if (type == "gcc_phat_mask") return std::make_unique<GccDoa>(DOA_GCC_PHAT, true);
   return nullptr;
 }
 

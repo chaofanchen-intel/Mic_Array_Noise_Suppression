@@ -13,6 +13,26 @@ are git-ignored; each step says how to re-create them. Steps 1–4 are one-off; 
     uv pip install -e ".[dev,download]"          # numpy, scipy, pesq, onnxruntime (DNSMOS), openvino 2026.5.1, ...
     cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build build -j
 
+Verified on the local PTL 358H (Ubuntu, system Python 3.14, gcc 15.2, no `uv`, no `ninja`, no `python3.14-venv`;
+2026-12-20). A venv made on another machine is not portable (it is tied to its Python version and path), so rebuild
+`.venv` and `build/` instead of copying them. What worked here:
+
+    python3.13 -m venv /tmp/pipboot                     # only to get a pip; python3.14 has no ensurepip here
+    python3.14 -m venv --without-pip .venv              # python3.14-dev is needed (pesq builds a C extension)
+    /tmp/pipboot/bin/pip --python .venv/bin/python install -e ".[dev,download]"
+    source .venv/bin/activate
+    cmake -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_FLAGS="-include cstdint" -DCMAKE_C_FLAGS="-include stdint.h"
+    cmake --build build -j16                            # Unix Makefiles; the -include flags are needed with gcc 15
+                                                        # (vendored WebRTC code lacks <cstdint>)
+
+On this machine the Intel GPU runtime aborts the process when OpenVINO enumerates the GPU
+(`Core().available_devices`; CPU and NPU are fine). Nothing in the pipeline uses the GPU; the tests query the NPU
+directly.
+
+The result is the same package versions as the original machine (numpy 2.5.5, scipy, openvino 2026.5.1). All 28 C++ tests,
+`mapoc_latency`, `protocol check` and the Python tests pass (101 passed, 13 skipped). Quality metrics of 14 re-run
+configs are bit-identical to the original machine; idle timing agrees within about 10 % (NPU runs are faster here).
+
 * C/C++ third-party code is vendored in `cpp/3rdparty/` (SpeexDSP, WebRTC APM + abseil, KISS FFT; licences and what
   our wrappers add: `cpp/3rdparty/README.md`). The build downloads nothing apart from GoogleTest when it is not
   installed on the system.
@@ -27,7 +47,9 @@ are git-ignored; each step says how to re-create them. Steps 1–4 are one-off; 
     python scripts/fetch_models.py --verify      # verify only
 
 This fetches OMZ DenseUNet LL (IR FP32 / FP16), GTCRN, the Microsoft AEC Challenge 2022 baseline, DTLN-aec (128 and
-512 units), and the DeepFilterNet3 checkpoint plus the torchDF streaming script, with their licence files.
+512 units), the DeepFilterNet3 checkpoint plus the torchDF streaming script, and the RNNoise model (C source, unpacked
+to `models/rnnoise/rnnoise_data.c`), with their licence files. RNNoise is compiled only when that file exists, so run
+`cmake -B build ...` again after the first fetch.
 Licences: `docs/W3_external_sources.md`; models marked ‡ there are research / evaluation only.
 
 DeepFilterNet3 has no streaming ONNX upstream; export it locally (both graphs; about 2 min each). torch and
@@ -89,7 +111,7 @@ Manifests (`data/manifests/*.jsonl`) and derived audio (`data/derived/`), one bu
     python scripts/tune_dev.py [study ...]                                 # optional: tune on syn_dev_* only -> configs/tuned/
     python scripts/gen_w3_configs.py                                       # configs/experiments/w3/*.yaml (+ *_tuned_* if configs/tuned/ exists)
     python -m mapoc.cli run configs/experiments/w3/<cfg>.yaml --results results/w3
-    python -m mapoc.cli run configs/experiments/w3/<cfg>.yaml --results results/w3_timing --workers 1 --limit 16
+    python -m mapoc.cli run configs/experiments/w3/<cfg>.yaml --results results/w3_timing_local --workers 1 --limit 16
     python -m mapoc.cli eval <run dir>...                                  # re-score kept outputs
     python scripts/w3_report.py results/w3 [--by g_array]                  # tables (the "Full tables" of the results doc)
     python -m mapoc.cli compare <run A> <run B> --metrics <...>            # paired deltas, bootstrap CI, win rate

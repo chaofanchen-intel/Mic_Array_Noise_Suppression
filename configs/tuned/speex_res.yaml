@@ -1,0 +1,29 @@
+# written by scripts/tune_dev.py (dev set only; protocol §1.2)
+study: speex_res
+task: aec
+type: speex_mdf_res
+dev_manifest: syn_dev_aec_16k_mic0
+objective:
+- erle_mean
+- near_si_sdr_dt
+guard:
+  metric: near_si_sdr_dt
+  sign: 1
+  tolerance: 1.0
+params:
+  filter_ms: 200
+  echo_suppress_db: -60
+  echo_suppress_active_db: -5
+  noise_suppress_db: -20
+defaults:
+  filter_ms: 200
+  echo_suppress_db: -40
+  echo_suppress_active_db: -15
+  noise_suppress_db: -15
+dev_default:
+  objective: 27.743563341936856
+  near_si_sdr_dt: 6.77508388001948
+dev_tuned:
+  objective: 28.45595250836317
+  near_si_sdr_dt: 6.85871943068991
+runs: 13

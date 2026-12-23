@@ -15,3 +15,6 @@ models/**/*.zip
 models/**/*.bin
 models/**/*.xml
 models/dfn3/DeepFilterNet3/
+models/**/*.tar.gz
+models/rnnoise/rnnoise_data.c
+models/rnnoise/rnnoise_data.h

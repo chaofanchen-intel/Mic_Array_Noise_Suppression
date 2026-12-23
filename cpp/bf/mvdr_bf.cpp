@@ -1,5 +1,5 @@
 // Host wrapper: Beamformer -> kernels/bf_mvdr.h. Types: das | sd (superdirective) | mpdr (mixture covariance) |
-// mvdr (noise covariance, steered) | mvdr_souden / mvdr_rtf (noise + mixture covariance, steering-free).
+// mvdr (noise covariance, steered) | mvdr_souden / mvdr_rtf / gev (noise + mixture covariance, steering-free).
 // Params: noise_cov = spp (default, MCRA speech presence) | oracle (true noise fed via push_noise(), upper bound)
 //         | mask (mask-MVDR, NS/BF hybrid): a single-channel NS (mask_ns = gtcrn | denseunet_ll, any make_ns type)
 //         runs on the undelayed ref mic; its output S^ and the ref mic X are analysed with the BF's own STFT and the
@@ -30,6 +30,7 @@ class MvdrBf : public Beamformer {
       case BF_MPDR: return "mpdr";
       case BF_MVDR: return "mvdr";
       case BF_MVDR_RTF: return "mvdr_rtf";
+      case BF_GEV: return "gev";
       default: return "mvdr_souden";
     }
   }
@@ -61,8 +62,8 @@ class MvdrBf : public Beamformer {
     ns_pad_ = 0;
     mask_ns_.reset();
     if (c.noise_mode == BF_NOISE_MASK) {
-      if (method_ != BF_MVDR && method_ != BF_MVDR_SOUDEN && method_ != BF_MVDR_RTF)
-        throw std::invalid_argument(name() + ": noise_cov=mask needs mvdr | mvdr_souden | mvdr_rtf");
+      if (method_ != BF_MVDR && method_ != BF_MVDR_SOUDEN && method_ != BF_MVDR_RTF && method_ != BF_GEV)
+        throw std::invalid_argument(name() + ": noise_cov=mask needs mvdr | mvdr_souden | mvdr_rtf | gev");
       mask_type_ = p.str("mask_ns", "gtcrn");
       mask_ns_ = make_ns(mask_type_);
       StreamInfo s1{s.fs, s.hop, 1, 0, nullptr};
@@ -116,7 +117,7 @@ class MvdrBf : public Beamformer {
   int latency_samples() const override { return cfg_.hop + delay_; }
   bool supports_shadow() const override { return true; }
   bool wants_oracle_noise() const override {
-    return cfg_.noise_mode == BF_NOISE_ORACLE && (method_ == BF_MVDR || method_ == BF_MVDR_SOUDEN || method_ == BF_MVDR_RTF);
+    return cfg_.noise_mode == BF_NOISE_ORACLE && (method_ == BF_MVDR || method_ == BF_MVDR_SOUDEN || method_ == BF_MVDR_RTF || method_ == BF_GEV);
   }
   void push_noise(const AudioView& noise) override {
     for (int m = 0; m < noise.channels; ++m) nptr_[size_t(m)] = noise.ch(m);
@@ -226,6 +227,7 @@ std::unique_ptr<Beamformer> make_mvdr_bf(const std::string& type) {
   if (type == "mvdr") return std::make_unique<MvdrBf>(BF_MVDR);
   if (type == "mvdr_souden") return std::make_unique<MvdrBf>(BF_MVDR_SOUDEN);
   if (type == "mvdr_rtf") return std::make_unique<MvdrBf>(BF_MVDR_RTF);
+  if (type == "gev") return std::make_unique<MvdrBf>(BF_GEV);   // GEV + BAN (pb_bss), steering-free
   return nullptr;
 }
 

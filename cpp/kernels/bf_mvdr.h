@@ -21,6 +21,13 @@
  *                    w = R_n^-1 h / (h^H R_n^-1 h). Rank-1 projection -> robust to the residue that hurts Souden.
  *                    Bins whose eigenvalue is below rtf_min_lambda (no target) keep their previous weights
  *                    (ref-mic passthrough until the first update).
+ *   BF_GEV         : max-SNR / generalized-eigenvector beamformer with blind analytic normalisation (Warsitz &
+ *                    Haeb-Umbach, IEEE TASLP 2007; Heymann et al., ICASSP 2016; pb_bss get_gev_vector +
+ *                    blind_analytic_normalization). Shares the BF_MVDR_RTF path: the principal generalized eigenvector
+ *                    of (R_y, R_n) is z = (R_n + L I)^-1 h (h = gated RTF, h_ref = 1), so (R_n + L I) z = h and BAN gives
+ *                    w = z sqrt(h^H h / M) / (z^H h) = w_MVDR_RTF * sqrt(mean_m |h_m|^2), with zero target phase at the
+ *                    ref mic (fixes the eigenvector phase ambiguity). Same output SNR per bin as BF_MVDR_RTF; differs
+ *                    only in the per-bin target gain (average-mic instead of ref-mic response: not distortionless).
  * L = loading * tr(R)/M (relative diagonal loading). Weights recomputed every `w_update` frames.
  *
  * Noise covariance R_n (BF_MVDR, BF_MVDR_SOUDEN, BF_MVDR_RTF), noise_mode:
@@ -49,7 +56,7 @@
 extern "C" {
 #endif
 
-enum { BF_DAS = 0, BF_MPDR = 1, BF_SD = 2, BF_MVDR = 3, BF_MVDR_SOUDEN = 4, BF_MVDR_RTF = 5 };
+enum { BF_DAS = 0, BF_MPDR = 1, BF_SD = 2, BF_MVDR = 3, BF_MVDR_SOUDEN = 4, BF_MVDR_RTF = 5, BF_GEV = 6 };
 enum { BF_NOISE_SPP = 0, BF_NOISE_ORACLE = 1, BF_NOISE_MASK = 2 };
 #define BF_MAX_MICS 32
 

@@ -22,6 +22,11 @@ DFN = "https://raw.githubusercontent.com/Rikorose/DeepFilterNet/7b14b895fe7fc42c
 # only used by scripts/export_dfn3.py to build models/dfn3/dfn3_stream.onnx from the official weights
 DTLNAEC = "https://raw.githubusercontent.com/breizhn/DTLN-aec/9d24e128b4f409db18227b8babb343016625921f"
 TORCHDF = "https://raw.githubusercontent.com/grazder/DeepFilterNet/408414f2bdb9ed772580558d1c3ec26c5dc002d7/torchDF"
+# RNNoise (Xiph, code + model BSD-3-Clause; models trained on public CC BY / CC BY-SA speech and the Xiph noise
+# collection). The model ships as C source in a tarball named by its own SHA-256 (rnnoise model_version at the
+# vendored commit 70f1d25, cpp/3rdparty/rnnoise); the build compiles models/rnnoise/rnnoise_data.c when present.
+RNNOISE_HASH = "0a8755f8e2d834eff6a54714ecc7d75f9932e845df35f8b59bc52a7cfe6e8b37"
+RNNOISE = "https://raw.githubusercontent.com/xiph/rnnoise/70f1d256acd4b34a572f999a05c87bf00b67730d"
 
 # (local path, url, checksum) -- sha384 from the pinned OMZ model.yml; sha256 (64 hex) recorded at first download for
 # GitHub files that carry no upstream checksum. Licences: docs/W3_external_sources.md (GTCRN, the Microsoft AEC
@@ -57,7 +62,11 @@ FILES = [
     ("omz/noise-suppression-denseunet-ll-0001/FP16/noise-suppression-denseunet-ll-0001.bin",
      f"{OMZ}/noise-suppression-denseunet-ll-0001/FP16/noise-suppression-denseunet-ll-0001.bin",
      "6758e2bda57379425a0b5d0943a77ab25ffe547acf43075bd3fe948d52b124cd04ca4baf1e4a26909747066b39d060a5"),
+    (f"rnnoise/rnnoise_data-{RNNOISE_HASH}.tar.gz", f"https://media.xiph.org/rnnoise/models/rnnoise_data-{RNNOISE_HASH}.tar.gz",
+     RNNOISE_HASH),
 ]
+# archives to unpack after verification: archive -> members (written next to it, without their directories)
+EXTRACT = {f"rnnoise/rnnoise_data-{RNNOISE_HASH}.tar.gz": ["src/rnnoise_data.c", "src/rnnoise_data.h"]}
 # licence / model card files kept next to the weights (not checksummed upstream)
 NOTICES = [
     ("dfn3/LICENSE-MIT", f"{DFN}/LICENSE-MIT"), ("dfn3/LICENSE-APACHE", f"{DFN}/LICENSE-APACHE"),
@@ -70,6 +79,8 @@ NOTICES = [
     ("ms_aec_icassp2022/baseline_icassp2022_enhance.py", f"{MSAEC}/baseline/icassp2022/enhance.py"),
     ("omz/noise-suppression-denseunet-ll-0001/model.yml", f"{OMZ_SRC}/noise-suppression-denseunet-ll-0001/model.yml"),
     ("omz/noise-suppression-denseunet-ll-0001/README.md", f"{OMZ_SRC}/noise-suppression-denseunet-ll-0001/README.md"),
+    ("rnnoise/COPYING", f"{RNNOISE}/COPYING"), ("rnnoise/README", f"{RNNOISE}/README"),
+    ("rnnoise/datasets.txt", f"{RNNOISE}/datasets.txt"),
 ]
 
 
@@ -102,6 +113,15 @@ def main() -> int:
         ok = digest(p, cs) == cs
         bad += not ok
         print(f"{'OK      ' if ok else 'MISMATCH'} {rel}")
+        if ok and rel in EXTRACT and not verify_only:
+            import tarfile
+            with tarfile.open(p) as tf:
+                for name in EXTRACT[rel]:
+                    out = p.parent / Path(name).name
+                    if not out.exists():
+                        src = tf.extractfile(name)
+                        out.write_bytes(src.read())
+                        print(f"unpack   {out.relative_to(ROOT)}")
     return 1 if bad else 0
 
 

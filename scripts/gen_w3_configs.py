@@ -42,6 +42,10 @@ LICENSE_NOTE = {
     "dtln_aec": "weights: MIT repo incl. TFLite weights, trained on DNS / AEC Challenge data -- RESEARCH/EVAL ONLY "
                 "until legally reviewed",
     "dfn3": "weights: DeepFilterNet3 official, MIT OR Apache-2.0 (code and weights) -- commercial use OK with notices",
+    "rnnoise": "RNNoise (Xiph): code and model BSD-3-Clause, trained on public CC BY / CC BY-SA speech and the Xiph "
+               "noise collection -- commercial use OK with notices (training-data terms: confirm with legal)",
+    "pf": "classical residual-echo post-filter, own code (cpp/kernels/res_pf.c), no weights",
+    "speex_res": "SpeexDSP MDF + preprocess residual-echo suppressor, BSD-3-Clause, no weights",
 }
 
 
@@ -216,6 +220,8 @@ def main() -> None:
           "aec: {impl: cpp, type: pbfdaf_vss, params: {filter_ms: 200, two_path: 0}, align: estimated}\n",
           metrics=("[]", "[erle_per_mic, convergence_time_proxy, dnsmos, latency, perf]"))
     tuned_configs()
+    commercial_configs()
+    p0_gap_configs()
     print(len(list(D.glob("*.yaml"))), "configs")
 
 
@@ -341,6 +347,195 @@ def tuned_configs() -> None:
         write(f"{name}_synaecn16k", "pipeline", m,
               f"pipeline: {{impl: cpp, type: pipeline, steer: {st}, {', '.join(stages)}}}\n", wh,
               note="; ".join([LICENSE_NOTE[k] for k in uses] + ([note] if "mvdr_rtf" in "".join(stages) else [])) or None)
+
+
+def p0_gap_configs() -> None:
+    """The last two design P0 items (design/algorithm_candidates.yaml) that had no module:
+      aec_nlms  : time-domain NLMS (cpp/kernels/aec_nlms.c), the short-tail wiring diagnostic; plain and with the
+                  Geigel double-talk detector; 128 ms filter (not a long-tail baseline -> PBFDAF stays the baseline)
+      GEV (+BAN): the GEV half of ns/bf_mask_mvdr_gev (cpp/kernels/bf_mvdr.c BF_GEV): SPP (classical), the
+                  commercial DF3 / DenseUNet masks and the GTCRN ‡ mask, oracle and estimated steering."""
+    aecc = ("[]", "[erle_per_mic, convergence_time_proxy, dnsmos, latency, perf]")
+    variants = {"nlms": "{filter_ms: 128}", "nlms_geigel": "{filter_ms: 128, geigel_t: 0.5}"}
+    for tag, prm in variants.items():
+        for k, (m, wh) in AEC.items():
+            write(f"aec_{tag}_{k}_mic0", "aec", f"{m}_mic0", f"aec: {{impl: cpp, type: nlms, params: {prm}}}\n",
+                  wh and wh.replace("}", "_mic0}"))
+            if k.endswith("16k"):   # M -> M (6 x 2048 taps) only at 16 kHz
+                write(f"aec_{tag}_{k}", "aec", m, f"aec: {{impl: cpp, type: nlms, params: {prm}}}\n", wh)
+        write(f"aec_{tag}_aecc22_16k_aligned", "aec", "aecc_test_icassp2022_16k",
+              f"aec: {{impl: cpp, type: nlms, params: {prm}, align: estimated}}\n", metrics=aecc)
+    d3, du, gt = LICENSE_NOTE["dfn3"], LICENSE_NOTE["denseunet_ll"], LICENSE_NOTE["gtcrn"]
+    for st in ("oracle", "estimated"):   # classical GEV: MCRA speech presence drives R_n (as bf_mvdr_rtf_*)
+        for k, m in ENH.items():
+            write(f"bf_gev_{st}_{k}", "bf", m, f"bf: {{impl: cpp, type: gev, steer: {st}, params: {{}}}}\n")
+    for k, m in ENH.items():
+        write(f"bf_gev_oracle_oraclenoise_{k}", "bf", m, "bf: {impl: cpp, type: gev, steer: oracle, params: {noise_cov: oracle}}\n")
+    if (p := _tuned("mvdr_rtf")):   # GEV shares the mvdr_rtf covariance / eigenvector path -> same dev-tuned params
+        for k, m in ENH.items():
+            write(f"bf_gev_tuned_estimated_{k}", "bf", m, f"bf: {{impl: cpp, type: gev, steer: estimated, params: {p}}}\n",
+                  note="params: the mvdr_rtf values tuned on syn_dev_* by scripts/tune_dev.py (configs/tuned/mvdr_rtf.yaml)")
+    for k, m in MEETING.items():
+        write(f"bf_gev_estimated_{k}", "bf", m, "bf: {impl: cpp, type: gev, steer: estimated, params: {}}\n",
+              metrics=NO_TRUTH["bf"])
+    masks16 = {"denseunet": ("denseunet_ll", du), "dfn3rs": ("dfn3_rs", d3), "gtcrn": ("gtcrn", gt)}
+    for mk, (ns, lic) in masks16.items():
+        for k in ("synenh16k", "realman16k"):
+            write(f"bf_gev_mask_{mk}_oracle_{k}", "bf", ENH[k],
+                  f"bf: {{impl: cpp, type: gev, steer: oracle, params: {{noise_cov: mask, mask_ns: {ns}}}}}\n", note=lic)
+    write("bf_gev_mask_dfn3_oracle_synenh48k", "bf", ENH["synenh48k"],
+          "bf: {impl: cpp, type: gev, steer: oracle, params: {noise_cov: mask, mask_ns: dfn3}}\n", note=d3)
+    for k in ("synenh16k", "realman16k"):
+        write(f"bf_gev_mask_dfn3rs_maskdoa_{k}", "bf", ENH[k],
+              "bf: {impl: cpp, type: gev, steer: estimated, steer_doa: srp_phat_mask, "
+              "params: {noise_cov: mask, mask_ns: dfn3_rs}}\n", note=d3)
+    for k, m in MEETING.items():
+        write(f"bf_gev_mask_dfn3rs_maskdoa_{k}", "bf", m,
+              "bf: {impl: cpp, type: gev, steer: estimated, steer_doa: srp_phat_mask, "
+              "params: {noise_cov: mask, mask_ns: dfn3_rs}}\n", metrics=NO_TRUTH["bf"], note=d3)
+
+
+def commercial_configs() -> None:
+    """Training-free commercial (licence-clean) AI / hybrid counterparts for every function (W8), next to the
+    research-only (‡) upper bounds already in the grid:
+      NS  : dfn3_rs = DeepFilterNet3 inside a 16 kHz stream (cpp/ns/resample_ns.cpp), the light 16 kHz AI NS
+      DoA : srp_phat_mask = SRP-PHAT weighted by the DF3 speech mask (cpp/doa/gcc_doa.cpp)
+      BF  : mask-MVDR with DenseUNet / DF3 masks (was GTCRN ‡ only); MVDR steered by the mask DoA
+      AEC : residual-echo suppression without research weights: classical post-filter (pf, own), SpeexDSP's
+            suppressor, linear AEC + DF3 / DenseUNet (render-free), and pf + DF3; 1x1 sets as the ‡ cascades
+      chain: the same in structure B (pf on the beam with the shadowed echo estimate) and without BF."""
+    d3, du = LICENSE_NOTE["dfn3"], LICENSE_NOTE["denseunet_ll"]
+    for k in ("synenh16k", "realman16k"):
+        write(f"ns_dfn3_rs_{k}", "ns", ENH[k], "ns: {impl: cpp, type: dfn3_rs, params: {threads: 1}}\n", note=d3)
+    for k, m in MEETING.items():
+        write(f"ns_dfn3_rs_{k}", "ns", m, "ns: {impl: cpp, type: dfn3_rs, params: {threads: 1}}\n",
+              metrics=NO_TRUTH["ns"], note=d3)
+    rn = LICENSE_NOTE["rnnoise"]   # RNNoise: 48 kHz native, rnnoise_rs in the 16 kHz sets
+    for k, m in {"synenh48k": ENH["synenh48k"], "realman48k": "realman_test_sub6_48k"}.items():
+        write(f"ns_rnnoise_{k}", "ns", m, "ns: {impl: cpp, type: rnnoise}\n", note=rn)
+    for k, m in CALLS.items():
+        write(f"ns_rnnoise_{k}", "ns", m, "ns: {impl: cpp, type: rnnoise}\n", metrics=NO_TRUTH["ns"], note=rn)
+    for k in ("synenh16k", "realman16k"):
+        write(f"ns_rnnoise_rs_{k}", "ns", ENH[k], "ns: {impl: cpp, type: rnnoise_rs}\n", note=rn)
+    for k, m in MEETING.items():
+        write(f"ns_rnnoise_rs_{k}", "ns", m, "ns: {impl: cpp, type: rnnoise_rs}\n", metrics=NO_TRUTH["ns"], note=rn)
+    # DoA: mask-weighted SRP-PHAT (tracked default, untracked raw), DF3 mask (dfn3_rs below 48 kHz)
+    for k, m in DOA.items():
+        write(f"doa_srp_phat_mask_{k}", "doa", m, "doa: {impl: cpp, type: srp_phat_mask}\n", note=d3)
+        write(f"doa_srp_phat_mask_raw_{k}", "doa", m,
+              "doa: {impl: cpp, type: srp_phat_mask, params: {track: 0, gate_db: 0}}\n", note=d3)
+    for k in ("synenh16k", "realman16k"):   # ablation: presence-weighted averaging only, no bin weighting
+        write(f"doa_srp_phat_mask_m2_{k}", "doa", DOA[k], "doa: {impl: cpp, type: srp_phat_mask, params: {mask_mode: 2}}\n",
+              note=d3)
+    # BF: mask-MVDR with commercial masks (oracle steering = BF alone), and the fully estimated hybrid
+    masks16 = {"denseunet": ("denseunet_ll", du), "dfn3rs": ("dfn3_rs", d3)}
+    for t in ("mvdr", "mvdr_rtf"):
+        for mk, (ns, lic) in masks16.items():
+            for k in ("synenh16k", "realman16k"):
+                write(f"bf_{t}_mask_{mk}_oracle_{k}", "bf", ENH[k],
+                      f"bf: {{impl: cpp, type: {t}, steer: oracle, params: {{noise_cov: mask, mask_ns: {ns}}}}}\n", note=lic)
+        write(f"bf_{t}_mask_dfn3_oracle_synenh48k", "bf", ENH["synenh48k"],
+              f"bf: {{impl: cpp, type: {t}, steer: oracle, params: {{noise_cov: mask, mask_ns: dfn3}}}}\n", note=d3)
+        for k, m in MEETING.items():
+            write(f"bf_{t}_mask_dfn3rs_maskdoa_{k}", "bf", m,
+                  f"bf: {{impl: cpp, type: {t}, steer: estimated, steer_doa: srp_phat_mask, "
+                  f"params: {{noise_cov: mask, mask_ns: dfn3_rs}}}}\n", metrics=NO_TRUTH["bf"], note=d3)
+    for k in ("synenh16k", "realman16k"):
+        write(f"bf_mvdr_estimated_maskdoa_{k}", "bf", ENH[k],
+              "bf: {impl: cpp, type: mvdr, steer: estimated, steer_doa: srp_phat_mask, params: {}}\n", note=d3)
+        for t in ("mvdr", "mvdr_rtf"):
+            write(f"bf_{t}_mask_dfn3rs_maskdoa_{k}", "bf", ENH[k],
+                  f"bf: {{impl: cpp, type: {t}, steer: estimated, steer_doa: srp_phat_mask, "
+                  f"params: {{noise_cov: mask, mask_ns: dfn3_rs}}}}\n", note=d3)
+    # AEC (1 x 1 sets of the ‡ cascades; 48 kHz with the native DF3; M -> M for the classical suppressors)
+    aecc = ("[]", "[erle_per_mic, convergence_time_proxy, dnsmos, latency, perf]")
+    # pf: dev-tuned params (configs/tuned/res_pf.yaml, scripts/tune_dev.py res_pf) wherever pf is used; pfdef = the
+    # a-priori defaults (ablation, SYN 1x1 only)
+    import yaml
+    tp = D.parents[1] / "tuned" / "res_pf.yaml"
+    pf_kv = {k[4:]: v for k, v in (yaml.safe_load(tp.read_text())["params"] if tp.exists() else {}).items()
+             if k.startswith("res_")}
+    pf_c = "".join(f", res_{k}: {v}" for k, v in pf_kv.items())         # cascade params
+    pf_s = "{" + ", ".join(f"{k}: {v}" for k, v in pf_kv.items()) + "}"   # pipeline res-stage params
+    pfn = LICENSE_NOTE["pf"] + ("; params tuned on syn_dev_aec (configs/tuned/res_pf.yaml)" if pf_kv else "")
+    c16 = {"pbfdaf_pf": (f"{{res: pf{pf_c}}}", pfn),
+           "pbfdaf_dfn3rs": ("{res: none, post: dfn3_rs, post_threads: 1}", d3),
+           "pbfdaf_pf_dfn3rs": (f"{{res: pf{pf_c}, post: dfn3_rs, post_threads: 1}}", d3 + "; " + pfn),
+           "pbfdaf_denseunet": ("{res: none, post: denseunet_ll, post_threads: 1}", du)}
+    c48 = {"pbfdaf_pf": (f"{{res: pf{pf_c}}}", pfn),
+           "pbfdaf_dfn3": ("{res: none, post: dfn3, post_threads: 1}", d3),
+           "pbfdaf_pf_dfn3": (f"{{res: pf{pf_c}, post: dfn3, post_threads: 1}}", d3 + "; " + pfn)}
+    if pf_kv:
+        m, wh = AEC["synaec16k"]
+        write("aec_cascade_pbfdaf_pfdef_synaec16k_mic0", "aec", f"{m}_mic0", "aec: {impl: cpp, type: cascade, params: {res: pf}}\n",
+              wh.replace("}", "_mic0}"), note=LICENSE_NOTE["pf"] + "; a-priori default params (ablation)")
+    for tag, (prm, lic) in c16.items():
+        for k in ("synaec16k", "smard16k"):
+            m, wh = AEC[k]
+            write(f"aec_cascade_{tag}_{k}_mic0", "aec", f"{m}_mic0", f"aec: {{impl: cpp, type: cascade, params: {prm}}}\n",
+                  wh and wh.replace("}", "_mic0}"), note=lic)
+        write(f"aec_cascade_{tag}_aecc22_16k_aligned", "aec", "aecc_test_icassp2022_16k",
+              f"aec: {{impl: cpp, type: cascade, params: {prm}, align: estimated}}\n", metrics=aecc, note=lic)
+    for tag, (prm, lic) in c48.items():
+        for k in ("synaec48k", "smard48k"):
+            m, wh = AEC[k]
+            write(f"aec_cascade_{tag}_{k}_mic0", "aec", f"{m}_mic0", f"aec: {{impl: cpp, type: cascade, params: {prm}}}\n",
+                  wh and wh.replace("}", "_mic0}"), note=lic)
+    sp = LICENSE_NOTE["speex_res"]
+    for k, (m, wh) in AEC.items():
+        write(f"aec_speex_mdf_res_{k}", "aec", m, "aec: {impl: cpp, type: speex_mdf_res, params: {filter_ms: 200}}\n",
+              wh, note=sp)
+        write(f"aec_speex_mdf_res_{k}_mic0", "aec", f"{m}_mic0",
+              "aec: {impl: cpp, type: speex_mdf_res, params: {filter_ms: 200}}\n", wh and wh.replace("}", "_mic0}"), note=sp)
+    write("aec_speex_mdf_res_aecc22_16k_aligned", "aec", "aecc_test_icassp2022_16k",
+          "aec: {impl: cpp, type: speex_mdf_res, params: {filter_ms: 200}, align: estimated}\n", metrics=aecc, note=sp)
+    if (p := _tuned("speex_res")):   # dev-tuned suppression floors (1 x 1 sets)
+        spn = sp + "; params tuned on syn_dev_aec (configs/tuned/speex_res.yaml)"
+        for k in ("synaec16k", "smard16k", "synaec48k", "smard48k"):
+            m, wh = AEC[k]
+            write(f"aec_speex_mdf_res_tuned_{k}_mic0", "aec", f"{m}_mic0", f"aec: {{impl: cpp, type: speex_mdf_res, params: {p}}}\n",
+                  wh and wh.replace("}", "_mic0}"), note=spn)
+        write("aec_speex_mdf_res_tuned_aecc22_16k_aligned", "aec", "aecc_test_icassp2022_16k",
+              f"aec: {{impl: cpp, type: speex_mdf_res, params: {p}, align: estimated}}\n", metrics=aecc, note=spn)
+    for k in ("synaec16k", "smard16k"):   # M -> M (per-mic post-filter)
+        m, wh = AEC[k]
+        write(f"aec_cascade_pbfdaf_pf_{k}", "aec", m, f"aec: {{impl: cpp, type: cascade, params: {{res: pf{pf_c}}}}}\n", wh,
+              note=pfn)
+    # full chains: commercial counterparts of the ‡ DTLN chains (same sets, same steering / BF switch)
+    lin = "{type: pbfdaf_vss, params: {filter_ms: 200}}"
+    pfa = f"{{type: cascade, params: {{res: pf{pf_c}}}}}"
+    nsd = "ns: {type: dfn3_rs, params: {threads: 1}}"
+    pfr = f"res: {{type: pf, params: {pf_s}}}"
+    nsr = "res: {type: nsres_dfn3_rs, params: {threads: 1}}"
+    sw_p = _tuned("bf_switch")
+    sw = f"sw: {{type: gain, params: {sw_p}}}" if sw_p else None
+    common = {   # name: (steer, stages)
+        "pipe_lin_none_dfn3rs": ("estimated", [f"aec: {lin}", "bf: {type: none}", nsd]),
+        "pipe_pf_none_nons": ("estimated", [f"aec: {pfa}", "bf: {type: none}"]),
+        "pipe_pf_none_dfn3rs": ("estimated", [f"aec: {pfa}", "bf: {type: none}", nsd]),
+    }
+    lockb = {
+        "pipeB_lin_mvdr_pf_nons_lockq": ("lock_quiet", [f"aec: {lin}", "bf: {type: mvdr}", pfr]),
+        "pipeB_lin_mvdr_pf_dfn3rs_lockq": ("lock_quiet", [f"aec: {lin}", "bf: {type: mvdr}", pfr, nsd]),
+    }
+    if sw:
+        lockb |= {
+            "pipeB_lin_mvdr_pf_nons_lockq_sw": ("lock_quiet", [f"aec: {lin}", "bf: {type: mvdr}", pfr, sw]),
+            "pipeB_lin_mvdr_pf_dfn3rs_lockq_sw": ("lock_quiet", [f"aec: {lin}", "bf: {type: mvdr}", pfr, sw, nsd]),
+            "pipeB_lin_mvdr_nsdfn3rs_nons_lockq_sw": ("lock_quiet", [f"aec: {lin}", "bf: {type: mvdr}", nsr, sw]),
+        }
+    m, wh = AEC["synaec16k"]
+    for name, (st, stages) in common.items():
+        write(f"{name}_synaec16k", "pipeline", m, f"pipeline: {{impl: cpp, type: pipeline, steer: {st}, {', '.join(stages)}}}\n",
+              wh, note="; ".join(([d3] if "dfn3" in name else []) + ([pfn] if "pf" in name else [])))
+    for name, (st, stages) in (common | lockb).items():
+        write(f"{name}_synaecn16k", "pipeline", "syn_bench_aecn_16k",
+              f"pipeline: {{impl: cpp, type: pipeline, steer: {st}, {', '.join(stages)}}}\n", "{array_id: uca6_r4.63cm}",
+              note="; ".join(([d3] if "dfn3" in name else []) + ([pfn] if "pf" in name else [])))
+        for arr, ak in (("uca6_r4.63cm", "uca6"), ("ula6_d3.5cm", "ula6")):
+            write(f"{name}_synaeci16k_{ak}", "pipeline", "syn_bench_aeci_16k",
+                  f"pipeline: {{impl: cpp, type: pipeline, steer: {st}, {', '.join(stages)}}}\n", f"{{array_id: {arr}}}",
+                  note="; ".join(([d3] if "dfn3" in name else []) + ([pfn] if "pf" in name else [])))
 
 
 if __name__ == "__main__":

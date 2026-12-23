@@ -25,6 +25,9 @@ struct doa_gcc {
   float* grid_az; float* grid_el; /* [G] */
   float* score;        /* [G] */
   float* tdoa_hat;     /* [P] */
+  float* w;            /* [K] per-bin weights of the current frame (mask mode) */
+  float* wbar;         /* [K] running mean of w over active frames */
+  int masked;          /* set_weights was called at least once since init */
   int max_lag;         /* in interpolated samples */
   /* tracker */
   int n_active;                        /* gated-active frames since the last update */
@@ -42,6 +45,7 @@ void doa_gcc_default_cfg(doa_gcc_cfg* c, int fs, int hop, int num_mics, int meth
   c->c_sound = 343.f;
   c->track = 1; c->track_gate_deg = 25.f; c->track_peak_ratio = 0.7f; c->track_smooth = 0.5f;
   c->track_confirm = 3; c->track_hold = 30; c->track_peaks = 4;
+  c->mask_mode = 1;
 }
 
 static int n_el_of(const doa_gcc_cfg* c) {
@@ -65,7 +69,7 @@ size_t doa_gcc_mem_size(const doa_gcc_cfg* c) {
          M * ALIGN16(kstft_mem_size(c->hop)) + ALIGN16(kfft_mem_size((int)L)) + ALIGN16(M * K * sizeof(kcpx)) +
          ALIGN16(P * K * sizeof(kcpx)) + ALIGN16((L / 2 + 1) * sizeof(kcpx)) + ALIGN16(P * L * sizeof(float)) +
          ALIGN16(G * P * sizeof(float)) + ALIGN16(G * P * sizeof(int)) + 3 * ALIGN16(G * sizeof(float)) +
-         ALIGN16(P * sizeof(float));
+         ALIGN16(P * sizeof(float)) + 2 * ALIGN16(K * sizeof(float));
 }
 
 doa_gcc* doa_gcc_init(void* mem, size_t size, const doa_gcc_cfg* c) {
@@ -97,7 +101,10 @@ doa_gcc* doa_gcc_init(void* mem, size_t size, const doa_gcc_cfg* c) {
   s->grid_az = (float*)p; p += ALIGN16(G * sizeof(float));
   s->grid_el = (float*)p; p += ALIGN16(G * sizeof(float));
   s->score = (float*)p; p += ALIGN16(G * sizeof(float));
-  s->tdoa_hat = (float*)p;
+  s->tdoa_hat = (float*)p; p += ALIGN16(P * sizeof(float));
+  s->w = (float*)p; p += ALIGN16(K * sizeof(float));
+  s->wbar = (float*)p;
+  s->masked = 0;
 
   int q = 0;
   for (int i = 0; i < s->M; ++i)
@@ -147,6 +154,8 @@ doa_gcc* doa_gcc_init(void* mem, size_t size, const doa_gcc_cfg* c) {
 void doa_gcc_reset(doa_gcc* s) {
   for (int m = 0; m < s->M; ++m) kstft_reset(s->stft[m]);
   memset(s->C, 0, (size_t)s->P * s->K * sizeof(kcpx));
+  memset(s->wbar, 0, (size_t)s->K * sizeof(float));
+  for (int k = 0; k < s->K; ++k) s->w[k] = 1.f;
   s->frame = 0;
   s->primed = 0;
   s->floor_db = 1e9f;
@@ -264,10 +273,14 @@ static void gcc_of_pair(doa_gcc* s, int pq) {
   const int K = s->K, Lh = s->L / 2 + 1;
   memset(s->Cpad, 0, (size_t)Lh * sizeof(kcpx));
   const kcpx* c = s->C + (size_t)pq * K;
-  for (int k = s->k_lo; k <= s->k_hi; ++k) {
-    const float mag = sqrtf(c[k].r * c[k].r + c[k].i * c[k].i) + 1e-20f;   /* re-whiten the average */
-    s->Cpad[k].r = c[k].r / mag;
-    s->Cpad[k].i = c[k].i / mag;
+  if (s->masked) {   /* mask-weighted average: keep its magnitude (mean weight x coherence) as the bin weight */
+    for (int k = s->k_lo; k <= s->k_hi; ++k) s->Cpad[k] = c[k];
+  } else {
+    for (int k = s->k_lo; k <= s->k_hi; ++k) {
+      const float mag = sqrtf(c[k].r * c[k].r + c[k].i * c[k].i) + 1e-20f;   /* re-whiten the average */
+      s->Cpad[k].r = c[k].r / mag;
+      s->Cpad[k].i = c[k].i / mag;
+    }
   }
   kfft_inverse(s->ifft, s->Cpad, s->r + (size_t)pq * s->L);
 }
@@ -286,7 +299,27 @@ int doa_gcc_process(doa_gcc* s, const float* const* mic, doa_est* out) {
   /* slow noise-floor tracker: fast down, slow up (~ +0.05 dB/frame) */
   s->floor_db = edb < s->floor_db ? edb : s->floor_db + 0.05f;
   const int active = s->cfg.gate_db <= 0.f || edb > s->floor_db + s->cfg.gate_db;
-  if (active) {
+  if (active && s->masked) {   /* c = alpha c + (1 - alpha) v_k phat, v_k = w_k^2 (mode 1) or w_k (mode 2) */
+    const float a = s->primed ? s->alpha : 0.f;
+    for (int k = s->k_lo; k <= s->k_hi; ++k) {
+      s->wbar[k] = s->cfg.mask_mode == 1 ? s->w[k] * s->w[k] : s->w[k];   /* this frame's bin weight */
+    }
+    for (int pq = 0; pq < s->P; ++pq) {
+      const kcpx* xi = s->X + (size_t)s->pair_i[pq] * K;
+      const kcpx* xj = s->X + (size_t)s->pair_j[pq] * K;
+      kcpx* c = s->C + (size_t)pq * K;
+      for (int k = s->k_lo; k <= s->k_hi; ++k) {
+        float re = xi[k].r * xj[k].r + xi[k].i * xj[k].i;
+        float im = xi[k].i * xj[k].r - xi[k].r * xj[k].i;
+        const float mag = sqrtf(re * re + im * im) + 1e-20f;
+        const float b = (1.f - a) * s->wbar[k];
+        c[k].r = a * c[k].r + b * re / mag;
+        c[k].i = a * c[k].i + b * im / mag;
+      }
+    }
+    s->primed = 1;
+    s->n_active++;
+  } else if (active) {
     const float a = s->primed ? s->alpha : 0.f;
     for (int pq = 0; pq < s->P; ++pq) {
       const kcpx* xi = s->X + (size_t)s->pair_i[pq] * K;
@@ -366,4 +399,10 @@ int doa_gcc_process(doa_gcc* s, const float* const* mic, doa_est* out) {
   for (int b = 0; b < 10; ++b) ones += (s->hist >> b) & 1;
   out->conf = (float)ones / 10.f;
   return 1;
+}
+
+void doa_gcc_set_weights(doa_gcc* s, const float* w) {
+  if (!w) return;
+  for (int k = 0; k < s->K; ++k) s->w[k] = w[k] < 0.f ? 0.f : (w[k] > 1.f ? 1.f : w[k]);
+  s->masked = 1;
 }

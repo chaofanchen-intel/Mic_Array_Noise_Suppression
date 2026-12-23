@@ -22,6 +22,16 @@ DFN3_FP16 = REPO / "models/dfn3/dfn3_stream_fp16.onnx"
 ov = pytest.importorskip("openvino")
 
 
+def _has_npu() -> bool:
+    """NPU present? Queried directly: Core().available_devices also enumerates the GPU, and the GPU runtime on some
+    machines aborts the process while doing so (seen with kernel 7.0 / compute-runtime on the PTL 358H)."""
+    try:
+        ov.Core().get_property("NPU", "FULL_DEVICE_NAME")
+        return True
+    except Exception:
+        return False
+
+
 def _upstream(x: np.ndarray) -> np.ndarray:
     """Model README loop: 128-sample patches, states from the previous call (zeros first), output shifted by 'delay'."""
     cm = ov.Core().compile_model(str(XML), "CPU", {"INFERENCE_PRECISION_HINT": "f32", "INFERENCE_NUM_THREADS": 1})
@@ -166,7 +176,7 @@ def test_dfn3_fp16_graph(tmp_path):
     yf = _run(tmp_path / "b", "ns", "dfn3", x[None], fs, params=f"threads=1,model={DFN3_FP16}")[0]
     snr = lambda a, b: 10 * np.log10(np.sum(a ** 2) / np.sum((a - b) ** 2))
     assert snr(y, yf) > 60, snr(y, yf)
-    if "NPU" in ov.Core().available_devices:
+    if _has_npu():
         yn = _run(tmp_path / "c", "ns", "dfn3", x[None], fs, params="device=NPU")[0]   # default: the fp16 graph
         assert snr(y, yn) > 20, snr(y, yn)
 

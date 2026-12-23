@@ -23,7 +23,14 @@
  *                Isolated jumps are rejected as outliers. The first track is acquired the same way.
  *   evidence   : an update interval without any gated-active frame carries no new evidence -> the track is held.
  *   hold       : after track_hold updates without an accepted candidate the track is dropped (no output).
- * The output is the track (valid = 0 while there is none); conf = fraction of recent updates that confirmed it. */
+ * The output is the track (valid = 0 while there is none); conf = fraction of recent updates that confirmed it.
+ *
+ * Optional per-bin weights (mask-weighted SRP / GCC, NS hybrid): doa_gcc_set_weights(w) before a process() call
+ * gives w_k in [0, 1] for that frame (e.g. a speech-presence mask from a neural NS on the ref mic, in this kernel's
+ * STFT framing). Active frames then add v_k * PHAT_k to the pair averages (v = w^2 for mask_mode 1, the default; v = w
+ * for mask_mode 2), and the GCC uses the averages without re-whitening, so each bin counts with its mean weight times
+ * its phase coherence (mask-weighted GCC-PHAT, e.g. Grondin et al.). Without set_weights the kernel is unchanged
+ * (bit-identical). */
 #ifndef MAPOC_DOA_GCC_H
 #define MAPOC_DOA_GCC_H
 #include <stddef.h>
@@ -50,6 +57,7 @@ typedef struct {
   int   track;
   float track_gate_deg, track_peak_ratio, track_smooth;
   int   track_confirm, track_hold, track_peaks;
+  int   mask_mode;       /* 1 | 2, only used once doa_gcc_set_weights() was called (default 1) */
 } doa_gcc_cfg;
 
 typedef struct { float az_deg, el_deg, conf; int valid; } doa_est;
@@ -62,6 +70,8 @@ doa_gcc* doa_gcc_init(void* mem, size_t size, const doa_gcc_cfg* c);
 void   doa_gcc_reset(doa_gcc* s);
 /* mic[m] -> hop samples. Returns 1 when a new estimate was written to *out, else 0. */
 int    doa_gcc_process(doa_gcc* s, const float* const* mic, doa_est* out);
+/* w: hop + 1 weights for the next doa_gcc_process() call (copied); w = NULL leaves the weights as they are. */
+void   doa_gcc_set_weights(doa_gcc* s, const float* w);
 
 #ifdef __cplusplus
 }

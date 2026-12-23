@@ -58,6 +58,25 @@ STUDIES = {
                        # computes its own step, so filter length is the only free parameter here
                        grid={"filter_ms": [80, 100, 120, 150, 200, 250, 300]},
                        defaults={"filter_ms": 200}),
+    # classical residual-echo suppressors after / inside a linear AEC (W8, licence-clean RES), 1 x 1 dev set:
+    # objective ERLE + near-end SI-SDR (double talk); the guard lets the near end lose at most 1 dB against the
+    # defaults. res_pf: pbfdaf_vss -> pf (cascade params res_<k>); speex_res: SpeexDSP MDF + preprocessor floors.
+    "res_pf": dict(task="aec", module={"impl": "cpp", "type": "cascade"},
+                   data={"manifest": "syn_dev_aec_16k_mic0", "where": {"array_id": "uca6_r4.63cm_mic0"}},
+                   eval=AEC_EVAL, objective=["erle_mean", "near_si_sdr_dt"], guard=("near_si_sdr_dt", +1, 1.0),
+                   grid={"res_over": [1, 1.5, 2, 3, 4, 6, 8], "res_gmin_db": [-20, -25, -30, -40, -50],
+                         "res_decay_10ms": [0.3, 0.5, 0.6, 0.7, 0.8, 0.9], "res_dd": [0.8, 0.9, 0.95, 0.98],
+                         "res_leak_min": [0.005, 0.02, 0.05]},
+                   defaults={"res": "pf", "res_over": 2, "res_gmin_db": -30, "res_decay_10ms": 0.6, "res_dd": 0.9,
+                             "res_leak_min": 0.005}),
+    "speex_res": dict(task="aec", module={"impl": "cpp", "type": "speex_mdf_res"},
+                      data={"manifest": "syn_dev_aec_16k_mic0", "where": {"array_id": "uca6_r4.63cm_mic0"}},
+                      eval=AEC_EVAL, objective=["erle_mean", "near_si_sdr_dt"], guard=("near_si_sdr_dt", +1, 1.0),
+                      grid={"echo_suppress_db": [-20, -30, -40, -50, -60],
+                            "echo_suppress_active_db": [-5, -10, -15, -20, -30],
+                            "noise_suppress_db": [-3, -6, -10, -15, -20]},
+                      defaults={"filter_ms": 200, "echo_suppress_db": -40, "echo_suppress_active_db": -15,
+                                "noise_suppress_db": -15}),
     # chain-level: mvdr_rtf inside the full chain (structure B: linear AEC per mic -> BF -> DTLN-aec on the beam) on
     # the low-SNR echo dev set, scored on near-end fidelity (the stand-alone study above maximises SNR gain and lets
     # distortion grow). Starts from the stand-alone tuned values. Params go to the bf stage (params_at).

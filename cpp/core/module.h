@@ -29,6 +29,10 @@ struct Aec : Module {
   // Optional: linear echo estimate of the last block, C channels (nullptr if unsupported).
   virtual const AudioView* echo_estimate() const { return nullptr; }
   virtual bool linear_subtractive() const { return false; }
+  // Post-filter RES stages (type "pf") need the preceding linear stage's echo estimate, aligned with their capture
+  // input: the host points this at a C-channel view before every process_capture() call.
+  virtual bool needs_echo_estimate() const { return false; }
+  virtual void set_echo_estimate(const AudioView* /*yhat*/) {}
 };
 
 struct DoaEstimator : Module {
