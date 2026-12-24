@@ -12,6 +12,7 @@
 #include <stdexcept>
 #include <vector>
 
+#include "core/delay_line.h"
 #include "core/module.h"
 #include "kernels/doa_gcc.h"
 #include "kernels/kstft.h"
@@ -88,9 +89,12 @@ class GccDoa : public DoaEstimator {
     if (ns_) {
       ns_->reset();
       for (auto* k : kst_) kstft_reset(k);
-      dl_.assign(size_t(cfg_.num_mics), std::vector<float>(size_t(delay_), 0.f));
+      dl_.assign(size_t(cfg_.num_mics), DelayLine{});
+      for (auto& d : dl_) d.init(delay_);
       ns_in_.clear();
       ns_out_.assign(size_t(ns_pad_), 0.f);
+      ns_in_.reserve(size_t(ns_block_ + cfg_.hop));   // no allocation in process()
+      ns_out_.reserve(size_t(ns_pad_ + ns_block_ + cfg_.hop));
       wsum_ = 0;
       wn_ = 0;
     }
@@ -131,10 +135,7 @@ class GccDoa : public DoaEstimator {
     }
     if (int(ns_out_.size()) < hop) throw std::logic_error(name() + ": NS output not available (delay too short)");
     for (int m = 0; m < mic.channels; ++m) {
-      auto& d = dl_[size_t(m)];
-      d.insert(d.end(), mic.ch(m), mic.ch(m) + hop);
-      std::copy(d.begin(), d.begin() + hop, dly_.begin() + size_t(m) * hop);
-      d.erase(d.begin(), d.begin() + hop);
+      dl_[size_t(m)].process(mic.ch(m), dly_.data() + size_t(m) * hop, hop);
       ptr_[size_t(m)] = dly_.data() + size_t(m) * hop;
     }
     kstft_analyze(kst_[0], ns_out_.data(), S_.data());
@@ -157,7 +158,7 @@ class GccDoa : public DoaEstimator {
   std::string mask_type_;
   int ref_ = 0, delay_ = 0, ns_block_ = 0, ns_pad_ = 0;
   std::vector<float> ns_in_, ns_out_, ns_buf_, w_, dly_;
-  std::vector<std::vector<float>> dl_;
+  std::vector<DelayLine> dl_;
   std::vector<std::vector<std::byte>> kmem_;
   kstft* kst_[2] = {nullptr, nullptr};
   std::vector<kcpx> S_, X_;

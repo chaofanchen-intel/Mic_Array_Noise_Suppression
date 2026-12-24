@@ -1,6 +1,6 @@
 # 扩展评测数据：DiPCo、AMI、DNS 5、STARSS23
 
-对照[设计数据集指南](../../design/PTL358H_Mic_Array_PoC_Dataset_Guide.html)和[数据授权审计](../W1_Data_Audit_and_Authorization.md)，SYN、RealMAN、LOCATA、SMARD、AECC 覆盖了有参考的受控比较，但不覆盖设计中的真实会议、单麦通话和多类声源定位。以下数据已列入 [评测协议](../W3_eval_protocol.md)（§1、§1.4）；表中“协议 manifest”一列是协议锁定的版本，其余 manifest 仍可用于诊断。四个数据集都没有干净目标，NS / BF 的主指标是 DNSMOS（输出 − 输入）。
+对照[设计数据集指南](../../design/PTL358H_Mic_Array_PoC_Dataset_Guide.html)和[数据授权审计](../Data_Audit_and_Authorization.md)，SYN、RealMAN、LOCATA、SMARD、AECC 覆盖了有参考的受控比较，但不覆盖设计中的真实会议、单麦通话和多类声源定位。以下数据已列入 [评测协议](../Evaluation_Protocol.md)（§1、§1.4）；表中“协议 manifest”一列是协议锁定的版本，其余 manifest 仍可用于诊断。四个数据集都没有干净目标，NS / BF 的主指标是 DNSMOS（输出 − 输入）。
 
 | 数据集 | 补充场景 | 本地构建验证 | 协议 manifest | 许可标记 |
 |---|---|---|---|---|

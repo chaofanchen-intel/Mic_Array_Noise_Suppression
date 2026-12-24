@@ -76,15 +76,20 @@ void res_pf_reset(res_pf* s) {
 }
 
 void res_pf_process(res_pf* s, const float* e, const float* yhat, float* out) {
-  const int K = s->K;
-  const res_pf_cfg* c = &s->cfg;
   kstft_analyze(s->se, e, s->E);
   kstft_analyze(s->sy, yhat, s->Y);
+  res_pf_process_spec(s, s->E, s->Y);
+  kstft_synthesize(s->se, s->E, out);
+}
+
+void res_pf_process_spec(res_pf* s, kcpx* E, const kcpx* Y) {
+  const int K = s->K;
+  const res_pf_cfg* c = &s->cfg;
   /* leak: covariance of the power spectra around their running means (Valin 2007) */
   double cov = 0, var = 0;
   for (int k = 0; k < K; ++k) {
-    const float pe = s->E[k].r * s->E[k].r + s->E[k].i * s->E[k].i;
-    const float py = s->Y[k].r * s->Y[k].r + s->Y[k].i * s->Y[k].i;
+    const float pe = E[k].r * E[k].r + E[k].i * E[k].i;
+    const float py = Y[k].r * Y[k].r + Y[k].i * Y[k].i;
     s->Peh[k] = 0.95f * s->Peh[k] + 0.05f * pe;
     s->Pyh[k] = 0.95f * s->Pyh[k] + 0.05f * py;
     const double de = pe - s->Peh[k], dy = py - s->Pyh[k];
@@ -99,8 +104,8 @@ void res_pf_process(res_pf* s, const float* e, const float* yhat, float* out) {
   s->eta = eta;
   double glog = 0;
   for (int k = 0; k < K; ++k) {
-    const float pe = s->E[k].r * s->E[k].r + s->E[k].i * s->E[k].i;
-    const float py = s->Y[k].r * s->Y[k].r + s->Y[k].i * s->Y[k].i;
+    const float pe = E[k].r * E[k].r + E[k].i * E[k].i;
+    const float py = Y[k].r * Y[k].r + Y[k].i * Y[k].i;
     const float r = eta * py, dl = s->decay * s->lam[k];
     s->lam[k] = r > dl ? r : dl;
     const float lam = c->over * s->lam[k] + 1e-20f;
@@ -111,13 +116,12 @@ void res_pf_process(res_pf* s, const float* e, const float* yhat, float* out) {
     if (s->lam[k] <= 1e-18f) g = 1.f;   /* no echo energy in this bin */
     if (g < s->gmin) g = s->gmin;
     s->g2post[k] = g * g * gamma;
-    s->E[k].r *= g;
-    s->E[k].i *= g;
+    E[k].r *= g;
+    E[k].i *= g;
     glog += 20.0 * log10((double)g);
   }
   s->gsum += glog / K;
   s->gcount++;
-  kstft_synthesize(s->se, s->E, out);
 }
 
 float res_pf_leak(const res_pf* s) { return s->eta; }

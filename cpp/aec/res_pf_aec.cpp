@@ -2,7 +2,8 @@
 // It does not adapt to the far end itself; it needs the preceding linear AEC's echo estimate (set_echo_estimate),
 // which the hosts provide: cascade_aec (yhat = mic - e of a linear-subtractive stage) and the pipeline's structure B
 // (the per-mic estimates passed through the same beamformer weights, process_shadow). Own code, no weights.
-// Params: leak_tau_s, leak_min, decay_10ms, over, dd, gmin_db (kernel defaults if absent). Latency: one hop.
+// Params: leak_tau_s, leak_min, decay_10ms, over, dd, gmin_db (kernel defaults if absent). Latency: one hop; none in
+// the spectral form (process_spectral, on a host's kstft spectra: fused structure B in the pipeline).
 #include <cmath>
 #include <memory>
 #include <stdexcept>
@@ -53,6 +54,10 @@ class ResPfAec : public Aec {
       throw std::logic_error("pf: echo estimate missing or misaligned (host must call set_echo_estimate)");
     if (mic.frames != cfg_.hop) throw std::logic_error("pf: block != prepared hop");
     for (int c = 0; c < mic.channels; ++c) res_pf_process(st_[size_t(c)], mic.ch(c), yhat_->ch(c), mic.ch(c));
+  }
+  bool supports_spectral() const override { return true; }
+  void process_spectral(int c, float* X, const float* Yhat) override {
+    res_pf_process_spec(st_[size_t(c)], reinterpret_cast<kcpx*>(X), reinterpret_cast<const kcpx*>(Yhat));
   }
 
  private:

@@ -1,5 +1,5 @@
 """Beamforming prototype (M -> 1) for the smoke chain: MPDR (MVDR with the mixture covariance, diagonal loading).
-The W3 beamformers are the C++ modules (cpp/bf). Steering vectors are normalised to
+The evaluated beamformers are the C++ modules (cpp/bf). Steering vectors are normalised to
 the reference mic so the distortionless response equals the target image at ``ref_mic`` (matches the
 ``clean_target`` definition and keeps SI-SDR alignment).
 

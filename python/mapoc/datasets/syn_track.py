@@ -33,6 +33,12 @@ Optional keys (absent = original behaviour):
                               # drawn from a separate RNG stream, so the scene itself is unchanged
     balance: [scenario]       # these sample keys cycle through their value list (item k -> value k % len)
                               # instead of a random draw, so every array gets the same counts
+    balance_mode: product     # with several balance keys: item k -> k-th element of their cross product (mixed
+                              # radix), so every combination gets the same count (default: each key k % len)
+    profiles:                 # named bundles of SceneSpec fields, chosen by the sample key `profile`
+      nl20: {speaker_nl_db: -20}            # -> conditions.device_profile and the fields themselves
+    estimate_bulk_delay: true # conditions.est_bulk_delay_ms: whole-file GCC-PHAT render -> ref mic (as for the
+                              # real AEC sets), so experiments can use align: estimated
 List files may contain paths relative to the data root.
 """
 from __future__ import annotations
@@ -96,8 +102,19 @@ def _make_item(ctx: dict, array_id: str, k: int, seed: int) -> Item:
     geom = ArrayGeometry.load(REPO / "configs" / "arrays" / f"{array_id}.yaml")
     r = np.random.default_rng(seed)
     s = {key: _draw(r, v) for key, v in cfg.get("sample", {}).items()}
-    for key in cfg.get("balance", []):               # cycle through the list instead of random draw (per array)
-        s[key] = cfg["sample"][key][k % len(cfg["sample"][key])]
+    bal = cfg.get("balance", [])
+    if cfg.get("balance_mode") == "product":
+        rem = k
+        for key in bal:                              # mixed radix over the balanced keys
+            vals = cfg["sample"][key]
+            s[key] = vals[rem % len(vals)]
+            rem //= len(vals)
+    else:
+        for key in bal:                              # cycle through the list instead of random draw (per array)
+            s[key] = cfg["sample"][key][k % len(cfg["sample"][key])]
+    profile = s.pop("profile", None)
+    if profile is not None:
+        s.update(cfg["profiles"][profile] or {})
     scen = s.pop("scenario", "double_talk") if int(s.get("num_refs", 0)) else "near_only"
     far_on, near_on = SCENARIOS[scen]
     spec = SceneSpec(fs=fs, duration_s=cfg.get("duration_s", 8), seed=seed, far_on_s=far_on, near_on_s=near_on,
@@ -140,6 +157,13 @@ def _make_item(ctx: dict, array_id: str, k: int, seed: int) -> Item:
         cond["path_change_sample"] = scene["meta"]["path_change_sample"]
     if cfg.get("noise_per_scene") or cfg.get("noise_label"):
         cond["noise_type"] = cfg.get("noise_label", "file_list")
+    if profile is not None:
+        cond.update(device_profile=profile, speaker_nl_db=spec.speaker_nl_db, ref_delay_ms=spec.ref_delay_ms,
+                    clock_drift_ppm=spec.clock_drift_ppm)
+    if cfg.get("estimate_bulk_delay") and spec.num_refs:
+        from mapoc.datasets._common import gcc_phat_delay
+        d, conf = gcc_phat_delay(scene["render_ref"][0], scene["mic"][spec.ref_mic], max_lag=fs, min_lag=-fs // 20)
+        cond.update(est_bulk_delay_ms=d * 1000.0 / fs, est_bulk_delay_conf=round(conf, 1))
     return Item(
         dataset="syn", release=cfg["name"], split=cfg.get("split", "test"), item_id=item_id,
         license="derived from public sources (see sources in spec)", real_or_sim="synthetic",

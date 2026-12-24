@@ -1734,7 +1734,7 @@
             </section>
             <section id="measure">
                 <h2>06　读实测，别只看最高分</h2>
-                <p>摘自 <a href="W3_baseline_results.md">W3 实测汇总</a>和<a href="../results/p0_paired_compare.md">P0
+                <p>摘自 <a href="Benchmark_Results.md">W3 实测汇总</a>和<a href="../results/paired_compare_design_p0.md">P0
                         同样本配对表</a>，非本次重新跑分。SYN 是合成场景，RealMAN
                     是真实录音数据集。它们都不证明目标设备实物阵列上的端到端效果。</p>
                 <h3>降噪 · 先检查输入电平</h3>
@@ -1891,7 +1891,7 @@
                     </tr>
                 </table>
                 <h3>从实验配置读到源码</h3>
-                <p>以下均相对 <code>configs/experiments/w3/</code>。文件名描述实验组合，不是新增模型数。先看参数，再沿工厂到封装、内核和测试。</p>
+                <p>以下均相对 <code>configs/experiments/benchmark/</code>。文件名描述实验组合，不是新增模型数。先看参数，再沿工厂到封装、内核和测试。</p>
                 <table>
                     <tr>
                         <th>实验配置</th>
@@ -1938,8 +1938,8 @@
                 <p><b>尚待验证：</b>FDKF（设计 P1）、需要训练的 AI 定位与残余回声抑制模型，以及 358H 实机阵列数据。现有掩码辅助定位不等于已训练的 AI 定位，Cross3D
                     等候选未计入已实现方法。</p>
                 <p>数据与限制：<a href="PTL358H_Mic_Array_PoC_Progress_Report.html#r-p0">进展报告 7.8</a>、<a
-                        href="W3_baseline_results.md">W3 实测汇总</a>、<a href="../results/p0_paired_compare.md">P0
-                        配对比较</a>、<a href="W3_external_sources.md">外部实现与许可</a>。配置存在不代表效果达标或获准商用。</p>
+                        href="Benchmark_Results.md">W3 实测汇总</a>、<a href="../results/paired_compare_design_p0.md">P0
+                        配对比较</a>、<a href="External_Sources.md">外部实现与许可</a>。配置存在不代表效果达标或获准商用。</p>
                 <p>原理延伸：Cohen 与 Berdugo（2001，OM-LSA）、Cohen（2003，IMCRA）、Souden 等（2010，参考麦形式）、Markovich-Golan 与
                     Gannot（2015，RTF）、Valin（2007，双讲学习率）。模型出处及权重条款以各封装文件头和上游版本为准。</p>
                 <a href="#top">返回阅读地图 ↑</a>

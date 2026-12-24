@@ -1,0 +1,49 @@
+# Real-device readiness: SYN-AECX device-effect stress set. Same material and room sampling as syn_bench_aec
+# (LibriSpeech test-clean near/far, disjoint speakers, CC BY 4.0; MUSAN free-sound background, public domain), plus
+# what a real device puts between the render reference and the echo (python/mapoc/datasets/synth.py SceneSpec):
+#   loudspeaker distortion (speaker_nl_db, with a 150 Hz low cut), bulk delay (ref_delay_ms), clock drift (ppm).
+# Profiles are balanced against the scenario (balance_mode: product): 6 profiles x 3 scenarios x 4 items on uca6.
+# All parameters are a-priori choices (not fitted to any result):
+#   linear   no device effect (control, = syn_bench_aec conditions)
+#   nl30     distortion -30 dB (good small loudspeaker, ~3 % THD)
+#   nl20     distortion -20 dB (loud / cheap loudspeaker, ~10 % THD)
+#   delay250 echo 250 ms behind the reference (longer than the 100 / 200 ms linear filters; OS audio stacks)
+#   drift50  50 ppm capture-vs-render clock drift (separate crystals; 0.5 ms over the 10 s clip)
+#   device   all at once, moderate: distortion -25 dB, 120 ms delay, 20 ppm drift
+# 16 kHz: python -m mapoc.cli derive syn configs/synth/syn_bench_aecx.yaml   (then the mic0 view for 1x1)
+name: syn_bench_aecx
+license_class: commercial_ok
+fs: 16000
+source_fs: 16000
+arrays: [uca6_r4.63cm]
+n_items_per_array: 72
+seed: 3191
+duration_s: 10
+workers: 8
+balance: [scenario, profile]
+balance_mode: product
+estimate_bulk_delay: true
+noise_per_scene: 1
+noise_label: musan_background
+sources:
+  near: lists/librispeech_test-clean_near_bench_rel.txt
+  far: lists/librispeech_test-clean_far_bench_rel.txt
+  noise: lists/musan_noise_background_bench.txt
+profiles:
+  linear: {}
+  nl30: {speaker_nl_db: -30}
+  nl20: {speaker_nl_db: -20}
+  delay250: {ref_delay_ms: 250}
+  drift50: {clock_drift_ppm: 50}
+  device: {speaker_nl_db: -25, ref_delay_ms: 120, clock_drift_ppm: 20}
+sample:
+  rt60_s: [0.2, 0.3, 0.4, 0.5, 0.6]
+  snr_db: [20, 30]             # vs near-end (vs echo = ENR for far-end-only scenes)
+  ser_db: [-10, -5, 0, 5]
+  noise_kind: [diffuse]
+  talker_az_deg: "range:-180,180"
+  talker_el_deg: "range:0,20"
+  talker_dist_m: "range:0.7,1.5"
+  num_refs: [1]
+  scenario: [far_st, far_st_then_dt, double_talk]
+  profile: [linear, nl30, nl20, delay250, drift50, device]

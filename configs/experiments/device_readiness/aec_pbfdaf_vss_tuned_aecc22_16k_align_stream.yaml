@@ -1,0 +1,8 @@
+# real-device readiness: render alignment ablation on the AEC Challenge 2022 real clips (1x1).
+# align: none = raw render; stream = causal streaming bulk-delay estimate (cpp/frontend/render_align.h);
+# the offline whole-file estimate (align: estimated) is results/benchmark/*_aec_pbfdaf_vss_tuned_aecc22_16k_aligned.
+task: aec
+name: aec_pbfdaf_vss_tuned_aecc22_16k_align_stream
+data: {manifest: aecc_test_icassp2022_16k}
+aec: {impl: cpp, type: pbfdaf_vss, params: {filter_ms: 100}, align: stream}
+eval: {required: [], optional: [erle_per_mic, convergence_time_proxy, dnsmos, latency, perf]}

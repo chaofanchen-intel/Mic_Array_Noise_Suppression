@@ -6,6 +6,6 @@ Minimal NumPy implementations kept for three purposes only:
   of the RealMAN / LOCATA adapters;
 - `aec.PbfdafAec`: reference for the C++ PBFDAF parity test (`tests/python/test_cpp_parity.py`).
 
-Their scores are **not** algorithm results. The W3 baselines are the C++ modules in `cpp/` (see
-`docs/W3_baseline_results.md`). `PbfdafAec` has no step-size control or double-talk detector and is unstable
+Their scores are **not** algorithm results. The evaluated baselines are the C++ modules in `cpp/` (see
+`docs/Benchmark_Results.md`). `PbfdafAec` has no step-size control or double-talk detector and is unstable
 with speech reference + noise; do not tune it.

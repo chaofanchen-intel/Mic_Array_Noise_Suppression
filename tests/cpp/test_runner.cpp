@@ -1,4 +1,4 @@
-// Runner contract tests required in W2 (architecture v2 §5): non-divisible block length, file tail,
+// Runner contract tests (architecture v2 §5): non-divisible block length, file tail,
 // reference interruption. Each checks output time alignment (after latency compensation) and length.
 #include <gtest/gtest.h>
 
@@ -7,6 +7,7 @@
 #include <vector>
 #include <deque>
 #include <filesystem>
+#include <unistd.h>
 
 #include "core/wav_io.h"
 #include "io/sources.h"
@@ -17,14 +18,23 @@ using namespace mapoc;
 
 namespace {
 
-std::string make_wav(const std::string& name, int ch, int64_t n, int fs, float scale = 1.f) {
-  std::vector<float> x(size_t(ch) * n);
-  for (int c = 0; c < ch; ++c)
-    for (int64_t i = 0; i < n; ++i) x[size_t(c) * n + i] = scale * std::sin(0.01f * float(i) * float(c + 1)) + 1e-4f * float(i % 97);
-  auto p = (std::filesystem::temp_directory_path() / name).string();
-  write_wav(p, x.data(), ch, n, fs);
-  return p;
-}
+// Temporary WAV, unique per process and test (ctest -j runs every test in its own process, in parallel), removed
+// when the test ends.
+struct TempWav {
+  std::string path;
+  TempWav(const std::string& name, int ch, int64_t n, int fs, float scale = 1.f) {
+    std::vector<float> x(size_t(ch) * n);
+    for (int c = 0; c < ch; ++c)
+      for (int64_t i = 0; i < n; ++i) x[size_t(c) * n + i] = scale * std::sin(0.01f * float(i) * float(c + 1)) + 1e-4f * float(i % 97);
+    const auto* t = ::testing::UnitTest::GetInstance()->current_test_info();
+    const std::string tag = std::to_string(::getpid()) + "_" + (t ? std::string(t->test_suite_name()) + "." + t->name() : "x");
+    path = (std::filesystem::temp_directory_path() / ("mapoc_" + tag + "_" + name)).string();
+    write_wav(path, x.data(), ch, n, fs);
+  }
+  ~TempWav() { std::error_code ec; std::filesystem::remove(path, ec); }
+  TempWav(const TempWav&) = delete;
+  TempWav& operator=(const TempWav&) = delete;
+};
 
 // Identity module with an artificial integer delay `latency` and native block `block`.
 struct DelayFn {
@@ -42,9 +52,9 @@ struct DelayFn {
 };
 
 void check_identity(int hop, int block, int latency, int64_t n) {
-  auto path = make_wav("runner_in.wav", 3, n, 16000);
-  WavSource src(path);
-  WavData ref = read_wav(path);
+  TempWav tw("runner_in.wav", 3, n, 16000);
+  WavSource src(tw.path);
+  WavData ref = read_wav(tw.path);
   Runner r(src, nullptr, hop);
   std::vector<float> out;
   DelayFn fn{latency, {}};
@@ -65,8 +75,10 @@ TEST(Runner, BlockSmallerThanHop) { check_identity(480, 128, 64, 7777); }
 
 TEST(Runner, RefUnderrunIsFlaggedAndCounted) {
   const int64_t n = 16000;
-  auto mp = make_wav("runner_mic.wav", 2, n, 16000);
-  auto rp = make_wav("runner_ref.wav", 1, n, 16000);
+  TempWav mp_tw("runner_mic.wav", 2, n, 16000);
+  const std::string mp = mp_tw.path;
+  TempWav rp_tw("runner_ref.wav", 1, n, 16000);
+  const std::string rp = rp_tw.path;
   WavSource mic(mp), ref(rp);
   ref.simulate_gap(4000, 4800);  // 800 samples missing -> 5 hops of 160
   Runner r(mic, &ref, 160);
@@ -89,8 +101,10 @@ TEST(Runner, RefUnderrunIsFlaggedAndCounted) {
 }
 
 TEST(Runner, ShortReferenceAtEofIsCounted) {
-  auto mp = make_wav("runner_mic2.wav", 1, 16000, 16000);
-  auto rp = make_wav("runner_ref2.wav", 1, 12000, 16000);
+  TempWav mp_tw("runner_mic2.wav", 1, 16000, 16000);
+  const std::string mp = mp_tw.path;
+  TempWav rp_tw("runner_ref2.wav", 1, 12000, 16000);
+  const std::string rp = rp_tw.path;
   WavSource mic(mp), ref(rp);
   Runner r(mic, &ref, 160);
   std::vector<float> out;

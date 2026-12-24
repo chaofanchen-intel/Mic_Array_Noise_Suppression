@@ -438,7 +438,7 @@
             <p class="small">MIC ARRAY NOISE SUPPRESSION PoC · PTL 358H · 阶段工作报告</p>
             <h1>麦克风阵列音频处理 PoC：已完成的工作、结论与下一步</h1>
             <p>降噪（NS）· 声源定位（DoA）· 波束形成（BF）· 回声消除（AEC）及其组合链路的算法精度、延迟与算力评估</p>
-            <p class="small">数据截至 2026-12-14 · 代码仓库提交 90dc1f8 · 全部为离线（文件输入）评测，未接入 358H 实物采集</p>
+            <p class="small">数据截至 2026-12-24 · 代码仓库提交 e9d7ef7 及其后的工作区改动 · 全部为离线（文件输入）评测，另含按声卡节拍送帧的实时测试；未接入 358H 实物采集</p>
         </header>
 
         <nav class="toc" aria-labelledby="contents">
@@ -468,6 +468,8 @@
                         <li><a href="#r-tune">参数调优</a></li>
                         <li><a href="#r-free">免训练补齐：传统与可商用 AI</a></li>
                         <li><a href="#r-p0">设计 P0 补齐：NLMS 与 GEV</a></li>
+                        <li><a href="#r-device">实录就绪：回声路径延迟对齐、设备效应、实录流程、实时测试</a></li>
+                        <li><a href="#r-opt">实现优化</a></li>
                     </ul>
                 </li>
                 <li><a href="#latency">延迟与算力</a></li>
@@ -487,15 +489,15 @@
         <div class="kpis">
             <div class="kpi"><b>423</b><span>个实验配置，覆盖 4 项功能 × 传统 / AI / 混合算法 × 16 / 48 kHz</span></div>
             <div class="kpi"><b>12 组</b><span>评测数据（真实录音 8 个数据集 + 合成 4 组），已落盘评测数据约 0.3 TB</span></div>
-            <div class="kpi"><b>32 ms</b><span>推荐完整链路（线性 AEC → MVDR → 神经残余回声抑制）的算法延迟，实测</span></div>
-            <div class="kpi"><b>147 项</b><span>自动测试（114 Python + 33 C++），含延迟声明与实测一致性检查</span></div>
+            <div class="kpi"><b>40 ms</b><span>推荐完整链路（线性 AEC → MVDR → 神经残余回声抑制）的算法延迟（8 ms 块长 + 32 ms 附加延迟，实测；术语见 8.1 节）</span></div>
+            <div class="kpi"><b>166 项</b><span>自动测试（123 Python + 43 C++，可并行运行），另有逐模块附加延迟声明与实测一致性检查</span></div>
         </div>
 
         <h3>主要结论</h3>
         <ol>
             <li><strong>降噪：AI 模型明显优于传统方法，且有可商用的选择。</strong>
                 合成数据（16 kHz）上，传统最优 OM-LSA 的 SI-SDR 提升为 3.9 dB，GTCRN（研究用途）为 6.1 dB。
-                真实录音（RealMAN，48 kHz）上，可商用的 DeepFilterNet3 比 OM-LSA 再高 2.2 dB（4.5 对 2.3 dB），算法延迟 30 ms，单个 P 核占用约 6 %。<strong>推荐 DeepFilterNet3。</strong></li>
+                真实录音（RealMAN，48 kHz）上，可商用的 DeepFilterNet3 比 OM-LSA 再高 2.2 dB（4.5 对 2.3 dB），算法延迟 40 ms，单个 P 核占用约 6 %。<strong>推荐 DeepFilterNet3。</strong></li>
             <li><strong>声源定位：传统 SRP-PHAT 已可用，但依赖阵列孔径与场景。</strong>
                 SRP-PHAT 的平均方位误差：典型样本（所有样本的中位数）合成 7.3°、RealMAN 9.6°；LOCATA 的均值约 6°；误差在 10° 以内的帧占 70–90 %。4 麦小环阵明显更差（平均误差 41°），运动或多人同时说话时跟踪器会拖后腿。免训练的混合方案（DF3 掩码加权 SRP-PHAT）在 RealMAN 上把平均误差从 23.8° 降到 13.2°；需训练的 AI 定位尚未做。</li>
             <li><strong>波束形成：增益有限，且依赖噪声统计的估计质量。</strong>
@@ -507,15 +509,21 @@
                 只有噪声和回声时，波束形成反而损失近端语音，最优链路是 AEC → NS（不用 BF）。
                 出现一个同时说话的干扰人时，BF 才有价值：干扰较强（SIR 0 dB）时近端 SI-SDR 提高约 2 dB；给 BF 加上“按实测增益自动混合”的开关后，所有 SIR 下都不低于不用 BF，总体 +1.1 dB。
                 前提是波束方向要对准目标，用“唤醒词锁定方向”可以做到，连续估计方向则不行。</li>
-            <li><strong>延迟已测并写入协议。</strong>
-                各模块的算法延迟见<a href="#latency">第 8 节</a>：传统算法 0–10 ms，AI 降噪 16–30 ms，AI 回声抑制 10–24 ms；
-                推荐链路算法延迟 32 ms（另加一个处理块的缓冲，8–10 ms）。所有 AI 模型在单个 P 核上都满足实时，DenseUNet LL 余量最小。</li>
+            <li><strong>延迟已测并写入协议。</strong>本报告统一用行业口径的<strong>算法延迟 = 块长 + 附加延迟</strong>（定义见 <a href="#lat-terms">8.1 节</a>）。
+                各模块算法延迟：传统算法 10–20 ms，AI 降噪 30–44 ms，AI 回声抑制 20–32 ms；
+                推荐链路算法延迟 40 ms（8 ms 块长 + 32 ms 附加延迟）。所有 AI 模型的计算耗时在单个 P 核上都小于块长（满足实时），DenseUNet LL 余量最小。</li>
             <li><strong>免训练补齐后，每项功能都有传统与可商用 AI 两套方案</strong>（<a href="#r-free">7.7 节</a>）。
                 可商用 AI 在部分场景已超过研究用途模型：16 kHz 降噪 dfn3_rs 在 RealMAN 上比 GTCRN ‡ 高 2.3 dB；mvdr_rtf + DF3 掩码在 RealMAN 上信噪比增益 6.7 dB（GTCRN ‡ 掩码 1.8 dB）；DF3 掩码让 SRP-PHAT 在 RealMAN 上误差从 23.8° 降到 13.2°。
-                回声方面，新写的传统后置滤波 pf 让<strong>全传统、可商用的结构 B 链路在有干扰人声时与 DTLN ‡ 链路持平</strong>（近端 4.6 对 4.1 dB，ERLE 13.5 对 14.4 dB），只占单核 3.5 %、延迟 20 ms；
+                回声方面，新写的传统后置滤波 pf 让<strong>全传统、可商用的结构 B 链路在有干扰人声时与 DTLN ‡ 链路持平</strong>（近端 4.6 对 4.1 dB，ERLE 13.5 对 14.4 dB），只占单核 3.5 %、算法延迟 30 ms（融合形式 20 ms，<a href="#r-opt">7.10 节</a>）；
                 剩下的差距在低信噪比噪声下（近端落后约 5 dB），这一块需要训练许可干净的 RES 才能补上。</li>
             <li><strong>设计中标为 P0 的算法已全部实现</strong>（需训练的 AI 定位除外，<a href="#r-p0">7.8 节</a>）。最后补上的两项：NLMS 回声消除（短滤波接线诊断用，单讲 ERLE 与 pbfdaf 相当，但无双讲控制时近端被破坏，不作基线）；
                 GEV 波束形成（mask-MVDR/GEV 中的 GEV 一支）。<strong>GEV 用调优参数后在 RealMAN 上信噪比增益 10.1 dB</strong>，比调优 mvdr_rtf 高 2.0 dB、比 mvdr_rtf + DF3 掩码高 3.4 dB，纯传统、只占单核 1.4 %；代价是目标失真更大（ESTOI −0.06），所以要可懂度时仍推荐 mvdr_rtf + DF3 掩码。</li>
+            <li><strong>为 358H 实录做好了准备</strong>（<a href="#r-device">7.9 节</a>）：新写的回声路径延迟（播放参考 → 麦克风）流式估计在 AEC Challenge 真实录音上 32/32 条锁定（中位 1.8 s），与离线整文件估计相差中位 3 ms；
+                设备效应压力集表明扬声器失真（到 −20 dB）不限制线性 AEC，超出滤波器长度的回声路径延迟必须对齐（流式对齐锁定后与离线一致），<strong>时钟漂移是传统链路最大的未解决风险</strong>（50 ppm 使线性 AEC 少 5.8 dB ERLE）；
+                实录协议、实录数据接入与一键重跑已就绪；按声卡节拍送帧的实时测试中，空闲时所有链路单核都不超时，满载时神经链路会超时（需实时调度）。</li>
+            <li><strong>实现优化</strong>（<a href="#r-opt">7.10 节</a>）：结构 B 的后置滤波与 BF 开关并入波束形成的 STFT 域，<strong>可商用链路算法延迟 30 → 20 ms，质量不变</strong>；
+                NPU 默认开启 turbo，按 10 ms 节拍运行时 NPU 每块计算耗时减半（DTLN 3.0 → 1.6 ms）；线性 AEC 增加交替约束（AUMDF）选项，计算耗时降为 1/3、ERLE +1 dB，但近端 −0.2 至 −0.5 dB，默认不启用。
+                其余不改变输出的优化逐字节核对与原结果一致。并行运行测试时偶发失败的问题已修复；代码、配置与文档中以进度阶段编号命名的目录与文件已改为描述性名称（如 <code>configs/experiments/benchmark</code>）。</li>
         </ol>
 
         <div class="warn">
@@ -524,7 +532,7 @@
                 <li>回声与波束形成相关的结论<strong>主要来自合成数据</strong>：公开的真实多麦回声录音只有 SMARD 和 AEC Challenge，它们的许可状态为“未声明”，只能内部对照。真实的 358H 阵列录音尚未获得。</li>
                 <li>GTCRN、Microsoft AEC、DTLN-aec 三个 AI 模型的权重为<strong>研究用途</strong>（报告中以 ‡ 标注）。推荐链路中的神经回声抑制目前用的就是 DTLN-aec，产品化前需要替换为许可干净的方案。免训练的可商用替代（传统后置滤波 pf，或 pf + DF3）已经实现并评测，在有干扰人声时与 DTLN ‡ 持平，在低信噪比噪声下仍落后（见<a href="#r-free">7.7 节</a>与<a href="#next">第 10 节</a>）。</li>
                 <li>所有评测是离线、静态麦克风阵列；358H 的真实麦数、几何和播放参考通道数尚未提供，现用标准 4 / 6 / 8 麦圆阵与 6 麦线阵代替。</li>
-                <li>实时性是“单个 CPU 线程上的处理耗时 + 算法延迟”，不含硬件采集链路（PDM / SoundWire / ALSA）的延迟，端到端延迟需实物测量。</li>
+                <li>实时性指标是“单个 CPU 线程上的计算耗时”与“算法延迟”，不含硬件采集 / 播放链路（PDM / SoundWire / ALSA）的缓冲；端到端延迟需实物测量。</li>
             </ul>
         </div>
 
@@ -535,7 +543,7 @@
                     <th>功能</th>
                     <th>推荐 / 最优方案</th>
                     <th>效果（代表性数字）</th>
-                    <th>算法延迟</th>
+                    <th>算法延迟<br><span class="small">（块长 + 附加）</span></th>
                     <th>算力（单 P 核）</th>
                     <th>许可</th>
                 </tr>
@@ -543,7 +551,7 @@
                     <td>降噪 NS</td>
                     <td>DeepFilterNet3（48 kHz）；16 kHz 备选 DenseUNet LL；传统兜底 OM-LSA</td>
                     <td>RealMAN：SI-SDR 提升 4.5 dB（OM-LSA 2.3 dB）；DNSMOS 总分 +0.92</td>
-                    <td class="n">30 ms</td>
+                    <td class="n">40 ms<span class="small">（10 + 30）</span></td>
                     <td class="n">占实时 5.3 %</td>
                     <td><span class="tag ok">MIT / Apache-2.0</span></td>
                 </tr>
@@ -551,7 +559,7 @@
                     <td>定位 DoA</td>
                     <td>SRP-PHAT + 单目标跟踪</td>
                     <td>典型样本平均误差 7.3°（合成）/ 9.6°（RealMAN）；10° 内命中 78 % / 70 %</td>
-                    <td class="n">无音频延迟；方向响应约 0.3–0.6 s<sup>*</sup></td>
+                    <td class="n">不适用（不输出音频）；方向跟踪滞后约 0.3–0.6 s<sup>*</sup></td>
                     <td class="n">约 3–5 %（48 kHz，含跟踪）</td>
                     <td><span class="tag ok">自研</span></td>
                 </tr>
@@ -559,7 +567,7 @@
                     <td>波束形成 BF</td>
                     <td>MVDR（语音存在概率估计噪声）；小孔径用 mvdr_rtf</td>
                     <td>信噪比增益：合成 +1.8 dB，真实 +3.3 dB</td>
-                    <td class="n">10 ms</td>
+                    <td class="n">20 ms<span class="small">（10 + 10）</span></td>
                     <td class="n">约 3–6 %（48 kHz，含 DoA 跟踪）</td>
                     <td><span class="tag ok">自研</span></td>
                 </tr>
@@ -567,7 +575,7 @@
                     <td>回声消除 AEC</td>
                     <td>线性 PBFDAF + 神经残余回声抑制（DTLN-aec）</td>
                     <td>回声抑制 31.2 dB，双讲近端 13.3 dB（单路 1×1，合成）</td>
-                    <td class="n">24 ms</td>
+                    <td class="n">32 ms<span class="small">（8 + 24）</span></td>
                     <td class="n">占实时 约 15 %（1 路）</td>
                     <td><span class="tag nc">‡ 研究用途</span></td>
                 </tr>
@@ -575,7 +583,7 @@
                     <td>AEC（可商用替代）</td>
                     <td>PBFDAF → 传统后置滤波 pf（保近端）；或 PBFDAF → pf → dfn3_rs（压回声）</td>
                     <td>pf：ERLE 22.2 dB，双讲近端 12.2 dB；+dfn3_rs：ERLE 47.6 dB（AEC Challenge 29.6，与 DTLN ‡ 持平），双讲近端 5.3 dB</td>
-                    <td class="n">10 / 44 ms</td>
+                    <td class="n">20 / 54 ms<span class="small">（10 + 10 / 10 + 44）</span></td>
                     <td class="n">0.6 % / 6.4 %（1 路）</td>
                     <td><span class="tag ok">自研 / + MIT / Apache-2.0</span></td>
                 </tr>
@@ -583,7 +591,7 @@
                     <td>完整链路</td>
                     <td>结构 B：逐麦线性 AEC → MVDR（唤醒词锁定方向）→ 波束上神经 RES（含参考麦支路与自动混合）</td>
                     <td>有干扰人声时近端 SI-SDR 比不用 BF 高 1.1 dB；无干扰时仅低 0.8 dB</td>
-                    <td class="n">32 ms</td>
+                    <td class="n">40 ms<span class="small">（8 + 32）</span></td>
                     <td class="n">RTF 0.35（占 35 %）</td>
                     <td><span class="tag nc">‡ 研究用途</span></td>
                 </tr>
@@ -591,14 +599,14 @@
                     <td>完整链路（可商用替代）</td>
                     <td>同一结构 B，RES 换成传统后置滤波 pf（含 BF 开关）</td>
                     <td>有干扰人声时与 DTLN ‡ 链路持平（近端 4.6 对 4.1 dB，ERLE 13.5 对 14.4 dB）；0–10 dB 噪声下近端落后约 5 dB</td>
-                    <td class="n">20 ms</td>
+                    <td class="n">30 ms<span class="small">（10 + 20）</span>；融合形式 20 ms</td>
                     <td class="n">RTF 0.035（占 3.5 %）</td>
                     <td><span class="tag ok">自研</span></td>
                 </tr>
             </table>
         </div>
-        <p class="small">其他功能的可商用 AI 选项（7.7 节）：16 kHz 降噪 dfn3_rs（RealMAN SI-SDR 提升 4.7 dB，34 ms，5.9 %）、RNNoise（2.8 %）；定位 srp_phat_mask（RealMAN 误差 13.2°，6 %）；波束形成 mvdr_rtf + DF3 掩码（RealMAN 信噪比增益 6.7 dB，44 ms，7.2 %）。</p>
-        <p class="small">说明：“算法延迟”指输出相对输入的整体时延，不含块缓冲与计算耗时（含义与测法见第 8.1 节）。* 定位输出的是方向而不是音频，没有音频意义上的延迟；这里给的是方向估计跟上说话人换位所需的时间，按算法参数估算（见第 8.2 节），没有单独实测。“占实时 x %” 即实时因子 RTF ×100；RTF 小于 1 才能实时。BF 与 DoA 的算力为 48 kHz、6 麦下每 10 ms 块 p99 耗时占块长的比例（见第 8 节）。</p>
+        <p class="small">其他功能的可商用 AI 选项（7.7 节）：16 kHz 降噪 dfn3_rs（RealMAN SI-SDR 提升 4.7 dB，算法延迟 44 ms，5.9 %）、RNNoise（2.8 %）；定位 srp_phat_mask（RealMAN 误差 13.2°，6 %）；波束形成 mvdr_rtf + DF3 掩码（RealMAN 信噪比增益 6.7 dB，算法延迟 54 ms，7.2 %）。</p>
+        <p class="small">说明：<strong>算法延迟 = 块长 + 附加延迟</strong>（行业口径；括号内为两项的毫秒数；附加延迟 = 块攒满后输出相对输入再往后挪的时间），不含计算耗时与硬件缓冲（定义见 <a href="#lat-terms">8.1 节</a>）。* 定位输出的是方向而不是音频，不在音频通路上；这里给的是“方向跟踪滞后”：方向估计跟上说话人换位所需的时间，按算法参数估算（见第 8.2 节），没有单独实测。“占实时 x %” 即实时因子 RTF ×100；RTF 小于 1 才能实时。BF 与 DoA 的算力为 48 kHz、6 麦下每 10 ms 块计算耗时 p99 占块长的比例（见第 8 节）。</p>
 
         <!-- ===================================================== 项目目标 -->
         <h2 id="scope">2. 项目目标与已完成的工作</h2>
@@ -633,7 +641,7 @@
                 </tr>
                 <tr>
                     <td>延迟分档</td>
-                    <td>≤ 10 ms、≤ 20 ms、≤ 40 ms、离线；目前没有产品给定的延迟上限，所以用分档比较（见第 8 节）</td>
+                    <td>按<strong>附加延迟</strong>分为 ≤ 10 ms、≤ 20 ms、≤ 40 ms、离线（评测协议的口径；换成算法延迟各档再加一个块长）；目前没有产品给定的延迟上限，所以用分档比较（术语见 8.1 节）</td>
                 </tr>
             </table>
         </div>
@@ -653,7 +661,7 @@
                 </tr>
                 <tr>
                     <td>评测协议</td>
-                    <td>真值定义、指标、统计比较方法与数据划分写成文档，并用哈希锁定；之后 4 次增补（新增数据子集与评测任务）均未改动指标代码（第 6 节）</td>
+                    <td>真值定义、指标、统计比较方法与数据划分写成文档，并用哈希锁定；之后 5 次增补（新增数据子集与评测任务，以及配置 / 结果路径改名）均未改动指标代码（第 6 节）</td>
                     <td>AECMOS 等补充指标</td>
                 </tr>
                 <tr>
@@ -679,8 +687,8 @@
                 </tr>
                 <tr>
                     <td>延迟与算力</td>
-                    <td>每个模块的算法延迟实测并与声明值核对；CPU 单核算力；4 个 AI 模型在 NPU 上的实际运行与质量对照；推荐链路空闲单核计时（第 8 节）</td>
-                    <td>硬件采集链路延迟；整链路在 NPU / GPU 上的放置</td>
+                    <td>每个模块的附加延迟实测并与声明值核对、算法延迟汇总；CPU 单核计算耗时；4 个 AI 模型在 NPU 上的实际运行与质量对照；推荐链路空闲单核计时（第 8 节）；按声卡节拍送帧的实时测试（P / E 核、空闲 / 满载、CPU / NPU，7.9 节）</td>
+                    <td>硬件采集 / 播放缓冲延迟（端到端延迟中未测的部分）；实时调度优先级下的实测（本机无权限）</td>
                 </tr>
                 <tr>
                     <td>完整链路</td>
@@ -688,8 +696,13 @@
                     <td>可运行的一键 demo；移动说话人；实物验证</td>
                 </tr>
                 <tr>
+                    <td>实录就绪</td>
+                    <td>回声路径延迟的流式估计与对齐；设备效应压力集（失真、回声路径延迟、时钟漂移）；358H 录音协议、实录数据接入（分量录音数字混合，真值精确）与一键重跑；实时测试（7.9 节）</td>
+                    <td>358H 实录本身；时钟漂移补偿（取决于回采是否与麦克风同时钟）</td>
+                </tr>
+                <tr>
                     <td>复现</td>
-                    <td>README 给出从环境、模型、数据到评测的全部步骤，自动测试 147 项</td>
+                    <td>README 给出从环境、模型、数据到评测的全部步骤，自动测试 166 项（可并行运行）</td>
                     <td>由他人按文档复现一遍并冻结版本</td>
                 </tr>
             </table>
@@ -707,19 +720,19 @@
                 <tr>
                     <td>DenseUNet LL</td>
                     <td><span class="tag ok">可用</span></td>
-                    <td>质量与 CPU 相同（差别小于 0.05 dB SI-SDR）；每块 3.3 ms，CPU 为 4.5 ms（本机复测），主要价值是把负载挪出 CPU</td>
+                    <td>质量与 CPU 相同（差别小于 0.05 dB SI-SDR）；每块计算耗时 3.3 ms，CPU 为 4.5 ms（本机复测），主要价值是把负载挪出 CPU</td>
                     <td>CPU 或 NPU</td>
                 </tr>
                 <tr>
                     <td>DeepFilterNet3</td>
                     <td><span class="tag ok">可用（需 FP16 专用导出）</span></td>
-                    <td>直接导出的图虽能编译，但输出只有 6 dB 信噪比、不可用（FP16 数值范围不够）；改用缩放后的 FP16 导出，质量与 CPU 相同；每块 0.39 ms（CPU 0.53 ms，本机复测）</td>
+                    <td>直接导出的图虽能编译，但输出只有 6 dB 信噪比、不可用（FP16 数值范围不够）；改用缩放后的 FP16 导出，质量与 CPU 相同；每块计算耗时 0.39 ms（CPU 0.53 ms，本机复测）</td>
                     <td>CPU 或 NPU</td>
                 </tr>
                 <tr>
                     <td>微软 AEC 基线 ‡</td>
                     <td><span class="tag ok">可用</span></td>
-                    <td>质量相同，但比 CPU 慢（每块 0.22 ms 对 0.14 ms，小模型被调度开销拖累）</td>
+                    <td>质量相同，但比 CPU 慢（每块计算耗时 0.22 ms 对 0.14 ms，小模型被调度开销拖累）</td>
                     <td>CPU</td>
                 </tr>
                 <tr>
@@ -951,7 +964,7 @@
                 <tr>
                     <td><strong>SMARD</strong></td>
                     <td>实验室里扬声器播放，6 麦圆阵（r = 4 cm）录音，同时记录扬声器的馈入信号</td>
-                    <td>6 种位置配置 × 4 种语音，共 24 条；用扬声器馈入信号作为播放参考；核对了通道顺序和延迟；没有近端人声</td>
+                    <td>6 种位置配置 × 4 种语音，共 24 条；用扬声器馈入信号作为播放参考；核对了通道顺序和参考与麦克风的时间对齐；没有近端人声</td>
                     <td>AEC（真实回声，只能评回声抑制）</td>
                     <td><span class="tag nc">未声明（内部评测）</span></td>
                 </tr>
@@ -1007,7 +1020,7 @@
 
         <!-- ===================================================== 算法 -->
         <h2 id="algo">5. 已实现的算法</h2>
-        <p>所有算法都封装成统一的流式接口（初始化 / 逐块处理 / 复位 / 声明延迟），用同一套 C++ 运行器按 10 ms 一块喂入，保证精度评测与延迟测量用的是同一份代码。
+        <p>所有算法都封装成统一的流式接口（初始化 / 逐块处理 / 复位 / 声明块长与附加延迟），用同一套 C++ 运行器按 10 ms 一块喂入，保证精度评测与延迟、计算耗时测量用的是同一份代码。
             AI 模型通过 OpenVINO 2026.5 在 CPU（单线程）上运行；其中 DenseUNet LL、MS AEC、DeepFilterNet3、DTLN-aec 也在 NPU 上测过。
             ‡ = 权重仅限研究 / 评测。</p>
 
@@ -1055,7 +1068,7 @@
             </table>
         </div>
 
-        <p class="small">传统方法中 OM-LSA 综合最好，作为默认传统基线；传统方法延迟 6–10 ms、算力很低。</p>
+        <p class="small">传统方法中 OM-LSA 综合最好，作为默认传统基线；传统方法算法延迟 16–20 ms（10 ms 块长 + 6–10 ms 附加延迟）、算力很低。</p>
 
         <h3>5.2 声源定位 DoA</h3>
         <ul>
@@ -1158,13 +1171,13 @@
         <p>每种 AEC 同时按 <strong>M→M</strong>（每麦各一套滤波器，M = 6，R = 1）和 <strong>1×1</strong>（1 个麦 + 1 路参考）两种拓扑运行。</p>
 
         <h3>5.5 完整链路</h3>
-        <p>由统一运行器串联：逐麦 AEC → 方向估计 → BF → [结构 B：波束上 RES] → NS。不同模块块长不同（10 ms / 8 ms / 16 ms），由适配器自动对齐，延迟会累计并按总延迟对齐后评分。
+        <p>由统一运行器串联：逐麦 AEC → 方向估计 → BF → [结构 B：波束上 RES] → NS。不同模块块长不同（10 ms / 8 ms / 16 ms），由适配器自动对齐；各级附加延迟累加，评分前按总附加延迟把输出与输入对齐。
             另有<strong>BF 自动开关</strong>：同时处理“波束”与“参考麦”两路，各自做神经回声抑制，再按两路输出功率之比（即波束带来的增益 G）渐变混合，见 7.5。</p>
 
         <!-- ===================================================== 指标 -->
         <h2 id="metrics">6. 评价指标：含义、好坏方向与比较方法</h2>
 
-        <p>所有指标在评分前都会先把输出按模块声明的延迟对齐，且只在真值存在的地方计算；没有真值的指标记为“不适用”，而不是记 0。
+        <p>所有指标在评分前都会先把输出按模块声明的附加延迟对齐，且只在真值存在的地方计算；没有真值的指标记为“不适用”，而不是记 0。
             没有一个行业统一的“合格线”可以直接套用，本项目采用<strong>同数据、同条件下的配对相对比较</strong>。</p>
 
         <div class="table-wrap">
@@ -1262,15 +1275,15 @@
                     <td>AEC</td>
                 </tr>
                 <tr>
-                    <td><strong>算法延迟</strong>（ms）</td>
-                    <td>信号从输入到输出被模块“扣留”的时间</td>
+                    <td><strong>算法延迟</strong>（ms）= 块长 + 附加延迟</td>
+                    <td>算法本身决定、机器再快也省不掉的延迟（行业口径，定义见 8.1 节）；其中<strong>附加延迟</strong>是块攒满后输出相对输入再往后挪的时间</td>
                     <td>越低越好</td>
-                    <td>实测输入输出的整体移位得出，并与模块声明值核对；不含块缓冲与计算时间</td>
+                    <td>附加延迟由实测输入输出的整体移位得出，并与模块声明值核对；块长由配置给出。不含计算耗时与硬件缓冲</td>
                     <td>全部</td>
                 </tr>
                 <tr>
                     <td><strong>RTF</strong>、p99、deadline miss</td>
-                    <td>算力：处理 1 秒音频所花时间；每块处理耗时的第 99 百分位；超过一个块时长的次数</td>
+                    <td>算力：RTF = 计算耗时均值 / 块长（处理 1 秒音频所花秒数）；每块计算耗时的第 99 百分位；计算耗时超过一个块长的次数</td>
                     <td>RTF &lt; 1 才能实时；越低越好</td>
                     <td>RTF = 0.1 表示占一个核 10 %。<strong>空闲单核</strong>数字才是部署参考；多进程并行跑评测时核被挤占，数字偏大</td>
                     <td>全部</td>
@@ -1296,7 +1309,7 @@
 
                 <!-- ===================================================== 结果 -->
         <h2 id="results">7. 结果与结论</h2>
-        <p>以下数字均来自协议锁定后的统一评分（<code>docs/W3_baseline_results.md</code> 含全部表格）。除非注明，AI 模型在 CPU 单线程运行；Δ 为与对照的配对差，方括号是 95 % 置信区间。
+        <p>以下数字均来自协议锁定后的统一评分（<code>docs/Benchmark_Results.md</code> 含全部表格）。除非注明，AI 模型在 CPU 单线程运行；Δ 为与对照的配对差，方括号是 95 % 置信区间。
             ‡ 为研究用途模型。粗体为该列最优。</p>
 
         <h3 id="r-ns">7.1 降噪 NS</h3>
@@ -1311,7 +1324,7 @@
                     <th class="n">RealMAN<br>DNSMOS Δ</th>
                     <th class="n">DiPCo<br>DNSMOS Δ</th>
                     <th class="n">AMI<br>DNSMOS Δ</th>
-                    <th>延迟</th>
+                    <th>算法延迟<br><span class="small">（块长 + 附加）</span></th>
                 </tr>
                 <tr>
                     <td>OM-LSA（传统最优）</td>
@@ -1321,7 +1334,7 @@
                     <td class="n">0.45</td>
                     <td class="n">0.30</td>
                     <td class="n">0.58</td>
-                    <td>10 ms</td>
+                    <td>20 ms<span class="small">（10 + 10）</span></td>
                 </tr>
                 <tr>
                     <td>speex_ns</td>
@@ -1331,7 +1344,7 @@
                     <td class="n">0.32</td>
                     <td class="n">0.18</td>
                     <td class="n">0.46</td>
-                    <td>10 ms</td>
+                    <td>20 ms<span class="small">（10 + 10）</span></td>
                 </tr>
                 <tr>
                     <td>webrtc_ns</td>
@@ -1341,7 +1354,7 @@
                     <td class="n">0.43</td>
                     <td class="n">0.29</td>
                     <td class="n">0.47</td>
-                    <td>6 ms</td>
+                    <td>16 ms<span class="small">（10 + 6）</span></td>
                 </tr>
                 <tr>
                     <td>DenseUNet LL（AI，Apache）</td>
@@ -1351,7 +1364,7 @@
                     <td class="n">0.59</td>
                     <td class="n">0.39</td>
                     <td class="n">0.72</td>
-                    <td>24 ms</td>
+                    <td>32 ms<span class="small">（8 + 24）</span></td>
                 </tr>
                 <tr class="best">
                     <td>GTCRN ‡（AI）</td>
@@ -1361,7 +1374,7 @@
                     <td class="n">0.61</td>
                     <td class="n"><strong>0.47</strong></td>
                     <td class="n"><strong>0.82</strong></td>
-                    <td>16 ms</td>
+                    <td>32 ms<span class="small">（16 + 16）</span></td>
                 </tr>
                 <tr>
                     <td colspan="8" class="small">上方为 16 kHz；48 kHz 全频带（以下两行的合成与 RealMAN 列均为各自的 48 kHz 版本）：</td>
@@ -1374,7 +1387,7 @@
                     <td class="n">0.45</td>
                     <td class="n">–</td>
                     <td class="n">–</td>
-                    <td>10 ms</td>
+                    <td>20 ms<span class="small">（10 + 10）</span></td>
                 </tr>
                 <tr class="best">
                     <td>DeepFilterNet3（AI，48 kHz，MIT/Apache）</td>
@@ -1384,7 +1397,7 @@
                     <td class="n"><strong>0.92</strong></td>
                     <td class="n">–</td>
                     <td class="n">–</td>
-                    <td>30 ms</td>
+                    <td>40 ms<span class="small">（10 + 30）</span></td>
                 </tr>
             </table>
         </div>
@@ -1395,7 +1408,7 @@
             <li><strong>传统方法里 OM-LSA 最好</strong>，显著优于 speex_ns 与 webrtc_ns（RealMAN SI-SDRi 分别高 1.5 与 2.5 dB）。</li>
             <li><strong>AI 全面优于传统</strong>：GTCRN ‡ 在合成集上比 OM-LSA 高 2.1 dB [+1.8, +2.5]，91–96 % 的样本更好；真实会议上 DNSMOS 再高 0.18–0.24，且 SIG（语音本身）也升，说明不是靠伤语音换来的干净。</li>
             <li><strong>可商用的最佳选择是 DeepFilterNet3</strong>：RealMAN 上比 OM-LSA 高 2.2 dB [+1.1, +3.6]，91–97 % 样本更好；它需要对输入做电平归一（已内置），否则在低电平录音上会把语音抑制掉。</li>
-            <li>DenseUNet LL 可商用，也优于 OM-LSA，但延迟 24 ms 且吃掉单核 61 %（见第 8 节），适合当作“一路后置滤波器”，不适合逐麦各跑一个。</li>
+            <li>DenseUNet LL 可商用，也优于 OM-LSA，但算法延迟 32 ms 且吃掉单核 61 %（见第 8 节），适合当作“一路后置滤波器”，不适合逐麦各跑一个。</li>
         </ul>
 
         <h3 id="r-doa">7.2 声源定位 DoA</h3>
@@ -1565,7 +1578,7 @@
         </div>
         <ul>
             <li><strong>MVDR 是可部署中最好的</strong>：比 MPDR 的信噪比增益高 1.8 dB [+1.6, +1.9]（合成）、2.3 dB [+1.7, +2.7]（真实）。</li>
-            <li><strong>瓶颈在噪声统计量</strong>：给 MVDR 理想噪声信息可再加 0.7 dB（合成）/ 2.7 dB（真实）。但把神经降噪的掩码拿来估噪声<strong>没有帮助</strong>（真实数据上反而低 1.6 dB），推测是掩码把混响尾巴和低信噪比语音也算成了噪声，MVDR 会把它们抑制掉；而且延迟从 10 ms 变成 40 ms。结论：神经网络放在波束之后当后置滤波，比放在波束之前估噪声更值。</li>
+            <li><strong>瓶颈在噪声统计量</strong>：给 MVDR 理想噪声信息可再加 0.7 dB（合成）/ 2.7 dB（真实）。但把神经降噪的掩码拿来估噪声<strong>没有帮助</strong>（真实数据上反而低 1.6 dB），推测是掩码把混响尾巴和低信噪比语音也算成了噪声，MVDR 会把它们抑制掉；而且算法延迟从 20 ms 变成 50 ms。结论：神经网络放在波束之后当后置滤波，比放在波束之前估噪声更值。</li>
             <li><strong>方向估计有代价</strong>：改用因果估计的方向后 MVDR 损失约 1–1.5 dB 信噪比增益。</li>
             <li><strong>真实会议录音（DNSMOS，无干净答案）</strong>：DiPCo（小孔径 7 cm）上只有 mvdr_rtf 提升（+0.10），MVDR 与 DAS 持平；AMI（孔径 20 cm）上 SD 与 MVDR 明显更好（+0.36 / +0.33）。孔径越大波束形成越有用；7 cm 小环阵能做的有限。</li>
             <li>mvdr_souden 在本实现下数值不稳（噪声被放大约 7 dB），仅保留作对照。</li>
@@ -1580,7 +1593,7 @@
                     <th class="n">ERLE（远端单讲）dB</th>
                     <th class="n">近端 SI-SDR（双讲）dB</th>
                     <th class="n">SMARD 真实回声 ERLE dB</th>
-                    <th class="n">算法延迟</th>
+                    <th class="n">算法延迟<br><span class="small">（块长 + 附加）</span></th>
                     <th>类型</th>
                 </tr>
                 <tr>
@@ -1588,7 +1601,7 @@
                     <td class="n">15.6</td>
                     <td class="n"><strong>13.9</strong></td>
                     <td class="n">10.0</td>
-                    <td class="n">0 ms</td>
+                    <td class="n">10 ms<span class="small">（10 + 0）</span></td>
                     <td>传统</td>
                 </tr>
                 <tr>
@@ -1596,7 +1609,7 @@
                     <td class="n">16.5</td>
                     <td class="n">9.0</td>
                     <td class="n">11.0</td>
-                    <td class="n">0 ms</td>
+                    <td class="n">10 ms<span class="small">（10 + 0）</span></td>
                     <td>传统</td>
                 </tr>
                 <tr>
@@ -1604,7 +1617,7 @@
                     <td class="n">29.5</td>
                     <td class="n">2.5</td>
                     <td class="n">31.7</td>
-                    <td class="n">8 ms</td>
+                    <td class="n">18 ms<span class="small">（10 + 8）</span></td>
                     <td>传统</td>
                 </tr>
                 <tr>
@@ -1612,7 +1625,7 @@
                     <td class="n">36.2</td>
                     <td class="n">7.7</td>
                     <td class="n">68.8</td>
-                    <td class="n">10 ms</td>
+                    <td class="n">20 ms<span class="small">（10 + 10）</span></td>
                     <td>AI</td>
                 </tr>
                 <tr>
@@ -1620,7 +1633,7 @@
                     <td class="n">22.5</td>
                     <td class="n">9.2</td>
                     <td class="n">30.2</td>
-                    <td class="n">24 ms</td>
+                    <td class="n">32 ms<span class="small">（8 + 24）</span></td>
                     <td>AI</td>
                 </tr>
                 <tr class="best">
@@ -1628,7 +1641,7 @@
                     <td class="n"><strong>31.2</strong></td>
                     <td class="n"><strong>13.3</strong></td>
                     <td class="n">27.6</td>
-                    <td class="n">24 ms</td>
+                    <td class="n">32 ms<span class="small">（8 + 24）</span></td>
                     <td>混合</td>
                 </tr>
                 <tr>
@@ -1636,7 +1649,7 @@
                     <td class="n">38.7</td>
                     <td class="n">11.6</td>
                     <td class="n">58.6</td>
-                    <td class="n">10 ms</td>
+                    <td class="n">20 ms<span class="small">（10 + 10）</span></td>
                     <td>混合</td>
                 </tr>
             </table>
@@ -1663,42 +1676,42 @@
                     <th class="n">ERLE dB</th>
                     <th class="n">近端 SI-SDR dB</th>
                     <th class="n">DNSMOS OVRL</th>
-                    <th class="n">延迟</th>
+                    <th class="n">算法延迟<br><span class="small">（块长 + 附加）</span></th>
                 </tr>
                 <tr>
                     <td>线性 → MVDR → 无</td>
                     <td class="n">22.0</td>
                     <td class="n">2.1</td>
                     <td class="n">1.83</td>
-                    <td class="n">10 ms</td>
+                    <td class="n">20 ms<span class="small">（10 + 10）</span></td>
                 </tr>
                 <tr>
                     <td>线性 → 无 → DF3（48 kHz）</td>
                     <td class="n">27.4</td>
                     <td class="n">8.8</td>
                     <td class="n">2.40</td>
-                    <td class="n">30 ms</td>
+                    <td class="n">40 ms<span class="small">（10 + 30）</span></td>
                 </tr>
                 <tr class="best">
                     <td>线性+神经 RES ‡ → 无 → 无</td>
                     <td class="n">31.2</td>
                     <td class="n"><strong>13.3</strong></td>
                     <td class="n">1.98</td>
-                    <td class="n">24 ms</td>
+                    <td class="n">32 ms<span class="small">（8 + 24）</span></td>
                 </tr>
                 <tr>
                     <td>RES ‡ → MVDR → 无</td>
                     <td class="n">35.5</td>
                     <td class="n">3.7</td>
                     <td class="n">2.15</td>
-                    <td class="n">32 ms</td>
+                    <td class="n">40 ms<span class="small">（8 + 32）</span></td>
                 </tr>
                 <tr>
                     <td>RES ‡ → MVDR → GTCRN ‡</td>
                     <td class="n">38.5</td>
                     <td class="n">3.6</td>
                     <td class="n">2.26</td>
-                    <td class="n">56 ms</td>
+                    <td class="n">64 ms<span class="small">（8 + 56）</span></td>
                 </tr>
             </table>
         </div>
@@ -1767,8 +1780,8 @@
         <div class="good">
             <p><strong>链路选择的结论</strong></p>
             <ul>
-                <li>只有噪声和回声：<strong>线性 AEC → 神经 RES → 降噪，不用 BF</strong>（最高近端保真，24–48 ms）。</li>
-                <li>可能有干扰人声：<strong>结构 B + 唤醒词锁定的 MVDR + BF 自动开关</strong>，32 ms；不用开关则不要用 BF。</li>
+                <li>只有噪声和回声：<strong>线性 AEC → 神经 RES → 降噪，不用 BF</strong>（最高近端保真，算法延迟 32–56 ms）。</li>
+                <li>可能有干扰人声：<strong>结构 B + 唤醒词锁定的 MVDR + BF 自动开关</strong>，算法延迟 40 ms（8 + 32）；不用开关则不要用 BF。</li>
                 <li>结构 B（RES 放在波束上）在所有场景下不差于结构 A，算力只有其约五分之一。</li>
             </ul>
         </div>
@@ -1833,7 +1846,7 @@
 
         <h3 id="r-free">7.7 免训练补齐：每项功能都有传统方法与可商用 AI 方法（2026-12-20）</h3>
         <p>目标：不训练任何模型，让 NS / DoA / BF / AEC / 完整链路都同时具备<strong>传统方法</strong>和<strong>许可干净（可商用）的 AI 方法</strong>；研究用途模型（‡）保留为内部性能上限参考。
-            新增 106 个配置（总数 384，原有 278 个不变），全部在本机运行；配对比较见 <code>results/w8_paired_compare.md</code>，空闲计时见 <code>results/w3_timing_local</code>。新模块的算法延迟均由 <code>mapoc_latency</code> 验证，声明值与实测一致。</p>
+            新增 106 个配置（总数 384，原有 278 个不变），全部在本机运行；配对比较见 <code>results/paired_compare_commercial_ai.md</code>，空闲计时见 <code>results/timing_idle</code>。新模块的附加延迟均由 <code>mapoc_latency</code> 验证，声明值与实测一致。</p>
 
         <p><strong>新增模块</strong></p>
         <div class="table-wrap">
@@ -1843,56 +1856,56 @@
                     <th>类别</th>
                     <th>做法</th>
                     <th>许可</th>
-                    <th class="n">算法延迟</th>
+                    <th class="n">算法延迟<br><span class="small">（块长 + 附加）</span></th>
                 </tr>
                 <tr>
                     <td>dfn3_rs / rnnoise_rs</td>
                     <td>重采样封装</td>
                     <td>在 16 kHz 流里运行只支持 48 kHz 的降噪模型（Kaiser 窗 sinc 3:1 重采样，193 阶）</td>
                     <td><span class="tag ok">自研</span></td>
-                    <td class="n">内层 + 4 ms（dfn3_rs 34 ms，rnnoise_rs 24 ms）</td>
+                    <td class="n">附加延迟 = 内层 + 4 ms；算法延迟 dfn3_rs 44 ms、rnnoise_rs 34 ms（10 ms 块长）</td>
                 </tr>
                 <tr>
                     <td>RNNoise</td>
                     <td>AI 降噪</td>
                     <td>xiph RNNoise（源码内置，默认模型），48 kHz</td>
                     <td><span class="tag ok">BSD-3</span></td>
-                    <td class="n">20 ms</td>
+                    <td class="n">30 ms<span class="small">（10 + 20）</span></td>
                 </tr>
                 <tr>
                     <td>pf</td>
                     <td>传统残余回声抑制</td>
                     <td>线性 AEC 之后的后置滤波：泄漏系数估计 + 残余回声功率谱 + 判决引导维纳增益；开发集调参</td>
                     <td><span class="tag ok">自研</span></td>
-                    <td class="n">+10 ms</td>
+                    <td class="n">附加延迟 +10 ms（单独接在线性 AEC 后：算法延迟 20 ms）</td>
                 </tr>
                 <tr>
                     <td>speex_mdf_res</td>
                     <td>传统 AEC + 残余回声抑制</td>
                     <td>SpeexDSP MDF + 自带的统计残余回声抑制（预处理中降噪开、AGC 关）</td>
                     <td><span class="tag ok">BSD</span></td>
-                    <td class="n">10 ms</td>
+                    <td class="n">20 ms<span class="small">（10 + 10）</span></td>
                 </tr>
                 <tr>
                     <td>级联 post=dfn3_rs / denseunet_ll</td>
                     <td>AI 残余回声抑制</td>
                     <td>用可商用的降噪模型作为线性 AEC（或 AEC + pf）之后的残余抑制级</td>
                     <td><span class="tag ok">MIT / Apache-2.0</span></td>
-                    <td class="n">+24–34 ms</td>
+                    <td class="n">附加延迟 +24–34 ms（接在线性 AEC 后：DenseUNet 32 ms、dfn3_rs 44 ms）</td>
                 </tr>
                 <tr>
                     <td>srp_phat_mask</td>
                     <td>混合 DoA</td>
                     <td>用 DF3 的语音掩码对 GCC-PHAT 加权平均（掩码平方加权，不重新白化）</td>
                     <td><span class="tag ok">自研 + DF3</span></td>
-                    <td class="n">0 ms（不延迟音频）</td>
+                    <td class="n">不适用（不输出音频）</td>
                 </tr>
                 <tr>
                     <td>掩码 MVDR（DF3 / DenseUNet 掩码）</td>
                     <td>AI 辅助 BF</td>
                     <td>原有掩码 MVDR 换成可商用掩码；方向用理想值或掩码 DoA</td>
                     <td><span class="tag ok">自研 + DF3 / DenseUNet</span></td>
-                    <td class="n">40–44 ms</td>
+                    <td class="n">50–54 ms<span class="small">（10 + 40–44）</span></td>
                 </tr>
             </table>
         </div>
@@ -1952,7 +1965,7 @@
                 pf 后再接 dfn3_rs，ERLE 达到 <strong>47.6（合成）、30.6（SMARD）、29.6 dB（AEC Challenge）</strong>，与 DTLN-aec ‡ 持平或更高（AEC Challenge 上差异不显著，DNSMOS 反而高 0.23），代价是双讲近端降到 5.3 dB（DTLN ‡ 13.0）。
                 不接 pf、只接 dfn3_rs 时介于两者之间（ERLE 23.5，双讲近端 8.6）。DenseUNet 作 RES 全面不如 DF3。speex_mdf_res 比 speex_mdf ERLE 高 1.7–3.6 dB，近端不变。</li>
             <li><strong>完整链路（结构 B，干扰人声集，6 麦圆阵，唤醒词锁定 + BF 开关）</strong>：<strong>全传统链路（逐麦线性 AEC → MVDR → pf）在回声与近端上与 DTLN ‡ 链路持平</strong>：ERLE 13.5 对 14.4 dB、近端 SI-SDR 4.6 对 4.1 dB，均不显著；只有 DNSMOS 较低（1.7 对 2.3）。
-                它只占单核 3.5 %，算法延迟 20 ms（DTLN ‡ 链路空闲时占 35 %，32 ms）。pf 后再加 dfn3_rs，ERLE 升到 21.3 dB、DNSMOS 2.3，但近端降到 2.5 dB，延迟 54 ms。
+                它只占单核 3.5 %，算法延迟 30 ms（DTLN ‡ 链路空闲时占 35 %，40 ms）。pf 后再加 dfn3_rs，ERLE 升到 21.3 dB、DNSMOS 2.3，但近端降到 2.5 dB，算法延迟 64 ms。
                 无干扰人声时仍不需要 BF；高信噪比下不用 BF 的传统链路接近 ‡ 链路（近端 12.2 对 13.0 dB），<strong>但在 0–10 dB 低信噪比下 ‡ 链路仍领先约 5 dB 近端</strong>（9.8 对 4.2 dB）：pf 只压回声、不压噪声，而后接 dfn3_rs 又损失近端。要在噪声下同时保住近端，仍需要训练一个许可干净的 RES。</li>
         </ul>
 
@@ -1961,21 +1974,21 @@
             <table>
                 <tr>
                     <th>模块</th>
-                    <th class="n">每块耗时 均值 / p99</th>
+                    <th class="n">计算耗时（每块）均值 / p99</th>
                     <th class="n">RTF</th>
-                    <th class="n">算法延迟</th>
+                    <th class="n">算法延迟<br><span class="small">（块长 + 附加）</span></th>
                 </tr>
-                <tr><td>RNNoise（48 kHz）/ rnnoise_rs</td><td class="n">0.28 / 0.30，0.33 / 0.36 ms</td><td class="n">0.028 / 0.033</td><td class="n">20 / 24 ms</td></tr>
-                <tr><td>dfn3_rs</td><td class="n">0.59 / 0.62 ms</td><td class="n">0.059</td><td class="n">34 ms</td></tr>
-                <tr><td>pbfdaf → pf（1×1）</td><td class="n">0.06 / 0.06 ms</td><td class="n">0.006</td><td class="n">10 ms</td></tr>
-                <tr><td>speex_mdf_res（1×1）</td><td class="n">0.02 / 0.03 ms</td><td class="n">0.002</td><td class="n">10 ms</td></tr>
-                <tr><td>pbfdaf → dfn3_rs / pbfdaf → pf → dfn3_rs</td><td class="n">0.64 / 0.67 ms</td><td class="n">0.065 / 0.064</td><td class="n">34 / 44 ms</td></tr>
-                <tr><td>pbfdaf → DenseUNet LL</td><td class="n">4.59 / 4.73 ms</td><td class="n">0.575</td><td class="n">24 ms</td></tr>
-                <tr><td>srp_phat_mask（6 麦）</td><td class="n">0.60 / 0.67 ms</td><td class="n">0.060</td><td class="n">0 ms</td></tr>
-                <tr><td>MVDR / mvdr_rtf + DF3 掩码（6 麦）</td><td class="n">0.66 / 0.69，0.72 / 0.75 ms</td><td class="n">0.066 / 0.072</td><td class="n">44 ms</td></tr>
-                <tr><td>MVDR + DenseUNet 掩码（6 麦）</td><td class="n">5.75 / 9.25 ms</td><td class="n">0.577</td><td class="n">40 ms</td></tr>
-                <tr><td>结构 B：MVDR + pf + 开关 / 再加 dfn3_rs</td><td class="n">0.35 / 0.36，0.94 / 0.98 ms</td><td class="n">0.035 / 0.094</td><td class="n">20 / 54 ms</td></tr>
-                <tr><td>结构 B：MVDR + dfn3_rs 作 RES + 开关</td><td class="n">1.79 / 1.86 ms</td><td class="n">0.180</td><td class="n">44 ms</td></tr>
+                <tr><td>RNNoise（48 kHz）/ rnnoise_rs</td><td class="n">0.28 / 0.30，0.33 / 0.36 ms</td><td class="n">0.028 / 0.033</td><td class="n">30 / 34 ms<span class="small">（10 + 20 / 10 + 24）</span></td></tr>
+                <tr><td>dfn3_rs</td><td class="n">0.59 / 0.62 ms</td><td class="n">0.059</td><td class="n">44 ms<span class="small">（10 + 34）</span></td></tr>
+                <tr><td>pbfdaf → pf（1×1）</td><td class="n">0.06 / 0.06 ms</td><td class="n">0.006</td><td class="n">20 ms<span class="small">（10 + 10）</span></td></tr>
+                <tr><td>speex_mdf_res（1×1）</td><td class="n">0.02 / 0.03 ms</td><td class="n">0.002</td><td class="n">20 ms<span class="small">（10 + 10）</span></td></tr>
+                <tr><td>pbfdaf → dfn3_rs / pbfdaf → pf → dfn3_rs</td><td class="n">0.64 / 0.67 ms</td><td class="n">0.065 / 0.064</td><td class="n">44 / 54 ms<span class="small">（10 + 34 / 10 + 44）</span></td></tr>
+                <tr><td>pbfdaf → DenseUNet LL</td><td class="n">4.59 / 4.73 ms</td><td class="n">0.575</td><td class="n">32 ms<span class="small">（8 + 24）</span></td></tr>
+                <tr><td>srp_phat_mask（6 麦）</td><td class="n">0.60 / 0.67 ms</td><td class="n">0.060</td><td class="n">不适用</td></tr>
+                <tr><td>MVDR / mvdr_rtf + DF3 掩码（6 麦）</td><td class="n">0.66 / 0.69，0.72 / 0.75 ms</td><td class="n">0.066 / 0.072</td><td class="n">54 ms<span class="small">（10 + 44）</span></td></tr>
+                <tr><td>MVDR + DenseUNet 掩码（6 麦）</td><td class="n">5.75 / 9.25 ms</td><td class="n">0.577</td><td class="n">50 ms<span class="small">（10 + 40）</span></td></tr>
+                <tr><td>结构 B：MVDR + pf + 开关 / 再加 dfn3_rs</td><td class="n">0.35 / 0.36，0.94 / 0.98 ms</td><td class="n">0.035 / 0.094</td><td class="n">30 / 64 ms<span class="small">（10 + 20 / 10 + 54）</span></td></tr>
+                <tr><td>结构 B：MVDR + dfn3_rs 作 RES + 开关</td><td class="n">1.79 / 1.86 ms</td><td class="n">0.180</td><td class="n">54 ms<span class="small">（10 + 44）</span></td></tr>
             </table>
         </div>
         <p class="small">8 进程质量评测中 DenseUNet 的 RTF 约 1.0，是满载 E 核上的数字；空闲 P 核上为 0.575，与之前一致。SpeexDSP 在 AEC Challenge 的两次运行中 <code>run.json</code> 记录了一条“error”，实为 SpeexDSP 检测到滤波器发散后自动复位的警告，32 条样本全部有输出并已评分。</p>
@@ -1983,7 +1996,7 @@
         <h3 id="r-p0">7.8 设计 P0 补齐：NLMS 回声消除与 GEV 波束形成（2026-12-21）</h3>
         <p>对照设计文档（<code>design/algorithm_candidates.yaml</code> 与调研报告的 P0 清单）逐项核对后，除需训练的 AI 定位外，只有两项 P0 还没有实现：传统 AEC 的 <strong>NLMS</strong>（设计定位为“短滤波接线诊断，不作长尾默认基线”）和 NS / BF 混合 P0 “mask-MVDR/GEV”中的 <strong>GEV</strong> 一支。
             其余 P0（OM-LSA / LSA / Wiener、WebRTC NS、DF3、DenseUNet LL、GTCRN ‡、掩码 MVDR、GCC / SRP-PHAT、DAS、MVDR、PBFDAF、SpeexDSP 多通道 MDF、WebRTC AEC3、微软 ONNX ‡、线性 MC-AEC → BF → DF3）此前均已实现并评测。
-            本次新增 39 个配置（总数 423，原有 384 个不变），配对比较见 <code>results/p0_paired_compare.md</code>。两个模块都有 C++ 单元测试（共 33 项全部通过），声明延迟与实测一致。</p>
+            本次新增 39 个配置（总数 423，原有 384 个不变），配对比较见 <code>results/paired_compare_design_p0.md</code>。两个模块都有 C++ 单元测试（共 33 项全部通过），声明的附加延迟与实测一致。</p>
 
         <div class="table-wrap">
             <table>
@@ -1992,7 +2005,7 @@
                     <th>类别</th>
                     <th>做法</th>
                     <th>许可</th>
-                    <th class="n">算法延迟</th>
+                    <th class="n">算法延迟<br><span class="small">（块长 + 附加）</span></th>
                     <th class="n">空闲算力（RTF）</th>
                 </tr>
                 <tr>
@@ -2000,7 +2013,7 @@
                     <td>传统 AEC</td>
                     <td>时域 NLMS，每个麦 × 每路参考一组 128 ms 滤波器；可选 Geigel 双讲检测（<code>geigel_t</code>）；按约 0.25 s 平滑能量判断发散并复位该麦</td>
                     <td><span class="tag ok">自研</span></td>
-                    <td class="n">0 ms</td>
+                    <td class="n">10 ms<span class="small">（10 + 0）</span><br><span class="small">逐样本实现可为 0</span></td>
                     <td class="n">1×1：0.016（16 kHz）、0.135（48 kHz）；6 麦 16 kHz：0.091</td>
                 </tr>
                 <tr>
@@ -2008,7 +2021,7 @@
                     <td>传统 BF（与掩码组合即混合）</td>
                     <td>广义特征向量（最大 SNR）波束形成 + BAN 盲解析归一化，参考麦处目标相位归零。与 mvdr_rtf 共用协方差与特征向量计算，等价于 mvdr_rtf 每个频点再乘一个实增益 √(平均 |h<sub>m</sub>|²)：输出 SNR 相同，目标增益按“各麦平均”而非“参考麦”，因此不是无失真</td>
                     <td><span class="tag ok">自研</span></td>
-                    <td class="n">10 ms（+DF3 掩码 44 ms）</td>
+                    <td class="n">20 ms<span class="small">（10 + 10）</span><br><span class="small">+DF3 掩码 54 ms（10 + 44）</span></td>
                     <td class="n">6 麦：0.014（16 kHz）、0.039（48 kHz）；+DF3 掩码 0.071</td>
                 </tr>
             </table>
@@ -2019,105 +2032,255 @@
             <li><strong>GEV（调优参数）是 RealMAN 上降噪量最大的波束形成</strong>：用 mvdr_rtf 在开发集上调出的参数（两者共用同一套统计量），估计方向下信噪比增益 10.1 dB，比调优 mvdr_rtf（8.0 dB）高 2.0 dB [1.4, 2.5]，92 % 的样本更好；SI-SDR 提升 +0.6 dB，DNSMOS +0.11；目标失真（SDI）多 0.26 dB。
                 合成 16 / 48 kHz 上与调优 mvdr_rtf 接近（信噪比增益 +0.1 / +0.2 dB，SI-SDR −0.2 dB）。</li>
             <li><strong>与 mvdr_rtf + DF3 掩码相比是取舍</strong>（RealMAN）：GEV 调优版信噪比增益高 3.4 dB、DNSMOS 高 0.16，但目标失真多 2.2 dB、ESTOI 低 0.06、PESQ 低 0.05，SI-SDR 提升差异不显著（2.6 对 3.3 dB）。
-                也就是说 GEV 压噪更狠，DF3 掩码方案更保语音。前者纯传统、只占单核 1.4 %；后者 7.2 %、延迟 44 ms。</li>
+                也就是说 GEV 压噪更狠，DF3 掩码方案更保语音。前者纯传统、只占单核 1.4 %；后者 7.2 %、算法延迟 54 ms。</li>
             <li><strong>默认参数下</strong>：GEV 比 mvdr_rtf 在 RealMAN 上高 0.85 dB 信噪比增益、合成集上持平；接 DF3 / DenseUNet / GTCRN ‡ 掩码时与对应 mvdr_rtf 基本相同（差异不显著，目标失真多 0.2–0.4 dB）。会议录音（DNSMOS）：AMI 上 +0.07，DiPCo 持平。</li>
             <li><strong>NLMS</strong>：远端单讲时回声抑制与 pbfdaf 相当（合成 1×1 ERLE 14.8 对 15.6 dB，差异不显著；SMARD 12.1 对 10.0，AEC Challenge 6.4 对 4.7 dB），但<strong>没有双讲控制时近端被破坏</strong>（双讲近端 −3.2 dB，pbfdaf 13.5 dB），与设计中“接线诊断、不作基线”的定位一致。
                 固定阈值 0.5 的 Geigel 双讲检测在合成集上把双讲近端拉回到 2.1 dB，但在真实录音上频繁误判、几乎不更新（AEC Challenge ERLE 0.5 dB）：Geigel 阈值取决于回声路径增益，必须按设备标定，这也是长尾场景用 pbfdaf（带步长自适应与双滤波器）的原因。</li>
+        </ul>
+
+        <h3 id="r-device">7.9 实录就绪：回声路径延迟对齐、设备效应、实录流程、实时测试（2026-12-24）</h3>
+        <p>在 358H 阵列录音到来之前完成的准备，目的是录音一到当天就能评测，并提前知道真实设备会带来哪些风险。未训练、未改动调优参数与指标代码。细节见 <a href="Real_Device_Readiness.md"><code>docs/Real_Device_Readiness.md</code></a>。</p>
+
+        <p><strong>(1) 回声路径延迟的流式估计与对齐。</strong>在设备上，扬声器信号到达麦克风比播放参考到达 AEC 晚 D 个采样（缓冲 + 声学路径），这叫<strong>回声路径延迟</strong>：它是设备属性，不是处理延迟，不会让输出变晚（见 8.1 节）。线性 AEC 只能建模滤波器长度（100 / 200 ms）以内的回声路径延迟。
+            原先真实回声集用的是 Python 离线整文件 GCC-PHAT 估计，不是因果的，设备上不可用。新写的流式估计器（<code>cpp/kernels/aec_delay.{h,c}</code>，可移植 C）用 24 个对数频带的包络相关逐块估计回声路径延迟，稳定 0.5 s 后锁定；
+            <code>cpp/frontend/render_align.h</code> 按估计值把参考信号延后，估计值变化时复位回声级。对失真和增益不敏感（用对数包络而非波形）。</p>
+        <div class="table-wrap">
+            <table>
+                <caption>AEC Challenge 2022 真实录音（1×1，16 kHz，32 条；ERLE 为 16 条仅远端片段）</caption>
+                <tr><th></th><th class="n">不对齐</th><th class="n">离线整文件估计（原基准）</th><th class="n">流式（新）</th></tr>
+                <tr><td>锁定条数 / 中位锁定时间</td><td class="n">–</td><td class="n">–</td><td class="n">32 / 32，1.8 s</td></tr>
+                <tr><td>与离线估计之差（中位绝对值）</td><td class="n">–</td><td class="n">–</td><td class="n">3.0 ms（小于一块）</td></tr>
+                <tr><td>线性 pbfdaf（调优）ERLE</td><td class="n">4.35 dB</td><td class="n">5.53 dB</td><td class="n">4.99 dB</td></tr>
+                <tr><td>+ 后置滤波 pf，ERLE</td><td class="n">6.89 dB</td><td class="n">7.98 dB</td><td class="n">8.19 dB</td></tr>
+            </table>
+        </div>
+        <p>对齐在这些录音上约值 1 dB；真实录音上线性 AEC 只有约 5 dB 并不是对齐造成的（片段内回声路径延迟稳定），而是受录音自身背景噪声等限制，需要有分量真值的实录才能区分。</p>
+
+        <p><strong>(2) 设备效应压力集 SYN-AECX</strong>（72 条：6 种设备效应 × 3 种场景，单路评测）。扬声器失真、超出滤波器长度的回声路径延迟、时钟漂移分别和组合施加，参数事先设定。</p>
+        <div class="table-wrap">
+            <table>
+                <caption>整段平均 ERLE（dB），括号内为双讲时近端 SI-SDR（dB）</caption>
+                <tr><th>设备效应</th><th class="n">线性，不对齐</th><th class="n">线性，流式对齐</th><th class="n">+pf，流式</th><th class="n">+pf+DF3，流式</th><th class="n">WebRTC AEC3</th><th class="n">+DTLN ‡，流式</th></tr>
+                <tr><td>无（对照）</td><td class="n">14.9 (12.4)</td><td class="n">14.9 (12.4)</td><td class="n">21.0 (11.7)</td><td class="n">47.6 (5.9)</td><td class="n">28.1 (1.4)</td><td class="n">27.9 (12.2)</td></tr>
+                <tr><td>失真 −20 dB</td><td class="n">15.8 (11.0)</td><td class="n">15.8 (11.0)</td><td class="n">20.5 (11.1)</td><td class="n">42.3 (3.7)</td><td class="n">30.4 (1.1)</td><td class="n">26.9 (10.8)</td></tr>
+                <tr><td>回声路径延迟 250 ms</td><td class="n">−0.1 (1.1)</td><td class="n">7.7 (9.4)</td><td class="n">9.0 (10.7)</td><td class="n">16.6 (3.6)</td><td class="n">24.0 (3.0)</td><td class="n">11.8 (10.6)</td></tr>
+                <tr><td>时钟漂移 50 ppm</td><td class="n">9.1 (8.4)</td><td class="n">9.1 (8.4)</td><td class="n">11.3 (7.8)</td><td class="n">35.9 (4.2)</td><td class="n">28.0 (2.6)</td><td class="n">27.2 (10.3)</td></tr>
+                <tr><td>组合：−25 dB、120 ms、20 ppm</td><td class="n">0.1 (−2.9)</td><td class="n">6.8 (4.4)</td><td class="n">17.2 (5.9)</td><td class="n">39.8 (0.2)</td><td class="n">26.5 (0.6)</td><td class="n">20.3 (7.7)</td></tr>
+            </table>
+        </div>
+        <ul>
+            <li><strong>扬声器失真到 −20 dB 不限制线性 AEC</strong>（目前约 15 dB 的水平）。</li>
+            <li><strong>超出滤波器长度的回声路径延迟会让线性 AEC 失效</strong>，必须对齐。流式对齐锁定（约 1.2 s）后与离线对齐相同：250 ms 组后半段 ERLE 17.4 / 16.9 / 18.5 / 25.1 对 17.5 / 17.2 / 18.0 / 26.0 dB；整段差距来自启动锁定与复位后的重新收敛。设备上建议保存标定的回声路径延迟（<code>fixed</code>），估计器只做变化检测。</li>
+            <li><strong>时钟漂移是传统链路最大的未解决风险</strong>：50 ppm 使线性 AEC 少 5.8 dB ERLE、近端少 4 dB，pf 链路少 9.7 dB ERLE；对齐无法解决（回声路径延迟在连续变化）。AEC3 与 DTLN ‡ 不敏感。358H 的回采是否与麦克风同时钟，决定是否需要漂移补偿（漂移估计 + 参考信号重采样，尚未实现）。</li>
+        </ul>
+
+        <p><strong>(3) 实录流程。</strong><a href="358H_Recording_Protocol.md"><code>docs/358H_Recording_Protocol.md</code></a>：先向硬件方确认的事项（几何、通道顺序、回采、<strong>是否同时钟</strong>、采集 DSP 能否旁路）、房间布置、录制设置、约 1 小时的录制清单。
+            <code>python/mapoc/datasets/device_rec.py</code> 把录音会话转成清单：<em>mix</em> 条目把分别录制的回声、近端、噪声、干扰按设定的 SER / SNR / SIR 数字混合，保留真实设备声学与回采路径，同时每个分量都有精确真值；<em>raw</em> 条目是现场录音（只能评 ERLE、DNSMOS、DoA）。
+            <code>scripts/eval_device_recordings.py</code> 把调优后的基准配置一键套到新清单上运行并出表（28 个配置）。已用模拟会话端到端验证。</p>
+
+        <p><strong>(4) 实时测试。</strong>运行器新增 <code>MAPOC_PACE=realtime</code>：每块在其真实到达时刻才放行（声卡节拍），记录<strong>实时响应时间</strong>（处理完成 − 块到齐 = 调度等待 + 计算耗时），下一块到达前未完成即为超时。链路为 16 kHz、6 麦结构 B（唤醒词锁定 + BF 开关）。</p>
+        <div class="table-wrap">
+            <table>
+                <caption>超时块数（实时响应时间超过块长的块；每行约 3600–5000 块，统计第 1 s 之后；NPU 行为开启 turbo 后的复测）</caption>
+                <tr><th>链路</th><th class="n">P 核空闲</th><th class="n">E 核空闲</th><th class="n">P 核满载</th><th class="n">E 核满载</th><th class="n">P 核空闲实时响应时间 p99 / 块长</th></tr>
+                <tr><td>可商用传统链路（pf，无 NS）</td><td class="n">0</td><td class="n">0</td><td class="n">0</td><td class="n">3</td><td class="n">0.7 ms / 10 ms</td></tr>
+                <tr><td>+ DF3（CPU）</td><td class="n">0</td><td class="n">0</td><td class="n">3</td><td class="n">22</td><td class="n">1.5 ms / 10 ms</td></tr>
+                <tr><td>+ DF3（NPU）</td><td class="n">0</td><td class="n">0</td><td class="n">22</td><td class="n">27</td><td class="n">1.3 ms / 10 ms</td></tr>
+                <tr><td>DTLN ‡ ×2（CPU）</td><td class="n">0</td><td class="n">2</td><td class="n">32</td><td class="n">172</td><td class="n">3.4 ms / 8 ms</td></tr>
+                <tr><td>DTLN ‡ ×2（NPU）</td><td class="n">0</td><td class="n">0</td><td class="n">40</td><td class="n">50</td><td class="n">1.8 ms / 8 ms</td></tr>
+            </table>
+        </div>
+        <ul>
+            <li><strong>空闲时所有链路单核都满足实时</strong>（唯一例外：DTLN ‡ 在 E 核 CPU 上 2 次）。可商用传统链路每 10 ms 块计算耗时只需 0.4–0.6 ms。</li>
+            <li><strong>满载（其余每个核都跑满）时神经链路会超时</strong>：单块计算耗时被抢占或降频拉长，一块超时后后续块排队等待。满载下超时次数波动大（DF3-NPU 在 P 核上 4 次重复：3、21、21、20）。传统链路在 P 核上仍为 0。
+                产品化前需要实时调度（SCHED_FIFO）、预留核或一块输出缓冲。运行器已支持 <code>MAPOC_RT_PRIO</code> 申请实时优先级，但本机无此权限，尚未实测。</li>
+        </ul>
+
+        <h3 id="r-opt">7.10 实现优化（2026-12-24）</h3>
+        <p>对全部实现做了一轮算力、延迟与实时稳健性方面的检查。凡不改变输出的改动，都与已存结果逐字节核对一致；改变输出的两项做成选项，因此本报告其余数字全部仍然有效。配置在 <code>configs/experiments/optimization/</code>，结果在 <code>results/optimization/</code>，完整表格见 <code>docs/Benchmark_Results.md</code> 的 “Implementation optimizations”。</p>
+        <div class="table-wrap">
+            <table>
+                <tr><th>改动</th><th>做法</th><th>效果</th><th>输出</th></tr>
+                <tr class="best"><td><strong>结构 B 融合</strong>（<code>fuse: true</code>）</td><td>后置滤波 pf 与 BF 开关的参考麦支路直接用波束形成自己的 STFT 频谱（波束、各麦、回声估计的影子频谱），最后只合成一次</td><td><strong>附加延迟 −10 ms</strong>：可商用链路算法延迟 30 → 20 ms，加 dfn3_rs 时 64 → 54 ms；质量不变（下表）；计算耗时 −1 %</td><td>选项（新配置 <code>*_fused</code>）</td></tr>
+                <tr><td>NPU turbo 默认开启</td><td>所有 NPU 模型设 <code>NPU_TURBO</code>（<code>MAPOC_NPU_TURBO=0</code> 关闭）</td><td>按 10 ms 节拍运行时 NPU 不再在块间进入低功耗：DTLN 每块计算耗时 3.0 → 1.6 ms（实时响应时间 p99 3.4 → 1.8 ms），DF3 链路 1.3 → 0.9 ms；连续运行时不变。代价是 NPU 空闲功耗（需在目标机上测）</td><td>不变</td></tr>
+                <tr><td>线性 AEC 交替约束（<code>aumdf: k</code>）</td><td>梯度不再逐分区约束，每块只对第 0 分区和 k 个轮换分区做约束（SpeexDSP 用 k = 1）；k ≥ P − 1 时与原滤波器相同</td><td>k = 1 计算耗时降为 1/3.1（48 kHz、6 麦、200 ms 滤波器：每块 0.96 → 0.31 ms）；ERLE +0.7–1.0 dB，但近端 SI-SDR −0.2 至 −0.5 dB（串联 pf 后仍有 −0.3 至 −0.5 dB）</td><td>选项，默认关闭</td></tr>
+                <tr><td>实时优先级申请</td><td><code>MAPOC_RT_PRIO</code>：送帧线程申请 SCHED_FIFO 并锁定内存，结果逐条记录</td><td>满载超时的标准解法；本机无权限，已验证拒绝时的回退路径</td><td>不变</td></tr>
+                <tr><td>处理循环内零内存分配</td><td>链路、掩码 MVDR、掩码 DoA 中的延时缓冲改为环形缓冲；块适配器改用模板回调</td><td>块循环内不再有内存分配和按延时长度的整段搬移</td><td>逐字节一致</td></tr>
+                <tr><td>测试可并行</td><td>运行器测试使用按进程 / 按用例区分的临时文件</td><td><code>ctest -j16</code> 44/44 通过（此前并行时 3 项偶发失败）</td><td>–</td></tr>
+            </table>
+        </div>
+        <div class="table-wrap">
+            <table>
+                <caption>结构 B 融合 vs 原分离 STFT（同一批样本配对，Δ = 融合 − 分离，[95 % 置信区间]）</caption>
+                <tr><th>配置</th><th class="n">ERLE Δ</th><th class="n">近端 SI-SDR Δ</th><th class="n">算法延迟<br><span class="small">（块长 10 ms + 附加）</span></th></tr>
+                <tr><td>pf + BF 开关，干扰人声集（圆阵 / 线阵）、低 SNR 集</td><td class="n">−0.06 / −0.08 / −0.07</td><td class="n">均不显著（±0.03）</td><td class="n">30 → 20 ms</td></tr>
+                <tr><td>pf，无开关（三组）</td><td class="n">均不显著（≤ 0.03）</td><td class="n">均不显著</td><td class="n">30 → 20 ms</td></tr>
+                <tr><td>pf + dfn3_rs + 开关（三组）</td><td class="n">+0.12 / +0.17 / +0.76</td><td class="n">+0.01 / −0.28 / −0.11</td><td class="n">64 → 54 ms</td></tr>
+                <tr><td>pf + dfn3_rs，无开关（三组）</td><td class="n">+0.17 / +0.06 / +0.55</td><td class="n">均不显著</td><td class="n">64 → 54 ms</td></tr>
+            </table>
+        </div>
+        <ul>
+            <li><strong>建议产品链路采用融合形式</strong>：算法延迟少 10 ms 而且“白拿”，质量差异在百分之几 dB 量级（含 DF3 时开关改为逐帧频谱交叉淡化，差异稍大但方向不一）。基准配置保留分离形式，以保证已发布数字可复现。</li>
+            <li><strong>交替约束不是质量提升，而是算力选项</strong>：多消 1 dB 回声、换来零点几 dB 近端损失；PTL CPU 上 AEC 远未到预算，默认保持全约束。若在 DSP 上需要，采用后应以开发集重新调 pf。</li>
+            <li>看过但保持不变：FFT（KISS FFT；所有传统模块 RTF ≤ 0.1，<code>kfft.h</code> 接口本就为在目标平台换用厂商 FFT 预留）；神经网络模型本身（改图需要重新训练或导出，超出范围）。</li>
         </ul>
 
                 <!-- ===================================================== 延迟 -->
         <h2 id="latency">8. 延迟与算力</h2>
 
         <div class="callout">
-            <p><strong>延迟在报告里有，但此前分散。</strong>原结果文档（<code>W3_baseline_results.md</code>）的“Latency and compute”一节列出了延迟与算力，各算法的延迟另散见于各结果表的“latency”列；
-                没有集中的汇总表，也没有整链路的空闲单核计时。本节把它们集中起来，并<strong>补测了推荐链路在空闲 P 核上的单独计时</strong>。所有计算耗时数字已在本机（PTL 358H，Ubuntu，gcc 15，Python 3.14，OpenVINO 2026.5.1）于 2026-12-20 复测，算法延迟（毫秒数）由算法结构决定，与机器无关，本机 <code>mapoc_latency</code> 逐模块核对一致。</p>
+            <p><strong>本节先统一延迟术语（8.1），再给各模块与整链路的数字。</strong>全报告的延迟数字都按 8.1 的口径标注：“算法延迟”一律指行业口径的<strong>块长 + 附加延迟</strong>，写成“40 ms（10 + 30）”；“计算耗时”是机器算一个块花的时间；两者不能相加比较大小，也不能互相替代。
+                所有计算耗时数字已在本机（PTL 358H，Ubuntu，gcc 15，Python 3.14，OpenVINO 2026.5.1）于 2026-12-20 复测；算法延迟由算法结构决定，与机器无关，其中附加延迟由本机 <code>mapoc_latency</code> 逐模块实测核对一致。</p>
         </div>
 
-        <h3>8.1 三个不同的量：块缓冲、算法延迟、计算耗时</h3>
-        <p>“算法自己跑一次要多久”<strong>也是要看的，并且已经测了</strong>，它叫<strong>计算耗时</strong>（下表第三行，决定能否实时）。
-            音频行业说的<strong>“算法延迟”</strong>是另一回事：不管机器多快，算法为了输出当前这一刻必须等多久的信号。端到端总延迟由三部分相加：</p>
+        <h3 id="lat-terms">8.1 延迟术语（全报告统一口径）</h3>
+        <p>此前报告里“算法延迟”一词混用了两种口径：多数表格里的 0 / 10 / 24 ms 实际是“块攒满之后输出又往后挪的时间”，没有算块长本身，比业界常说的算法延迟少一个块长；计算耗时、响应时间、回声路径延迟等也都叫过“延迟”。
+            现统一为下表六个量。前三个由算法结构决定（与机器无关），后三个与机器、调度或硬件有关。<strong>报告中凡出现延迟数字，都写明是其中哪一个。</strong></p>
         <div class="table-wrap">
             <table>
                 <tr>
-                    <th>名称</th>
+                    <th>术语（符号）</th>
                     <th>含义</th>
-                    <th>取决于</th>
-                    <th>本项目怎么得到</th>
+                    <th>业界对应说法</th>
+                    <th>本项目怎么得到（代码 / 结果字段）</th>
                 </tr>
                 <tr>
-                    <td><strong>块缓冲</strong></td>
-                    <td>数据按“块”送入算法，一块的样本到齐才能开始处理，所以最早的样本要多等一个块的时间（最多一个块长）</td>
-                    <td>块长（本项目 8–16 ms）</td>
-                    <td>由块长直接得出</td>
+                    <td><strong>① 块长</strong>（T<sub>blk</sub>）</td>
+                    <td>每次交给算法的一段音频的时长，也就是帧移（hop）。一块的样本到齐才能开始处理，所以块里最早的样本至少要等一个块长</td>
+                    <td>frame size / hop / buffer size（块缓冲延迟）</td>
+                    <td>由配置给出：多数模块 10 ms；DTLN-aec、DenseUNet 及其链路 8 ms；GTCRN 16 ms。结果字段 <code>buffering_ms</code></td>
                 </tr>
                 <tr>
-                    <td><strong>算法延迟</strong></td>
-                    <td>输出相对输入的整体时间平移：输出的第 n 个样本对应的是 n − L 时刻的输入，L 就是算法延迟。来自算法需要的“未来样本”（前瞻）和分帧重叠相加</td>
-                    <td>算法结构，与机器快慢无关</td>
-                    <td>实测输入输出的整体移位，并与模块声明值核对，不一致则测试失败（<code>mapoc_latency</code>，16 / 48 kHz 各一遍，所有模块一致）</td>
+                    <td><strong>② 附加延迟</strong>（D）</td>
+                    <td>块攒满之后，输出仍比输入晚的部分：输出的第 n 个样本对应输入的第 n − D 个。来源只有三种：分帧窗口重叠（窗长 − 帧移）、前瞻（要看未来几帧）、重采样或块长适配</td>
+                    <td>lookahead +（window − hop）；评测协议第 4 节的 “algorithmic latency” 指的就是这个量</td>
+                    <td><code>mapoc_latency</code> 实测输入→输出的整体移位，与模块声明值 <code>latency_samples</code> 核对，不一致则测试失败（16 / 48 kHz 各一遍）。结果字段 <code>alg_latency_ms</code>（字段名沿用旧称，实为附加延迟）。协议的 ≤ 10 / 20 / 40 ms 分档按此量</td>
+                </tr>
+                <tr class="best">
+                    <td><strong>③ 算法延迟</strong>（L<sub>alg</sub> = T<sub>blk</sub> + D）</td>
+                    <td>算法结构本身决定、机器再快也省不掉的延迟。<strong>本报告中“算法延迟”只指这个量</strong>，写成“总数（块长 + 附加延迟）”</td>
+                    <td>algorithmic latency / algorithmic delay = 帧长（窗长）+ 前瞻；语音编解码器与降噪论文的常用口径（例：Opus 20 ms 帧 + 6.5 ms 前瞻 = 26.5 ms）。个别评测规则（如 DNS Challenge 的示例）会再加一个帧移，引用外部数字时要看清口径</td>
+                    <td>= <code>buffering_ms</code> + <code>alg_latency_ms</code>。整链路：块长只算一次，各级附加延迟相加（见下文）</td>
                 </tr>
                 <tr>
-                    <td><strong>计算耗时</strong></td>
-                    <td>算法处理一个块实际花的时间。必须小于块长，否则赶不上实时（RTF &gt; 1，丢块）</td>
-                    <td>算法计算量与机器</td>
-                    <td>单线程固定到一个 P 核，记录每块耗时：均值、p99、RTF、超时块比例</td>
+                    <td><strong>④ 计算耗时</strong>（T<sub>proc</sub>）与 RTF</td>
+                    <td>机器处理一个块实际花的时间。必须小于块长才能实时；RTF = 计算耗时均值 / 块长（RTF 0.1 = 占单核 10 %）</td>
+                    <td>processing time per frame / real-time factor</td>
+                    <td>单线程固定一个 P 核，每块计时：均值、p99、最大值、超时块比例（计算耗时 &gt; 块长）</td>
+                </tr>
+                <tr>
+                    <td><strong>⑤ 实时响应时间</strong>（T<sub>resp</sub>）</td>
+                    <td>按声卡节拍送块时，从一块到齐到它处理完的时间 = 调度等待 + 计算耗时。超过一个块长即为超时（设备上表现为爆音或丢帧）</td>
+                    <td>response time / deadline miss</td>
+                    <td><code>MAPOC_PACE=realtime</code> 节拍测试（<a href="#r-device">7.9 节</a>），记录 p99 与超时块</td>
+                </tr>
+                <tr>
+                    <td><strong>⑥ 端到端延迟</strong>（L<sub>e2e</sub>）</td>
+                    <td>声音进麦克风到处理后的信号送出的总时间 = 算法延迟 + 计算预留（至少 p99 计算耗时；很多驱动直接预留一个块）+ 硬件采集 / 播放缓冲（PDM / SoundWire / ALSA）</td>
+                    <td>end-to-end / mouth-to-ear latency（通话场景参考 ITU-T G.114：单向 ≤ 150 ms，含网络）</td>
+                    <td>硬件部分需 358H 实物测量，目前未测。本报告的“端到端估计”= 算法延迟 + p99 计算耗时，<strong>不含硬件</strong>。结果字段 <code>e2e_est_ms</code>（= <code>alg_latency_ms</code> + <code>buffering_ms</code> + p99）</td>
                 </tr>
             </table>
         </div>
-        <p><strong>端到端延迟估计 ≈ 块缓冲 + 算法延迟 + p99 计算耗时</strong>。<strong>不含</strong>硬件采集链路（PDM / SoundWire / I2S / ALSA 缓冲）与播放链路，这部分需要在 358H 实物上测，目前没有。
-            本项目暂未收到产品的延迟上限；协议按 ≤ 10 / 20 / 40 ms 与“离线”分档比较。</p>
 
-        <h4>块长与算法延迟有什么区别？为什么有的相等、有的是 0？</h4>
-        <p><strong>块长</strong>是“每次调用算法交给它多少样本”，是接口与调度的粒度；<strong>算法延迟</strong>是输出比输入晚多少，由算法内部结构决定。两者没有固定关系，常见三种情形：</p>
+        <p>下图以 OM-LSA（10 ms 块长、20 ms 窗）为例，把一个输入样本从进入到输出所经历的几段时间画在一条时间轴上（计算耗时为示意长度）：</p>
+        <div class="table-wrap">
+            <svg viewBox="0 0 820 190" width="100%" style="max-width:820px;display:block" role="img" aria-label="延迟时间轴：块长 10 ms，附加延迟 10 ms，二者之和为算法延迟 20 ms；其后是计算耗时与硬件缓冲，全部相加为端到端延迟">
+                <g font-size="13" fill="#182230">
+                    <line x1="40" y1="110" x2="790" y2="110" stroke="#596579" stroke-width="1"/>
+                    <g fill="#596579" font-size="12" text-anchor="middle">
+                        <text x="60" y="130">0</text><text x="300" y="130">10 ms</text><text x="540" y="130">20 ms</text>
+                    </g>
+                    <rect x="60" y="80" width="238" height="26" rx="4" fill="#2457a7"/>
+                    <text x="179" y="98" fill="#ffffff" text-anchor="middle">① 块长 10 ms：等这一块攒满</text>
+                    <rect x="302" y="80" width="236" height="26" rx="4" fill="#c58a22"/>
+                    <text x="420" y="98" fill="#ffffff" text-anchor="middle">② 附加延迟 10 ms：窗口重叠</text>
+                    <rect x="542" y="80" width="40" height="26" rx="4" fill="#1f7a4d"/>
+                    <text x="562" y="72" text-anchor="middle" font-size="12">④ 计算</text>
+                    <rect x="586" y="80" width="190" height="26" rx="4" fill="none" stroke="#596579" stroke-dasharray="5 4"/>
+                    <text x="681" y="98" text-anchor="middle" fill="#596579">硬件缓冲（未测）</text>
+                    <path d="M60 40 V48 H538 V40" fill="none" stroke="#182230"/>
+                    <text x="299" y="34" text-anchor="middle"><tspan font-weight="bold">③ 算法延迟 20 ms</tspan> = 块长 + 附加延迟（与机器无关）</text>
+                    <path d="M60 150 V142 H776 V150" fill="none" stroke="#182230"/>
+                    <text x="418" y="172" text-anchor="middle"><tspan font-weight="bold">⑥ 端到端延迟</tspan> = 算法延迟 + 计算预留 + 硬件缓冲</text>
+                </g>
+            </svg>
+        </div>
+        <p class="small">线性 AEC 的附加延迟为 0，图中橙色段消失，算法延迟 = 块长 10 ms；DeepFilterNet3 的橙色段为 30 ms，算法延迟 40 ms。计算耗时（绿色）只要小于块长就不会累积，它影响的是“能否实时”和端到端延迟，不改变算法延迟。</p>
+
+        <h4>这些不是处理延迟（报告中出现时单独命名）</h4>
+        <ul>
+            <li><strong>回声路径延迟</strong>：播放参考信号到达 AEC 与扬声器声音到达麦克风之间的时间差（音频缓冲 + 声学传播），是设备属性。AEC 需要把参考信号对齐到这个时间差（<a href="#r-device">7.9 节</a>），但它不会让输出变晚。</li>
+            <li><strong>AEC 滤波器长度</strong>（100 / 200 ms）：自适应滤波器能覆盖多长的回声（房间混响尾巴），是建模范围，不是延迟。</li>
+            <li><strong>收敛时间</strong>：AEC、MVDR 等自适应算法从启动或环境变化后达到稳定效果所需的时间。</li>
+            <li><strong>方向跟踪滞后</strong>（DoA）：定位输出的是方向而不是音频，不在音频通路上，没有算法延迟可言；它的“慢”指说话人换位后方向估计跟上所需的时间（每 100 ms 更新、0.25 s 平均、连续 3 次确认，约 0.3–0.6 s）。</li>
+        </ul>
+
+        <h4>附加延迟为什么有的是 0、有的等于块长、有的更大？</h4>
         <div class="table-wrap">
             <table>
                 <tr>
                     <th>情形</th>
-                    <th>例子（块长 → 算法延迟）</th>
+                    <th>例子（块长 + 附加延迟 = 算法延迟）</th>
                     <th>原因</th>
                 </tr>
                 <tr>
-                    <td><strong>算法延迟 = 0</strong></td>
-                    <td>线性 AEC（pbfdaf、nlms、speex_mdf）：10 ms → 0 ms</td>
-                    <td>逐块用已经到达的参考信号估计回声，再从同一块的麦克风信号中减掉；输出第 n 个样本只需要不晚于 n 的数据，不需要等未来，所以输出与输入对齐。但它仍然要等一个块到齐才能处理，这部分算在“块缓冲”里</td>
+                    <td><strong>附加延迟 = 0</strong></td>
+                    <td>线性 AEC（pbfdaf、nlms、speex_mdf）：10 + 0 = 10 ms</td>
+                    <td>逐块用已经到达的参考信号估计回声，再从同一块的麦克风信号中减掉，输出第 n 个样本只需要不晚于 n 的数据，不需要等未来。但它仍要等一块攒满才能处理，所以算法延迟 = 块长 10 ms（逐样本运行的 NLMS 理论上可接近 0，本项目统一按 10 ms 块运行）</td>
                 </tr>
                 <tr>
-                    <td><strong>算法延迟 ≈ 一个块</strong></td>
-                    <td>OM-LSA、波束形成、speex_ns：10 → 10 ms；GTCRN：16 → 16 ms；ms_aec：10 → 10 ms</td>
-                    <td>频域算法先加窗做 STFT，处理后再合成并与前一帧重叠相加；一帧的输出要等这一帧的新数据完整进入才能合成完，输出于是比输入晚一个帧移（hop）。此处帧移恰好等于块长，所以两数字相同</td>
+                    <td><strong>附加延迟 = 窗长 − 帧移</strong></td>
+                    <td>OM-LSA、speex_ns、各波束形成、ms_aec：10 + 10 = 20 ms；GTCRN：16 + 16 = 32 ms；webrtc_ns：10 + 6 = 16 ms</td>
+                    <td>频域算法加窗做 STFT，处理后重叠相加合成。窗内的样本全部到齐才能合成，所以输出比块到齐再晚“窗长 − 帧移”。OM-LSA 用 20 ms 窗、10 ms 帧移，附加 10 ms，算法延迟 = 窗长 20 ms，正是“帧长 + 前瞻（0）”；webrtc_ns 用 16 ms 窗，附加 6 ms</td>
                 </tr>
                 <tr>
-                    <td><strong>算法延迟 &gt; 块长</strong></td>
-                    <td>DTLN-aec：8 → 24 ms；DenseUNet LL：8 → 24 ms；DeepFilterNet3：10 → 30 ms</td>
-                    <td>网络需要比一个块更长的上下文窗口或前瞻：DTLN 用 512 样本的窗口、每次前移 128 样本，输出要等窗口填满，比块长多出 512 − 128 = 384 样本（24 ms）；DenseUNet 声明为 384 样本（3 个块）；DF3 要 2 帧前瞻，加上分帧重叠，合计 3 个 hop（30 ms）</td>
+                    <td><strong>附加延迟 &gt; 块长</strong></td>
+                    <td>DTLN-aec：8 + 24 = 32 ms；DenseUNet LL：8 + 24 = 32 ms；DeepFilterNet3：10 + 30 = 40 ms</td>
+                    <td>窗口更长或有前瞻：DTLN 用 512 样本（32 ms）窗、128 样本帧移，附加 512 − 128 = 384 样本（24 ms），算法延迟 = 窗长 32 ms；DenseUNet 声明 384 样本；DF3 用 20 ms 窗，再加 2 帧前瞻（20 ms），算法延迟 40 ms</td>
+                </tr>
+                <tr>
+                    <td><strong>封装再加一点</strong></td>
+                    <td>dfn3_rs：10 + 34 = 44 ms；rnnoise_rs：10 + 24 = 34 ms</td>
+                    <td>在 16 kHz 流里运行 48 kHz 模型，前后两级重采样滤波器再加 4 ms</td>
                 </tr>
                 <tr>
                     <td><strong>不适用</strong></td>
                     <td>声源定位 DoA</td>
-                    <td>输出的是方向（角度），不是音频，没有“输出相对输入平移多少”可言；表中记 0 只是约定，不代表没有响应滞后（见 8.2 的 DoA 行）</td>
+                    <td>输出方向而非音频；结果文件里记 0 只是约定。看“方向跟踪滞后”</td>
                 </tr>
             </table>
         </div>
-        <p>所以：块长越小，缓冲越短，但每块要算得更快（计算耗时必须小于块长）；算法延迟则只能换算法结构来改变。链路里各级算法延迟会累加（例如 BF 8 ms + 神经 RES 24 ms = 32 ms）。</p>
 
-        <h3>8.2 各模块的算法延迟与算力</h3>
-        <p>算力为<strong>空闲机器、单线程固定到 P 核、fp32</strong>下的实时因子 RTF（RTF 0.1 = 占单核 10 %）。传统模块取 6 麦、10 ms 块的 p99 耗时。</p>
+        <h4>整条链路怎么算</h4>
+        <p>链路里所有模块用同一个块长，数据只攒一次块，所以<strong>链路算法延迟 = 链路块长（只算一次）+ 各级附加延迟之和</strong>。例：</p>
+        <ul>
+            <li>推荐链路（线性 AEC → MVDR → DTLN RES ‡，8 ms 块）：8 +（0 + 8 + 24）= <strong>40 ms</strong>。MVDR 在 8 ms 块下的附加延迟是一个块，即 8 ms。</li>
+            <li>可商用链路（线性 AEC → MVDR → pf，10 ms 块）：10 +（0 + 10 + 10）= 30 ms；融合形式把 pf 并入 MVDR 的 STFT，省掉 pf 自己的 10 ms，为 10 +（0 + 10）= <strong>20 ms</strong>。</li>
+            <li>再接 dfn3_rs：融合形式 20 + 34 = 54 ms（分离形式 64 ms）。</li>
+        </ul>
+        <p class="small">与旧文档的换算：<code>docs/Benchmark_Results.md</code>、评测协议（<code>docs/Evaluation_Protocol.md</code> 第 4 节）和结果文件中的 “algorithmic latency / <code>alg_latency_ms</code>”都是附加延迟（协议已锁定，字段名不改）；加上块长即为本报告的算法延迟。本报告此前版本中的“算法延迟”数字同样是附加延迟。</p>
+
+        <h3>8.2 各模块的算法延迟与计算耗时</h3>
+        <p>算法延迟 = 块长 + 附加延迟（8.1 节）。算力为<strong>空闲机器、单线程固定到 P 核、fp32</strong>下的实时因子 RTF（= 计算耗时均值 / 块长；RTF 0.1 = 占单核 10 %）。传统模块取 6 麦、10 ms 块。</p>
         <div class="table-wrap">
             <table>
                 <tr>
                     <th>模块</th>
                     <th class="n">块长</th>
-                    <th class="n">算法延迟</th>
+                    <th class="n">附加延迟</th>
+                    <th class="n">算法延迟<br><span class="small">（块长 + 附加）</span></th>
                     <th class="n">空闲单核 RTF（CPU）</th>
                     <th>NPU / 备注</th>
                 </tr>
                 <tr>
-                    <td colspan="5" class="small"><strong>降噪</strong></td>
+                    <td colspan="6" class="small"><strong>降噪</strong></td>
                 </tr>
                 <tr>
                     <td>OM-LSA / LSA / Wiener / speex_ns</td>
                     <td class="n">10 ms</td>
                     <td class="n">10 ms</td>
+                    <td class="n"><strong>20 ms</strong></td>
                     <td class="n">≤ 0.007（OM-LSA，48k；其余更低）</td>
                     <td></td>
                 </tr>
@@ -2125,6 +2288,7 @@
                     <td>webrtc_ns</td>
                     <td class="n">10 ms</td>
                     <td class="n">6 ms（48k：7 ms）</td>
+                    <td class="n"><strong>16 ms（48k：17 ms）</strong></td>
                     <td class="n">≤ 0.001（48k）</td>
                     <td></td>
                 </tr>
@@ -2132,6 +2296,7 @@
                     <td>GTCRN ‡</td>
                     <td class="n">16 ms</td>
                     <td class="n">16 ms</td>
+                    <td class="n"><strong>32 ms</strong></td>
                     <td class="n"><strong>0.018</strong></td>
                     <td>NPU 编译失败（含 NPU 不支持的算子）</td>
                 </tr>
@@ -2139,47 +2304,53 @@
                     <td>DenseUNet LL</td>
                     <td class="n">8 ms</td>
                     <td class="n">24 ms</td>
+                    <td class="n"><strong>32 ms</strong></td>
                     <td class="n">0.57</td>
-                    <td>NPU 0.41，质量不变；CPU 每块 p99 4.7 ms（块长 8 ms），余量最小</td>
+                    <td>NPU 0.41，质量不变；CPU 计算耗时 p99 4.7 ms / 块（块长 8 ms），余量最小</td>
                 </tr>
                 <tr>
                     <td>DeepFilterNet3（48 kHz）</td>
                     <td class="n">10 ms</td>
                     <td class="n">30 ms</td>
+                    <td class="n"><strong>40 ms</strong></td>
                     <td class="n"><strong>0.053</strong></td>
                     <td>NPU（FP16 导出）0.039，质量不变</td>
                 </tr>
                 <tr>
-                    <td colspan="5" class="small"><strong>定位与波束形成（6 麦，48 kHz，含 DoA 跟踪）</strong></td>
+                    <td colspan="6" class="small"><strong>定位与波束形成（6 麦，48 kHz，含 DoA 跟踪）</strong></td>
                 </tr>
                 <tr>
                     <td>SRP-PHAT + 跟踪</td>
                     <td class="n">10 ms</td>
                     <td class="n">不适用（不输出音频）</td>
+                    <td class="n"><strong>不适用</strong></td>
                     <td class="n">0.03–0.06</td>
-                    <td>跟踪器耗时约 0.2–0.4 ms / 块。<strong>方向响应滞后</strong>：每 100 ms 更新一次；互相关内部以 0.25 s 时间常数平均；换方向需连续 3 次更新确认；说话人换位后约 0.3–0.6 s 才跟上（按参数估算，未单独实测）</td>
+                    <td>跟踪器计算耗时约 0.2–0.4 ms / 块。<strong>方向跟踪滞后</strong>（不是音频延迟）：每 100 ms 更新一次；互相关内部以 0.25 s 时间常数平均；换方向需连续 3 次更新确认；说话人换位后约 0.3–0.6 s 才跟上（按参数估算，未单独实测）</td>
                 </tr>
                 <tr>
                     <td>DAS / SD / MPDR / MVDR / mvdr_rtf / GEV</td>
                     <td class="n">10 ms</td>
                     <td class="n">10 ms</td>
+                    <td class="n"><strong>20 ms</strong></td>
                     <td class="n">≤ 0.06</td>
-                    <td>p99 0.32–0.60 ms / 块（含跟踪）</td>
+                    <td>计算耗时 p99 0.32–0.60 ms / 块（含跟踪）</td>
                 </tr>
                 <tr>
                     <td>掩码 MVDR ‡（含 GTCRN）</td>
                     <td class="n">10 ms</td>
                     <td class="n">40 ms</td>
+                    <td class="n"><strong>50 ms</strong></td>
                     <td class="n">GTCRN 部分 0.025</td>
-                    <td>延迟高于普通 MVDR 30 ms</td>
+                    <td>附加延迟比普通 MVDR 多 30 ms（掩码网络的窗口与前瞻）</td>
                 </tr>
                 <tr>
-                    <td colspan="5" class="small"><strong>回声消除</strong></td>
+                    <td colspan="6" class="small"><strong>回声消除</strong></td>
                 </tr>
                 <tr>
                     <td>pbfdaf_vss，M = 6</td>
                     <td class="n">10 ms</td>
                     <td class="n">0 ms</td>
+                    <td class="n"><strong>10 ms</strong></td>
                     <td class="n">0.028（16k）/ <strong>0.094（48k，全部模块中最重的传统模块）</strong></td>
                     <td>1×1：48 kHz 仅 0.017</td>
                 </tr>
@@ -2187,6 +2358,7 @@
                     <td>speex_mdf</td>
                     <td class="n">10 ms</td>
                     <td class="n">0 ms</td>
+                    <td class="n"><strong>10 ms</strong></td>
                     <td class="n">0.007（16k）/ 0.024（48k）</td>
                     <td></td>
                 </tr>
@@ -2194,6 +2366,7 @@
                     <td>webrtc_aec3</td>
                     <td class="n">10 ms</td>
                     <td class="n">8 ms（48k：9 ms）</td>
+                    <td class="n"><strong>18 ms（48k：19 ms）</strong></td>
                     <td class="n">0.007（16k）/ 0.010（48k）</td>
                     <td></td>
                 </tr>
@@ -2201,6 +2374,7 @@
                     <td>ms_aec ‡（1×1）</td>
                     <td class="n">10 ms</td>
                     <td class="n">10 ms</td>
+                    <td class="n"><strong>20 ms</strong></td>
                     <td class="n"><strong>0.013</strong></td>
                     <td>NPU 0.011，质量不变</td>
                 </tr>
@@ -2208,6 +2382,7 @@
                     <td>dtln_aec 512 ‡（1×1）</td>
                     <td class="n">8 ms</td>
                     <td class="n">24 ms</td>
+                    <td class="n"><strong>32 ms</strong></td>
                     <td class="n">0.152</td>
                     <td>NPU 0.076，但 FP16 下回声抑制损失约 2–10 dB，仍用 CPU；6 麦各跑一个约占满一个 P 核</td>
                 </tr>
@@ -2215,12 +2390,13 @@
                     <td>dtln_aec 128 ‡（1×1）</td>
                     <td class="n">8 ms</td>
                     <td class="n">24 ms</td>
+                    <td class="n"><strong>32 ms</strong></td>
                     <td class="n">0.026</td>
                     <td>质量明显低于 512</td>
                 </tr>
             </table>
         </div>
-        <p class="small">说明：全部数字均为本机空闲单核计时（<code>results/w3_timing_local</code>，每个配置 16 条，单进程固定 P 核 0；传统模块为各自代表配置，6 麦，BF 为含 DoA 跟踪的 estimated 配置）。原机器的计时保存在 <code>results/w3_timing</code>，两者相差在 ±10 % 以内（NPU 除外）。
+        <p class="small">说明：全部数字均为本机空闲单核计时（<code>results/timing_idle</code>，每个配置 16 条，单进程固定 P 核 0；传统模块为各自代表配置，6 麦，BF 为含 DoA 跟踪的 estimated 配置）。原机器的计时保存在 <code>results/timing_idle_previous_machine</code>，两者相差在 ±10 % 以内（NPU 除外）。
             机器为 4 个 P 核（4.7–4.8 GHz）+ 8 个 E 核 + 4 个低功耗 E 核；评测时 8–12 个进程并行、每进程固定一个核，其中大部分落在 E 核上并相互挤占，所以那些 “loaded” 数字（如 DenseUNet 1.19）偏大，不作为部署参考。</p>
 
         <h3>8.3 完整链路（空闲单个 P 核，本机 2026-12-20 复测）</h3>
@@ -2229,16 +2405,16 @@
             <table>
                 <tr>
                     <th>链路</th>
-                    <th class="n">算法延迟</th>
-                    <th class="n">块均耗时</th>
-                    <th class="n">块 p99</th>
+                    <th class="n">算法延迟<br><span class="small">（块长 + 附加）</span></th>
+                    <th class="n">计算耗时 均值</th>
+                    <th class="n">计算耗时 p99</th>
                     <th class="n">RTF</th>
                     <th class="n">超时块</th>
-                    <th class="n">端到端估计<sup>*</sup></th>
+                    <th class="n">端到端估计<sup>*</sup><br><span class="small">（不含硬件）</span></th>
                 </tr>
                 <tr>
                     <td>结构 B：线性 AEC → MVDR → 波束上 RES ‡</td>
-                    <td class="n">32 ms</td>
+                    <td class="n">40 ms<span class="small">（8 + 32）</span></td>
                     <td class="n">1.52 ms</td>
                     <td class="n">1.62 ms</td>
                     <td class="n"><strong>0.19</strong></td>
@@ -2247,7 +2423,7 @@
                 </tr>
                 <tr class="best">
                     <td><strong>结构 B + BF 自动开关（推荐）</strong>（两份 RES）</td>
-                    <td class="n">32 ms</td>
+                    <td class="n">40 ms<span class="small">（8 + 32）</span></td>
                     <td class="n">2.77 ms</td>
                     <td class="n">2.87 ms</td>
                     <td class="n"><strong>0.35</strong></td>
@@ -2256,7 +2432,7 @@
                 </tr>
                 <tr>
                     <td>结构 A：每个麦克风各一个 RES ‡（不用 BF）</td>
-                    <td class="n">24 ms</td>
+                    <td class="n">32 ms<span class="small">（8 + 24）</span></td>
                     <td class="n">7.57 ms</td>
                     <td class="n">7.82 ms</td>
                     <td class="n"><strong>0.95</strong></td>
@@ -2265,26 +2441,30 @@
                 </tr>
             </table>
         </div>
-        <p class="small">* 端到端估计 = 一个 8 ms 块缓冲 + 算法延迟 + p99 耗时，不含硬件采集 / 播放链路。链路延迟均为实测移位，其中 32 ms = 神经 RES 24 ms + BF 8 ms（BF 的延迟为一个链路块）。</p>
+        <p class="small">* 端到端估计 = 算法延迟（已含 8 ms 块长）+ p99 计算耗时，不含硬件采集 / 播放缓冲。附加延迟均为实测移位，其中 32 ms = 神经 RES 24 ms + BF 8 ms（BF 的附加延迟为一个链路块）；结构 A 没有 BF，附加延迟只有 RES 的 24 ms。</p>
         <ul>
-            <li><strong>推荐链路在单个 P 核上有明显余量</strong>（RTF 0.35，p99 2.9 ms / 8 ms 块，0 次超时）。</li>
-            <li><strong>结构 A 在单核上几乎没有余量</strong>（RTF 0.95，p99 7.8 ms / 8 ms 块，0.8 % 的块超时；原机器上为 RTF 1.01、68 % 超时，该配置恰在实时边界，超时比例对机器很敏感）：6 个神经 RES 一起约占满一个 P 核。要用 A 必须多核并行；这是推荐结构 B 的另一个理由。</li>
-            <li>这是 1 个流的耗时；评测批跑时 8 个进程挤在多个核（含 E 核）上，同一链路 RTF 为 0.45 / 0.89 / 2.5（此为原机器的批跑数字，本机未重测），不是部署数字。</li>
+            <li><strong>推荐链路在单个 P 核上有明显余量</strong>（RTF 0.35，计算耗时 p99 2.9 ms / 8 ms 块长，0 次超时）。</li>
+            <li><strong>结构 A 在单核上几乎没有余量</strong>（RTF 0.95，计算耗时 p99 7.8 ms / 8 ms 块长，0.8 % 的块超时；原机器上为 RTF 1.01、68 % 超时，该配置恰在实时边界，超时比例对机器很敏感）：6 个神经 RES 一起约占满一个 P 核。要用 A 必须多核并行；这是推荐结构 B 的另一个理由。</li>
+            <li>这是 1 个流的计算耗时；评测批跑时 8 个进程挤在多个核（含 E 核）上，同一链路 RTF 为 0.45 / 0.89 / 2.5（此为原机器的批跑数字，本机未重测），不是部署数字。</li>
+            <li>可商用版本（RES 用传统后置滤波 pf + BF 开关，10 ms 块）：单个 P 核 RTF 0.036，算法延迟 30 ms（10 + 20）；<strong>融合形式 20 ms（10 + 10）</strong>（pf 与开关并入 BF 的 STFT，质量不变，<a href="#r-opt">7.10 节</a>）；再加 dfn3_rs 时算法延迟 64 → 54 ms、RTF 0.095。</li>
+            <li>以上是连续送块、“尽快处理”时的计算耗时。按声卡节拍送块的实时测试（<a href="#r-device">7.9 节</a>）看的是实时响应时间：空闲时所有链路单核都不超时；其余核满载时神经链路会超时，需要实时调度优先级。</li>
         </ul>
 
         <h3>8.4 NPU 结论</h3>
         <ul>
             <li>NPU 驱动已装，DenseUNet LL、ms_aec、DF3（FP16 导出）、DTLN-aec 都在 NPU 上实际执行过（无回退），除 DTLN 外质量与 CPU 相同（差别小于 0.05 dB SI-SDR / 0.02 DNSMOS）。</li>
-            <li><strong>NPU 的主要价值是把负载从 CPU 上挪走</strong>：本机复测中 NPU 也略快或持平（DenseUNet 每块 3.3 ms 对 CPU 4.5 ms；DF3 0.39 对 0.53 ms；ms_aec 0.11 对 0.13 ms；DTLN-aec 0.61 对 1.22 ms），每块仍有一部分时间花在 CPU ↔ NPU 的状态搬运。原机器上 NPU 更慢（DF3 0.87 ms、ms_aec 0.22 ms），差异可能来自驱动 / 固件版本，部署前应在目标机上复测。</li>
+            <li><strong>NPU 的主要价值是把负载从 CPU 上挪走</strong>：本机复测中 NPU 也略快或持平（DenseUNet 每块计算耗时 3.3 ms 对 CPU 4.5 ms；DF3 0.39 对 0.53 ms；ms_aec 0.11 对 0.13 ms；DTLN-aec 0.61 对 1.22 ms），每块仍有一部分时间花在 CPU ↔ NPU 的状态搬运。原机器上 NPU 更慢（DF3 0.87 ms、ms_aec 0.22 ms），差异可能来自驱动 / 固件版本，部署前应在目标机上复测。</li>
             <li>NPU 是共享资源：8 路同时跑 DenseUNet，每块 16 ms（RTF 2）；一个 NPU 大约只能同时服务 4 路。</li>
+            <li><strong>按声卡节拍运行时要开 NPU turbo</strong>：不开时 NPU 在块间进入低功耗，DTLN-aec 每块计算耗时从连续运行的 1.4 ms 变成 3.1 ms；开启后为 1.6 ms，DF3 链路 1.3 → 0.9 ms。现已默认开启（<code>MAPOC_NPU_TURBO=0</code> 关闭），代价是 NPU 空闲功耗，需在目标机上测量。上表中的 NPU 耗时均为连续运行，不受影响。</li>
             <li>DTLN-aec 在 NPU（FP16）上回声抑制下降，留在 CPU；GTCRN 无法在 NPU 编译；DF3 在 GPU 上编译失败。</li>
             <li>传统 DSP（自适应滤波、MVDR、SRP）保持在 CPU，不以上 NPU 为目标。</li>
         </ul>
 
-        <h3>8.5 延迟方面还没做的</h3>
+        <h3>8.5 延迟与算力方面还没做的</h3>
         <ul>
-            <li>硬件采集 / 播放链路延迟（需 358H 实物与 Martin 的链路结论）。</li>
-            <li>整链路在 NPU / GPU 上的放置与多核调度的实测；长时间连续运行（目前每条 10 s）；真实 deadline 驱动的墙钟送帧测试（目前是“尽快处理”并统计耗时）。</li>
+            <li>硬件采集 / 播放缓冲延迟，即端到端延迟中尚未测的部分（需 358H 实物与 Martin 的链路结论）。</li>
+            <li>整链路在 NPU / GPU 上的放置与多核调度的实测；长时间连续运行（目前每条 10 s）。按声卡节拍的送帧测试已完成（7.9 节），但实时调度优先级（SCHED_FIFO）下的结果需在有权限的机器上补测。</li>
+            <li>NPU turbo 的功耗代价。</li>
             <li>GPU 只做了单模块微基准，未跑测试集。</li>
         </ul>
 
@@ -2304,7 +2484,7 @@
                 </tr>
                 <tr>
                     <td>有无可商用的 AI 降噪？</td>
-                    <td>有：DeepFilterNet3（48 kHz，30 ms，占单核 6 %）与 DenseUNet LL（16 kHz，24 ms，占单核 61 %）</td>
+                    <td>有：DeepFilterNet3（48 kHz，算法延迟 40 ms，占单核 6 %）与 DenseUNet LL（16 kHz，算法延迟 32 ms，占单核 61 %）</td>
                     <td>强</td>
                 </tr>
                 <tr>
@@ -2329,7 +2509,7 @@
                 </tr>
                 <tr>
                     <td>能实时吗？</td>
-                    <td>推荐链路单个 P 核 RTF 0.35、算法延迟 32 ms；结构 A 不能单核实时</td>
+                    <td>推荐链路单个 P 核 RTF 0.35、算法延迟 40 ms（8 + 32）；可商用链路 RTF 0.036、算法延迟融合后 20 ms（10 + 10）；结构 A 不能单核实时。按声卡节拍送块（实时响应时间）：空闲时全部不超时，满载时神经链路超时（需实时调度）</td>
                     <td>强（实测）；不含硬件路径</td>
                 </tr>
                 <tr>
@@ -2347,7 +2527,8 @@
                 <li><strong>定位</strong>：有方向性噪声 / 混响杂乱的场景用 DF3 掩码加权的 SRP-PHAT；干净场景用原 SRP-PHAT。</li>
                 <li><strong>回声消除</strong>：线性 pbfdaf（滤波器 100 ms）+ RES。可商用版本：要保近端用传统后置滤波 pf；要最大回声抑制用 pf → dfn3_rs。DTLN-aec ‡ 保留为内部上限参考。</li>
                 <li><strong>波束形成</strong>：MVDR（SPP 噪声估计），小孔径用调优后的 mvdr_rtf；若算力允许，mvdr_rtf + DF3 掩码在真实录音上可懂度最好；以降噪量为先且不用 AI 时用调优参数的 GEV（RealMAN 信噪比增益 10.1 dB，目标失真略大）；方向用唤醒词锁定；叠加 BF 自动开关。</li>
-                <li><strong>链路结构</strong>：逐麦线性 AEC → MVDR → 波束上 RES（含参考麦支路与自动混合）→ 可选 NS。可商用版本 RES 用 pf，20 ms，单 P 核 RTF 0.035；‡ 参考版本 RES 用 DTLN，32 ms，RTF 0.35。</li>
+                <li><strong>链路结构</strong>：逐麦线性 AEC → MVDR → 波束上 RES（含参考麦支路与自动混合）→ 可选 NS。可商用版本 RES 用 pf，采用融合形式（pf 与开关在 BF 的 STFT 域）时算法延迟 20 ms（分离形式 30 ms），单 P 核 RTF 0.035；‡ 参考版本 RES 用 DTLN，算法延迟 40 ms，RTF 0.35。</li>
+                <li><strong>设备接入</strong>：参考信号先按回声路径延迟对齐（设备上用标定值，流式估计器做变化检测）；NPU 模型开启 turbo；实时线程使用实时调度优先级。</li>
             </ul>
         </div>
 
@@ -2372,8 +2553,20 @@
                 <tr>
                     <td>P0</td>
                     <td><strong>获得 358H 实物阵列信息与实录数据</strong></td>
-                    <td>麦克风数、几何、播放参考通道数、采集链路；用“公开语料回放-重录”方式录一套真实多麦回声 + 噪声 + 干扰数据，验证合成数据上的所有结论，并测端到端延迟</td>
+                    <td>麦克风数、几何、播放参考通道数、<strong>回采是否与麦克风同时钟</strong>、采集链路；按 <code>docs/358H_Recording_Protocol.md</code> 录一套分量录音（回声、近端、噪声、干扰分别录，数字混合得到精确真值），验证合成数据上的所有结论，并测端到端延迟（含硬件缓冲）。接入与一键重跑已就绪（7.9 节）</td>
                     <td>Martin 的接口结论、实验室条件</td>
+                </tr>
+                <tr>
+                    <td>P1</td>
+                    <td>时钟漂移补偿（视实录结论）</td>
+                    <td>50 ppm 漂移使传统链路 ERLE 少 6–10 dB（7.9 节）；若回采与麦克风不同时钟，需要漂移估计 + 参考信号重采样</td>
+                    <td>358H 时钟结构</td>
+                </tr>
+                <tr>
+                    <td>P1</td>
+                    <td>实时调度下的实测</td>
+                    <td>满载时神经链路超时；在有实时优先级权限的机器上用 <code>MAPOC_RT_PRIO</code> 复测，必要时加一块输出缓冲或预留核</td>
+                    <td>rtprio 权限</td>
                 </tr>
                 <tr>
                     <td>P1</td>
@@ -2384,7 +2577,7 @@
                 <tr>
                     <td>P1</td>
                     <td>链路的 CPU / NPU 放置与多核调度实测</td>
-                    <td>把降噪放 NPU、AEC / BF 放 CPU，测整链路并发的真实耗时；FP16 友好的 DTLN 变体</td>
+                    <td>把降噪放 NPU、AEC / BF 放 CPU，测整链路并发时的计算耗时与实时响应时间；FP16 友好的 DTLN 变体</td>
                     <td>—</td>
                 </tr>
                 <tr>
@@ -2430,8 +2623,18 @@
                 </tr>
                 <tr>
                     <td>回声与 BF 的结论只在合成数据上充分验证</td>
-                    <td>真实设备（扬声器非线性、机壳振动、延迟抖动）可能改变排序</td>
+                    <td>真实设备（扬声器非线性、机壳振动、回声路径延迟抖动）可能改变排序</td>
                     <td>尽早做实录；在此之前对外措辞限定为“合成评测”</td>
+                </tr>
+                <tr>
+                    <td>回采与麦克风不同时钟（时钟漂移）</td>
+                    <td>传统 AEC / pf 链路回声抑制明显下降（50 ppm：−6 至 −10 dB ERLE）</td>
+                    <td>先向硬件方确认时钟结构；不同时钟则实现漂移补偿</td>
+                </tr>
+                <tr>
+                    <td>系统满载时神经链路超时</td>
+                    <td>偶发掉块（满载下每 4000 块 20–40 次）</td>
+                    <td>实时调度优先级、预留核或一块输出缓冲；传统链路不受影响</td>
                 </tr>
                 <tr>
                     <td>神经 RES 模型不可商用</td>
@@ -2446,7 +2649,7 @@
                 <tr>
                     <td>目前没有产品给定的延迟与算力预算</td>
                     <td>“够不够好”没有硬性判据</td>
-                    <td>请确认延迟上限（如 ≤ 40 ms？）、可用核数、是否必须用 NPU</td>
+                    <td>请确认延迟上限（按算法延迟还是端到端延迟计，如算法延迟 ≤ 40 ms？）、可用核数、是否必须用 NPU</td>
                 </tr>
                 <tr>
                     <td>AEC 拓扑（1×1 或 M→M）、采样率（16 / 48 kHz）未定</td>
@@ -2463,7 +2666,7 @@
 
         <h3>10.3 需要请示的决策</h3>
         <ol>
-            <li>产品的延迟上限和 CPU / NPU 算力预算是多少？</li>
+            <li>产品的延迟上限（算法延迟还是端到端延迟？）和 CPU / NPU 算力预算是多少？</li>
             <li>产品是单路（1×1）还是多路（M→M）AEC？采样率 16 kHz 还是 48 kHz？</li>
             <li>能否接受以研究用途模型（‡）作为性能上限参考，同时启动许可干净的 RES 工作？</li>
             <li>是否立项实录数据（需 358H 实物与实验室），时间怎么排？</li>
@@ -2475,8 +2678,9 @@
         <h3>11.1 如何保证结果可信</h3>
         <ul>
             <li><strong>协议冻结</strong>：划分、评分代码与协议文档的哈希写入 <code>configs/protocol/lock.json</code>；<code>protocol check</code> 在不一致时报错；每份结果记录是否匹配协议，不匹配的在报告中标 †（目前所有表格均无 †）。</li>
-            <li><strong>自动测试</strong>：114 个 Python 测试 + 33 个 C++ 测试全部通过，覆盖指标数学、真值构造、各模块行为、链路对齐（如“链路内的 BF 与独立 BF 比特级一致”）、神经结构 B 与两遍运行一致等。</li>
-            <li><strong>延迟核对</strong>：所有模块的声明延迟与实测移位一致（16 / 48 kHz）。</li>
+            <li><strong>自动测试</strong>：123 个 Python 测试 + 43 个 C++ 测试全部通过（<code>ctest -j</code> 并行亦可），覆盖指标数学、真值构造、各模块行为、链路对齐（如“链路内的 BF 与独立 BF 比特级一致”“BF 频谱接口与完整处理比特级一致”）、神经结构 B 与两遍运行一致、回声路径延迟流式估计、实录数据接入等。</li>
+            <li><strong>优化不改结果</strong>：不改变输出的优化与已存结果逐字节核对（链路、掩码 MVDR、掩码 DoA、pbfdaf 共 6 组配置）；改变输出的做成选项，原配置结果不变。</li>
+            <li><strong>延迟核对</strong>：所有模块声明的附加延迟与实测移位一致（16 / 48 kHz）。</li>
             <li><strong>交叉验证</strong>：BF 的 C++ 输出与独立 Python 实现一致；1×1 与 M→M 的 pbfdaf 逐位相同；DF3 流式导出与官方离线版 33.7 dB SNR 一致；数据真值用独立方法核对（RealMAN、SMARD、LOCATA）。</li>
             <li><strong>严格划分</strong>：调参只用开发集（说话人与噪声录音与测试集互斥）；非有限输出计为失败而不是静默忽略。</li>
         </ul>
@@ -2484,9 +2688,11 @@
         <h3>11.2 已发现并修复的问题（节选）</h3>
         <ul>
             <li>IMCRA 噪声估计遇到数字静音后输出 NaN（DNS 5 免提集 226 条以静音开头）：已修复并加回归测试。</li>
-            <li>OpenVINO 在混合架构 CPU 上会把单线程推理钉到同一个核，导致早期 AI 耗时无效：运行器改为给每个进程指定单核，早期结果已删除。</li>
+            <li>OpenVINO 在混合架构 CPU 上会把单线程推理钉到同一个核，导致早期 AI 计算耗时无效：运行器改为给每个进程指定单核，早期结果已删除。</li>
             <li>DeepFilterNet3 的 NPU 版本最初只有 6 dB 信噪比：FP16 范围不够，改用缩放后的导出，恢复到与 CPU 一致。</li>
             <li>SRP-PHAT 跟踪器的“切换确认”缺陷：已修复。</li>
+            <li>并行运行测试（<code>ctest -j8</code>）时 3 个运行器测试偶发失败（写同一个临时文件，串行都通过）：改为按进程 / 用例区分的临时文件。</li>
+            <li>配置、脚本、结果目录与文档用进度阶段编号命名，外人无法理解：已改为描述性名称（<code>configs/experiments/benchmark</code>、<code>docs/Evaluation_Protocol.md</code> 等），协议锁随之增补并重新锁定（只有协议文档本身变化）；进度安排与任务划分文档（<code>design/</code>）保留原阶段编号，只更新了其中的路径。</li>
         </ul>
 
         <h3>11.3 复现</h3>
@@ -2495,7 +2701,8 @@
             <li>环境与编译（本机实测可行）：系统 Python 3.14 建 venv（本机无 <code>python3.14-venv</code> 与 <code>uv</code>，用 <code>python3.13 -m venv</code> 里的 pip 的 <code>--python</code> 选项安装），<code>pip install -e ".[dev,download]"</code>；<code>cmake -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_FLAGS="-include cstdint" -DCMAKE_C_FLAGS="-include stdint.h"</code>（gcc 15 需要，第三方代码缺 <code>&lt;cstdint&gt;</code>）。详见 README 第 1 节。</li>
             <li>模型：<code>python scripts/fetch_models.py</code>（校验哈希）；DeepFilterNet3 需用一个独立的 Python 3.11 环境导出。</li>
             <li>检查：<code>./build/mapoc_tests</code>、<code>./build/mapoc_latency</code>、<code>pytest tests/python</code>、<code>python -m mapoc.cli protocol check</code>。</li>
-            <li>实验：<code>python scripts/gen_w3_configs.py</code> 生成 423 个配置；<code>python -m mapoc.cli run &lt;配置&gt;</code>；<code>python scripts/w3_report.py results/w3</code> 出表；<code>--workers 1 --limit 16</code> 为空闲计时。</li>
+            <li>实验：<code>python scripts/gen_benchmark_configs.py</code> 生成 423 个配置；<code>python -m mapoc.cli run &lt;配置&gt;</code>；<code>python scripts/benchmark_report.py results/benchmark</code> 出表；<code>--workers 1 --limit 16</code> 为空闲计时。</li>
+            <li>实录就绪与实时：<code>configs/experiments/device_readiness/</code>；实录到达后 <code>python scripts/eval_device_recordings.py</code>；实时测试 <code>bash scripts/realtime_soak.sh</code> 与 <code>scripts/realtime_soak_summary.py</code>；优化对照 <code>configs/experiments/optimization/</code>。</li>
         </ul>
 
         <h3>11.4 文档与代码索引</h3>
@@ -2515,19 +2722,23 @@
                 </tr>
                 <tr>
                     <td>评测协议（数据、真值、指标、比较规则）</td>
-                    <td><a href="W3_eval_protocol.md">docs/W3_eval_protocol.md</a></td>
+                    <td><a href="Evaluation_Protocol.md">docs/Evaluation_Protocol.md</a></td>
                 </tr>
                 <tr>
                     <td>完整结果（含全部表格、发现与注意事项）</td>
-                    <td><a href="W3_baseline_results.md">docs/W3_baseline_results.md</a></td>
+                    <td><a href="Benchmark_Results.md">docs/Benchmark_Results.md</a></td>
+                </tr>
+                <tr>
+                    <td>实录就绪（回声路径延迟对齐、设备效应、实录接入、实时测试）；358H 录音协议</td>
+                    <td><a href="Real_Device_Readiness.md">docs/Real_Device_Readiness.md</a> · <a href="358H_Recording_Protocol.md">docs/358H_Recording_Protocol.md</a></td>
                 </tr>
                 <tr>
                     <td>数据审计与授权；各数据集处理细节</td>
-                    <td><a href="W1_Data_Audit_and_Authorization.md">W1_Data_Audit_and_Authorization.md</a> · <code>docs/datasets/*.md</code></td>
+                    <td><a href="Data_Audit_and_Authorization.md">Data_Audit_and_Authorization.md</a> · <code>docs/datasets/*.md</code></td>
                 </tr>
                 <tr>
                     <td>第三方代码与模型的许可</td>
-                    <td><a href="W3_external_sources.md">docs/W3_external_sources.md</a></td>
+                    <td><a href="External_Sources.md">docs/External_Sources.md</a></td>
                 </tr>
                 <tr>
                     <td>代码</td>
@@ -2537,7 +2748,7 @@
         </div>
 
         <footer>
-            <p class="small">数据截至 2026-12-14；算法延迟与空闲单核计时已于 2026-12-20 在本机复测（<code>results/w3_timing_local</code>）；质量数字在本机抽查 14 个配置，与原结果逐位一致（质量与机器无关），其余出自 <code>docs/W3_baseline_results.md</code>。</p>
+            <p class="small">数据截至 2026-12-24（7.9、7.10 节为 2026-12-24 的新结果）；附加延迟核对与空闲单核计算耗时已于 2026-12-20 在本机复测（<code>results/timing_idle</code>）；质量数字在本机抽查 14 个配置，与原结果逐位一致（质量与机器无关），其余出自 <code>docs/Benchmark_Results.md</code>。</p>
         </footer>
 
 

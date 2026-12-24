@@ -1,0 +1,7 @@
+# real-device readiness: device-effect stress set SYN-AECX (configs/synth/syn_bench_aecx.yaml), 1x1 on mic 0.
+# linear AEC + DTLN-aec 128 (RESEARCH/EVAL ONLY weights, internal upper-bound reference), streaming alignment
+task: aec
+name: aecx_cascade_pbfdaf_dtln128_align_stream
+data: {manifest: syn_bench_aecx_16k_mic0}
+aec: {impl: cpp, type: cascade, params: {res: dtln_aec, res_units: 128, res_threads: 1}, align: stream}
+eval: {required: [erle_per_mic], optional: [near_si_sdr, erle_dt_linear, convergence_time, convergence_time_proxy, dnsmos, latency, perf]}

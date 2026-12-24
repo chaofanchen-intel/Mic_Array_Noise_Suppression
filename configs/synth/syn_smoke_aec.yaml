@@ -1,4 +1,4 @@
-# W2 smoke set: LibriSpeech test-clean (CC BY 4.0) speech + white noise. Checks the manifest -> run -> metric
+# Smoke set: LibriSpeech test-clean (CC BY 4.0) speech + white noise. Checks the manifest -> run -> metric
 # four tasks; numbers from this set are NOT algorithm results.
 name: syn_smoke_aec
 license_class: commercial_ok   # LibriSpeech CC BY 4.0 + generated noise/RIR

@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <random>
@@ -18,9 +19,9 @@ double erle_db(const std::vector<float>& d, const std::vector<float>& e, size_t 
 }  // namespace
 
 TEST(Pbfdaf, MemSizeAndInvalidConfig) {
-  pbfdaf_cfg bad{16000, 0, 6, 1, 200, 0.6f, 0.3f, 1000.f, 0, 0};
+  pbfdaf_cfg bad{16000, 0, 6, 1, 200, 0.6f, 0.3f, 1000.f, 0, 0, 0};
   EXPECT_EQ(pbfdaf_mem_size(&bad), 0u);
-  pbfdaf_cfg c{16000, 160, 6, 1, 200, 0.6f, 0.3f, 1000.f, 0, 0};
+  pbfdaf_cfg c{16000, 160, 6, 1, 200, 0.6f, 0.3f, 1000.f, 0, 0, 0};
   const size_t sz = pbfdaf_mem_size(&c);
   EXPECT_GT(sz, 0u);
   std::vector<unsigned char> mem(sz);
@@ -31,7 +32,7 @@ TEST(Pbfdaf, MemSizeAndInvalidConfig) {
 }
 
 TEST(Pbfdaf, UnderrunAndOverflowCodes) {
-  pbfdaf_cfg c{16000, 160, 1, 1, 50, 0.6f, 0.3f, 1000.f, 0, 0};
+  pbfdaf_cfg c{16000, 160, 1, 1, 50, 0.6f, 0.3f, 1000.f, 0, 0, 0};
   std::vector<unsigned char> mem(pbfdaf_mem_size(&c));
   pbfdaf* st = nullptr;
   ASSERT_EQ(pbfdaf_init(mem.data(), mem.size(), &c, &st), PBFDAF_OK);
@@ -60,7 +61,7 @@ TEST(Pbfdaf, ConvergesPerMicOnWhiteReference) {
       for (int k = 0; k < L && k <= n; ++k) acc += h[m][size_t(k)] * x[size_t(n - k)];
       d[m][size_t(n)] = acc + 1e-4f * g(rng);
     }
-  pbfdaf_cfg c{fs, B, M, 1, 60.f, 0.6f, 0.3f, 1000.f, 0, 0};
+  pbfdaf_cfg c{fs, B, M, 1, 60.f, 0.6f, 0.3f, 1000.f, 0, 0, 0};
   std::vector<unsigned char> mem(pbfdaf_mem_size(&c));
   pbfdaf* st = nullptr;
   ASSERT_EQ(pbfdaf_init(mem.data(), mem.size(), &c, &st), PBFDAF_OK);
@@ -116,8 +117,9 @@ Scene make_scene(double change_s, double dt_from_s, double dt_to_s) {
 }
 
 // runs pbfdaf_vss (dt_hint unknown) and returns the residual echo e - near per mic
-std::vector<std::vector<float>> residual_echo(const Scene& s, int two_path, long* fg = nullptr, long* bg = nullptr) {
-  pbfdaf_cfg c{s.fs, s.B, s.M, 1, 60.f, 0.6f, 0.3f, 1000.f, 1, two_path};
+std::vector<std::vector<float>> residual_echo(const Scene& s, int two_path, long* fg = nullptr, long* bg = nullptr,
+                                              int aumdf = 0) {
+  pbfdaf_cfg c{s.fs, s.B, s.M, 1, 60.f, 0.6f, 0.3f, 1000.f, 1, two_path, aumdf};
   std::vector<unsigned char> mem(pbfdaf_mem_size(&c));
   pbfdaf* st = nullptr;
   EXPECT_EQ(pbfdaf_init(mem.data(), mem.size(), &c, &st), PBFDAF_OK);
@@ -173,4 +175,52 @@ TEST(Pbfdaf, TwoPathReconvergesAfterPathChange) {
   long fg = 0;
   const auto r = residual_echo(s, 1, &fg);
   EXPECT_GT(erle_span(s, r, 6.5, 8.0), 20.0) << "background must be promoted after the echo path changed";
+}
+
+// AUMDF: constraining partition 0 plus all P - 1 others every block is the fully constrained filter.
+// Checked on the fixed-step filter: the vss step control has discrete state changes (bootstrap -> adapted when the
+// leak estimate crosses 0.03, divergence guard), so there float rounding can move a switch by a block.
+TEST(Pbfdaf, AumdfFullRotationEqualsMdf) {
+  const Scene s = make_scene(0, 0, 0);
+  int P = 0;
+  auto run = [&](int aumdf) {
+    pbfdaf_cfg c{s.fs, s.B, s.M, 1, 60.f, 0.6f, 0.3f, 1000.f, 0, 0, aumdf};
+    std::vector<unsigned char> mem(pbfdaf_mem_size(&c));
+    pbfdaf* st = nullptr;
+    EXPECT_EQ(pbfdaf_init(mem.data(), mem.size(), &c, &st), PBFDAF_OK);
+    P = pbfdaf_partitions(st);
+    std::vector<std::vector<float>> e = s.echo;
+    for (int b = 0; b + s.B <= s.N; b += s.B) {
+      const float* r[1] = {s.x.data() + b};
+      std::vector<float*> mp(size_t(s.M));
+      for (int m = 0; m < s.M; ++m) mp[size_t(m)] = e[size_t(m)].data() + b;
+      pbfdaf_push_render(st, r);
+      pbfdaf_process_capture(st, mp.data(), -1);
+    }
+    return e;
+  };
+  const auto a = run(0), c1 = run(1);
+  const auto b = run(P - 1);
+  ASSERT_GE(P, 3);
+  double peak = 0, diff = 0, diff1 = 0;
+  for (int m = 0; m < s.M; ++m)
+    for (int n = 0; n < s.N; ++n) {
+      peak = std::max(peak, double(std::fabs(s.echo[size_t(m)][size_t(n)])));
+      diff = std::max(diff, double(std::fabs(a[size_t(m)][size_t(n)] - b[size_t(m)][size_t(n)])));
+      diff1 = std::max(diff1, double(std::fabs(a[size_t(m)][size_t(n)] - c1[size_t(m)][size_t(n)])));
+    }
+  EXPECT_LT(diff, 1e-4 * peak);
+  EXPECT_GT(diff1, 1e-3 * peak) << "k = 1 must be a different filter";
+}
+
+// SpeexDSP's k = 1 rotation converges like MDF and survives double talk
+TEST(Pbfdaf, AumdfConverges) {
+  const Scene s = make_scene(0, 4.0, 5.0);
+  long fg = 0;
+  const auto r = residual_echo(s, 1, &fg, nullptr, 1);
+  for (const auto& v : r)
+    for (float y : v) ASSERT_TRUE(std::isfinite(y));
+  EXPECT_GT(erle_span(s, r, 2.5, 4.0), 25.0);
+  EXPECT_GT(erle_span(s, r, 6.0, 8.0), 25.0);
+  EXPECT_GT(fg, 0);
 }

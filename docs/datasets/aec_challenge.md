@@ -13,7 +13,7 @@ the code only; audio rights follow upstream sources and are not confirmed. Resul
 | `aecc_test_icassp2021_16k` | test_set (clean/ + noisy/) | 16k | 32 | 9–20 s | — |
 | `aecc_blind_icassp2023_48k` | blind_test_set_icassp2023 (48 kHz; `enrl` enrollment files ignored) | 48k | 32 | 23–39 s | — |
 
-Only the ICASSP 2022 test set is a protocol dataset (`docs/W3_eval_protocol.md` §1). The other three subsets are not
+Only the ICASSP 2022 test set is a protocol dataset (`docs/Evaluation_Protocol.md` §1). The other three subsets are not
 kept on disk; the adapter rebuilds them on request (`--subset`).
 
 Selection is deterministic (seed 2026): 8 clips for each variant (far-end single talk, far-end ST with movement, double
@@ -36,7 +36,7 @@ have M = 1, R = 1, `mic_xyz_m = null`, `render_ref_source = dataset_loopback`, a
 * Double talk: `far_st = near_st = double_talk = []` and `unlabelled = [[0, N]]`. There is no near-end truth, so ERLE
   is N/A and AECMOS is needed (not available). `conditions.erle_valid` / `has_near_truth` flag this.
   A metric that is N/A on an item is recorded in `summary.json` (`not_applicable`; for required metrics also
-  `required_not_applicable`) and the run continues. The W3 configs therefore make `erle_per_mic` optional on AECC.
+  `required_not_applicable`) and the run continues. The benchmark configs therefore make `erle_per_mic` optional on AECC.
 
 ## Bulk delay (mic vs loopback; GCC-PHAT at 16 kHz, recorded in `conditions.est_bulk_delay_ms`, not applied)
 Median delays are 35–80 ms. The range is −42 ms (mic leads loopback, so causal cancellation is impossible) to +355 ms

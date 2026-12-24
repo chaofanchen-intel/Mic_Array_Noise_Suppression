@@ -89,7 +89,7 @@
 | P0/P1/P2 / AI | Microsoft ICASSP 2022 ONNX / DTLN-AEC / NKF-AEC | 均为已有 `1×1` 候选，先走 16 kHz 分榜；Microsoft P0 仅在模型资产许可确认后做离线评测，DTLN P1 核状态与权重，NKF P2 是需要外部时延补偿的线性研究对照。不能把上采样的 16 kHz 结果记作 48 kHz 全带消回声。 |
 | P2 / DSP 研究 | [APA](https://www.mathworks.com/help/dsp/ref/dsp.affineprojectionfilter-system-object.html)、[常规 RLS](https://www.mathworks.com/help/dsp/ref/dsp.rlsfilter-system-object.html) | APA 用多组近期参考向量更新，可比较强相关语音激励下的收敛，代价是额外矩阵运算；常规 RLS 通过逆相关矩阵做指数加权估计，计算和状态随滤波器长度平方增长。仅在收敛仍是瓶颈时做短尾诊断，不作为已有实现或首轮交付。 |
 
-三种 DSP 实现已有 [W3 基线记录](../docs/W3_baseline_results.md)，其中含 AEC Challenge 单麦对照；这是可复用的起点，不是单路产品验收。补测用获准的 AEC Challenge 单麦数据和 `1×1` AEC-SYN：同一采集/参考、固定输入增益，分 16 kHz 和原生 48 kHz，记录帧长、尾长、参考时延与补偿方式。受控对比用统一对齐；系统对比保留 AEC3 等自带延迟管理，另测偏移/漂移、路径突变和削波。远端单讲报告 ERLE 和收敛/重收敛时间；双讲看残余回声和近端语音保真（有真值时用 SI-SDR，实录辅以 AECMOS 与听测）；近端单讲检查误抑制。线性输出与 RES 后输出按阶段标注；在 358H 分别记录端到端延迟、每帧 P95/P99 和 CPU 开销。`1×1` 出分不能替代阵列逐麦、双参考或 BF→AEC 的验收。
+三种 DSP 实现已有 [W3 基线记录](../docs/Benchmark_Results.md)，其中含 AEC Challenge 单麦对照；这是可复用的起点，不是单路产品验收。补测用获准的 AEC Challenge 单麦数据和 `1×1` AEC-SYN：同一采集/参考、固定输入增益，分 16 kHz 和原生 48 kHz，记录帧长、尾长、参考时延与补偿方式。受控对比用统一对齐；系统对比保留 AEC3 等自带延迟管理，另测偏移/漂移、路径突变和削波。远端单讲报告 ERLE 和收敛/重收敛时间；双讲看残余回声和近端语音保真（有真值时用 SI-SDR，实录辅以 AECMOS 与听测）；近端单讲检查误抑制。线性输出与 RES 后输出按阶段标注；在 358H 分别记录端到端延迟、每帧 P95/P99 和 CPU 开销。`1×1` 出分不能替代阵列逐麦、双参考或 BF→AEC 的验收。
 
 ## §5 Multi-channel AEC 专项
 

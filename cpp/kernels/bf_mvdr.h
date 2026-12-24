@@ -93,6 +93,14 @@ void   bf_push_noise(bf_mvdr* s, const float* const* noise);
 void   bf_push_mask(bf_mvdr* s, const float* presence);
 /* mic[m] -> hop samples; out -> hop samples (delayed by hop) */
 void   bf_process(bf_mvdr* s, const float* const* mic, float* out);
+/* bf_process() split for hosts that keep working in this STFT domain (one synthesis instead of a second STFT):
+ * bf_analyze() = bf_process() without the synthesis; afterwards bf_beam_spectrum() is the frame's beam spectrum and
+ * bf_mic_spectrum(m) the analysed spectrum of mic m (hop+1 bins each, valid until the next call). bf_synthesize()
+ * runs the beamformer's synthesis on any (e.g. post-filtered) spectrum; call it once per bf_analyze(). */
+void   bf_analyze(bf_mvdr* s, const float* const* mic);
+const kcpx* bf_beam_spectrum(const bf_mvdr* s);
+const kcpx* bf_mic_spectrum(const bf_mvdr* s, int m);
+void   bf_synthesize(bf_mvdr* s, const kcpx* Y, float* out);
 /* apply the weights of the last bf_process() frame to the spectra X[m][hop+1] -> Y[hop+1] */
 void   bf_apply_weights(const bf_mvdr* s, const kcpx* X, kcpx* Y);
 float  bf_mean_wng_db(const bf_mvdr* s);    /* averaged over frames and bins in [200 Hz, fs/2) */

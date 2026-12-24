@@ -3,7 +3,7 @@
 Configs: `configs/synth/syn_bench_enh.yaml`, `configs/synth/syn_bench_aec.yaml`. Generator: `mapoc.datasets.synth` / `syn_track`.
 These are separate from the `syn_smoke_*` sets. real_or_sim = synthetic, reported on their own leaderboard.
 The tuning sets `syn_dev_enh_*` / `syn_dev_aec_*` (`configs/synth/syn_dev_*.yaml`, 8 items per array, seeds 4101 / 4102)
-come from the same generator with **disjoint speakers and noise recordings** (below, and `docs/W3_eval_protocol.md` §1.1).
+come from the same generator with **disjoint speakers and noise recordings** (below, and `docs/Evaluation_Protocol.md` §1.1).
 
 ## Manifests (128 items each, 10 s, 32 per array)
 

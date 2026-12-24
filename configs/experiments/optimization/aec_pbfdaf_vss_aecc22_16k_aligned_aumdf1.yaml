@@ -1,0 +1,21 @@
+# AUMDF option of pbfdaf_vss (aumdf: 1; 0 = fully constrained MDF, the benchmarked filter) on the items of aec_pbfdaf_vss_aecc22_16k_aligned.
+# Paired comparison against the stored MDF run of the same config in results/benchmark or results/device_readiness (aumdf: 0 reproduces it byte for byte; docs/Benchmark_Results.md, "Implementation optimizations").
+task: aec
+name: aec_pbfdaf_vss_aecc22_16k_aligned_aumdf1
+data:
+  manifest: aecc_test_icassp2022_16k
+aec:
+  impl: cpp
+  type: pbfdaf_vss
+  params:
+    filter_ms: 200
+    aumdf: 1
+  align: estimated
+eval:
+  required: []
+  optional:
+  - erle_per_mic
+  - convergence_time_proxy
+  - dnsmos
+  - latency
+  - perf

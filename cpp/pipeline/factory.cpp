@@ -40,7 +40,7 @@ std::unique_ptr<NoiseSuppressor> make_rnnoise_ns();
 std::unique_ptr<Aec> make_aec(const std::string& type) {
   if (type == "cascade") return make_cascade_aec();          // linear AEC + residual-echo stage
   if (type == "pbfdaf") return make_pbfdaf_aec(false);       // smoke only (fixed step)
-  if (type == "pbfdaf_vss") return make_pbfdaf_aec(true);    // W3 baseline
+  if (type == "pbfdaf_vss") return make_pbfdaf_aec(true);    // evaluated baseline
   if (type == "nlms") return make_nlms_aec();                // time-domain NLMS (short-tail wiring diagnostic)
   if (type == "pf") return make_res_pf_aec();                // classical RES post-filter (needs an echo estimate)
   if (auto a = make_nsres_aec(type)) return a;               // nsres_<ns>: an NS used as render-free RES

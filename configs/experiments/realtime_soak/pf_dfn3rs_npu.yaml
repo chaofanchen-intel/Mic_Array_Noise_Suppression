@@ -1,0 +1,8 @@
+# real-time soak: run with MAPOC_PACE=realtime (blocks released at their real arrival times) and taskset,
+# by scripts/realtime_soak.sh. Quality is not the point here (same chain as the benchmark config named below); timing only.
+# + DeepFilterNet3 NS on the NPU
+task: pipeline
+name: pf_dfn3rs_npu
+data: {manifest: syn_bench_aeci_16k, where: {array_id: uca6_r4.63cm}, limit: 4}
+pipeline: {impl: cpp, type: pipeline, steer: lock_quiet, aec: {type: pbfdaf_vss, params: {filter_ms: 200}}, bf: {type: mvdr}, res: {type: pf, params: {over: 8, gmin_db: -40, decay_10ms: 0.6, dd: 0.9, leak_min: 0.005}}, ns: {type: dfn3_rs, params: {device: NPU}}, sw: {type: gain, params: {lo: 0, hi: 7, tau: 8.0}}}
+eval: {required: [], optional: [latency, perf]}

@@ -11,6 +11,9 @@
 //   shadow <name> <wav>             bf: apply the same weights to this M-channel truth component
 //   oracle_noise <wav>              bf: true M-channel noise component (mvdr / mvdr_souden with noise_cov=oracle)
 //   ref_delay <samples>             aec: delay the render stream (front-end bulk alignment, >= 0)
+//   ref_align <stream|fixed> [k=v,..]  aec / pipeline: causal render alignment (frontend/render_align.h): a delay
+//                                   line driven by the streaming bulk-delay estimator (stream) or a calibrated delay
+//                                   (fixed, fixed_ms=); the AEC / RES stages are reset whenever the delay moves.
 // task pipeline (--type pipeline): AEC (M -> M, optional) -> BF (M -> 1, steered by the aux steer / steer_doa lines,
 //   the DoA tracker running on the AEC output) -> NS (1 ch, optional). Stages and their parameters come from --params:
 //   aec=<type>|none bf=<type> ns=<type>|none, aec_<k>=<v> / bf_<k>=<v> / ns_<k>=<v> -> stage parameter <k>.
@@ -28,9 +31,11 @@
 #include <sstream>
 #include <string>
 
+#include "core/delay_line.h"
 #include "core/module.h"
 #include "core/wav_io.h"
 #include "io/sources.h"
+#include "frontend/render_align.h"
 #include "pipeline/block_adapter.h"
 #include "pipeline/runner.h"
 
@@ -52,6 +57,7 @@ struct Aux {
   std::string steer_doa, steer_doa_params;    // estimated steering: DoA type and params
   std::vector<std::pair<std::string, std::string>> shadows;
   int64_t ref_delay = 0;
+  std::string ref_align, ref_align_params;   // mode, params
   std::string oracle_noise;
 };
 
@@ -88,6 +94,7 @@ Aux read_aux(const std::string& path) {
     else if (k == "steer_doa") ss >> x.steer_doa >> x.steer_doa_params;
     else if (k == "shadow") { std::string n, p; ss >> n >> p; x.shadows.emplace_back(n, p); }
     else if (k == "ref_delay") ss >> x.ref_delay;
+    else if (k == "ref_align") ss >> x.ref_align >> x.ref_align_params;
     else if (k == "oracle_noise") ss >> x.oracle_noise;
   }
   return x;
@@ -115,6 +122,25 @@ void write_item_json(const fs::path& dir, const RunStats& st, int block, int fs_
     << ",\"us_p99\":" << pct(0.99) << ",\"us_max\":" << (v.empty() ? 0 : v.back())
     << ",\"rtf\":" << (sum * 1e-6 / std::max(audio_s, 1e-9)) << ",\"budget_us\":" << budget_us
     << ",\"deadline_miss_blocks\":" << miss;
+  if (st.paced) {   // MAPOC_PACE=realtime: response = completion - arrival; miss = not done before the next block
+    std::vector<float> r = st.resp_us;
+    const size_t skip = std::min(r.size(), size_t(std::lround(double(fs_hz) / block)));   // first 1 s (warm-up)
+    std::vector<float> rs(r.begin() + long(skip), r.end());
+    std::sort(r.begin(), r.end());
+    std::sort(rs.begin(), rs.end());
+    auto q = [](const std::vector<float>& x, double p) { return x.empty() ? 0.f : x[size_t(std::min<double>(double(x.size() - 1), p * x.size()))]; };
+    long rmiss = 0, rmiss_ss = 0;
+    for (size_t i = 0; i < st.resp_us.size(); ++i) {
+      const bool m = st.resp_us[i] > budget_us;
+      rmiss += m;
+      rmiss_ss += m && i >= skip;
+    }
+    j << ",\"pace\":\"realtime\",\"resp_us_p50\":" << q(r, 0.5) << ",\"resp_us_p99\":" << q(r, 0.99)
+      << ",\"resp_us_max\":" << (r.empty() ? 0.f : r.back()) << ",\"resp_miss_blocks\":" << rmiss
+      << ",\"resp_us_p99_after1s\":" << q(rs, 0.99) << ",\"resp_us_max_after1s\":" << (rs.empty() ? 0.f : rs.back())
+      << ",\"resp_miss_blocks_after1s\":" << rmiss_ss << ",\"rt_prio\":" << st.rt_prio;
+    if (!st.rt_error.empty()) j << ",\"rt_error\":\"" << st.rt_error << "\"";
+  }
   const std::string ms = mod.stats_json();
   if (!ms.empty()) j << "," << ms;
   if (!extra.empty()) j << "," << extra;
@@ -133,10 +159,21 @@ void run_aec(const Args& a, const std::string& mic_path, const std::string& ref_
   auto aec = make_aec(a.type);
   StreamInfo si{mic.fs(), hop, mic.channels(), ref.channels(), nullptr};
   aec->prepare(si, Params::parse(a.params));
+  const int blk = aec->block_samples() > 0 ? aec->block_samples() : hop;
+  RenderAligner align;
+  if (!aux.ref_align.empty()) {
+    if (aux.ref_delay != 0) throw std::invalid_argument("ref_align and ref_delay are exclusive");
+    align.init(aux.ref_align, Params::parse(aux.ref_align_params), mic.fs(), blk, ref.channels());
+  }
+  long align_resets = 0;
   Runner runner(mic, &ref, hop);
   std::vector<float> out;
   auto st = runner.run(aec->block_samples(), aec->latency_samples(), mic.channels(),
                        [&](AudioView in, AudioView r, AudioView o, FrameCtx& ctx) {
+                         if (align.enabled()) {
+                           r = align.process(in.ch(aux.ref_mic), r);
+                           if (align.changed()) { aec->reset(); ++align_resets; }
+                         }
                          aec->push_render(r);
                          for (int c = 0; c < in.channels; ++c) std::copy(in.ch(c), in.ch(c) + in.frames, o.ch(c));
                          aec->process_capture(o, ctx);
@@ -146,7 +183,8 @@ void run_aec(const Args& a, const std::string& mic_path, const std::string& ref_
   write_wav((out_dir / "out.wav").string(), out.data(), mic.channels(), st.out_frames, mic.fs());
   write_item_json(out_dir, st, aec->block_samples(), mic.fs(), hop, *aec,
                   std::string("\"linear_subtractive\":") + (aec->linear_subtractive() ? "true" : "false") +
-                      ",\"ref_delay_samples\":" + std::to_string(aux.ref_delay));
+                      ",\"ref_delay_samples\":" + std::to_string(aux.ref_delay) +
+                      (align.enabled() ? "," + align.stats_json() + ",\"align_resets\":" + std::to_string(align_resets) : ""));
 }
 
 void run_ns(const Args& a, const std::string& mic_path, const Aux& aux, const fs::path& out_dir) {
@@ -352,7 +390,8 @@ void run_pipeline(const Args& a, const std::string& mic_path, const std::string&
   }
   AudioBuf din(M, B), yhat(M, B), ybeam(1, B), yref(1, B);
   AudioView ybv{ybeam.ch(0), 1, B, B}, yrv{yref.ch(0), 1, B, B};
-  std::vector<float> dqy(pf ? size_t(bf ? bf->latency_samples() : 0) : 0, 0.f);
+  DelayLine dqy;
+  dqy.init(pf && bf ? bf->latency_samples() : 0);
   std::unique_ptr<DoaEstimator> doa;
   if (bf && !aux.steer_doa.empty()) {
     doa = make_doa(aux.steer_doa);
@@ -373,7 +412,8 @@ void run_pipeline(const Args& a, const std::string& mic_path, const std::string&
   AudioBuf work(M, B);
   // the RES sees the beam La + Lb samples late, so its render reference is delayed by the same amount
   const int R = ref ? ref->channels() : 0, Dr = La + Lb;
-  std::vector<std::vector<float>> rq(size_t(R), std::vector<float>(size_t(Dr), 0.f));
+  std::vector<DelayLine> rq(static_cast<size_t>(R));
+  for (auto& q : rq) q.init(Dr);
   AudioBuf rdel(std::max(R, 1), B);
   // BF switch (sw=gain, structure B only): a second RES instance runs on the ref mic (delayed by Lb to the beam's
   // alignment); the two echo-suppressed outputs are cross-faded by G = 10 log10(P_ref / P_beam), both measured after
@@ -389,18 +429,43 @@ void run_pipeline(const Args& a, const std::string& mic_path, const std::string&
     res2 = make_aec(tr);
     res2->prepare(StreamInfo{mic.fs(), hop, 1, ref->channels(), nullptr}, pr);
   }
+  // fuse=1 (structure B, res=pf): the post-filter (and the switch's ref-mic branch) work on the beamformer's own STFT
+  // spectra and the BF synthesises once: one STFT instead of two -> latency La + Lb (one hop less), and no
+  // separate pf analysis / synthesis. The switch then cross-fades the two spectra per frame (the overlap-add of the
+  // synthesis window smooths the weight change) with powers measured on the post-filtered spectra.
+  const bool fuse = p.num("fuse", 0) != 0;
+  if (fuse && !(pf && bf && bf->supports_spectral() && res->supports_spectral() && (!res2 || res2->supports_spectral())))
+    throw std::invalid_argument("pipeline: fuse=1 needs res=pf after a beamformer with spectral access (mvdr family)");
+  std::vector<float> Sb(fuse ? size_t(2 * (B + 1)) : 0), Sr(fuse && res2 ? size_t(2 * (B + 1)) : 0);
+  if (fuse) info.latency -= Lr;
   double p_ref = 0.0, p_bf = 0.0, sw_w = p.num("sw_w0", 1.0), sw_wsum = 0.0;
   long sw_n = 0;
-  std::vector<float> dq(size_t(Lb), 0.f);
+  DelayLine dq;
+  dq.init(Lb);
   AudioBuf dref(1, B);
   std::vector<std::array<double, 3>> sw_log;  // sample (end of block), G dB, w
   size_t si_idx = 0;
   long n_steer = 0;
   std::vector<std::array<double, 4>> steer_log;   // estimated steering: sample (end of block), az, el, confidence
+  RenderAligner align;
+  if (!aux.ref_align.empty() && ref) {
+    if (aux.ref_delay != 0) throw std::invalid_argument("ref_align and ref_delay are exclusive");
+    align.init(aux.ref_align, Params::parse(aux.ref_align_params), mic.fs(), B, R);
+  }
+  long align_resets = 0;
   Runner runner(mic, ref.get(), hop);
   std::vector<float> out;
   auto st = runner.run(B, info.latency, 1,
                        [&](AudioView in, AudioView r, AudioView o, FrameCtx& ctx) {
+                         if (align.enabled()) {   // raw ref mic vs raw render; every echo stage restarts on a move
+                           r = align.process(in.ch(aux.ref_mic), r);
+                           if (align.changed()) {
+                             if (aec) aec->reset();
+                             if (res) res->reset();
+                             if (res2) res2->reset();
+                             ++align_resets;
+                           }
+                         }
                          AudioView w = work.view();
                          for (int m = 0; m < M; ++m) std::copy(in.ch(m), in.ch(m) + B, w.ch(m));
                          if (pf) for (int m = 0; m < M; ++m) std::copy(w.ch(m), w.ch(m) + B, din.ch(m));
@@ -423,26 +488,38 @@ void run_pipeline(const Args& a, const std::string& mic_path, const std::string&
                            while (si_idx + 1 < aux.steer.size() && aux.steer[si_idx + 1][0] <= last) ++si_idx;
                            ctx.oracle_doa = Doa{float(aux.steer[si_idx][1]), float(aux.steer[si_idx][2]), 1.f};
                          }
-                         if (sw != "none") {   // ref mic before the BF, delayed to the beam's alignment
-                           dq.insert(dq.end(), w.ch(aux.ref_mic), w.ch(aux.ref_mic) + B);
-                           std::copy(dq.begin(), dq.begin() + B, dref.view().ch(0));
-                           dq.erase(dq.begin(), dq.begin() + B);
-                           if (pf) {   // the ref mic's echo estimate, delayed the same way
-                             dqy.insert(dqy.end(), yhat.ch(aux.ref_mic), yhat.ch(aux.ref_mic) + B);
-                             std::copy(dqy.begin(), dqy.begin() + B, yref.ch(0));
-                             dqy.erase(dqy.begin(), dqy.begin() + B);
+                         if (fuse) {   // structure B in the BF's STFT domain (see fuse= above)
+                           const int K2 = 2 * (B + 1);
+                           const float* Yb = bf->process_spectral(w, ctx);
+                           std::copy(Yb, Yb + K2, Sb.begin());
+                           res->process_spectral(0, Sb.data(), bf->shadow_spectral(0, yhat.view()));
+                           if (res2) {
+                             const float* Xr = bf->mic_spectrum(aux.ref_mic);
+                             std::copy(Xr, Xr + K2, Sr.begin());
+                             res2->process_spectral(0, Sr.data(), bf->shadow_mic_spectrum(0, aux.ref_mic));
+                             double er = 0.0, eb = 0.0;
+                             for (int i = 0; i < K2; ++i) { er += double(Sr[size_t(i)]) * Sr[size_t(i)]; eb += double(Sb[size_t(i)]) * Sb[size_t(i)]; }
+                             p_ref = sw_a * p_ref + (1.0 - sw_a) * er / K2;
+                             p_bf = sw_a * p_bf + (1.0 - sw_a) * eb / K2;
+                             const double G = 10.0 * std::log10((p_ref + 1e-12) / (p_bf + 1e-12));
+                             const double w1 = sw == "log" ? 1.0 : std::clamp((G - sw_lo) / std::max(sw_hi - sw_lo, 1e-6), 0.0, 1.0);
+                             for (int i = 0; i < K2; ++i) Sb[size_t(i)] = float(w1 * Sb[size_t(i)] + (1.0 - w1) * Sr[size_t(i)]);
+                             sw_w = w1; sw_wsum += w1; ++sw_n;
+                             if (sw_n % 10 == 0) sw_log.push_back({double(ctx.first_sample + B - 1), G, w1});
                            }
+                           bf->synthesize(Sb.data(), o);
                          }
-                         if (bf) bf->process(w, o, ctx);
-                         else std::copy(w.ch(aux.ref_mic), w.ch(aux.ref_mic) + B, o.ch(0));
-                         if (res) {
+                         if (sw != "none" && !fuse) {   // ref mic before the BF, delayed to the beam's alignment
+                           dq.process(w.ch(aux.ref_mic), dref.view().ch(0), B);
+                           if (pf) dqy.process(yhat.ch(aux.ref_mic), yref.ch(0), B);   // its echo estimate, same delay
+                         }
+                         if (!fuse) {
+                           if (bf) bf->process(w, o, ctx);
+                           else std::copy(w.ch(aux.ref_mic), w.ch(aux.ref_mic) + B, o.ch(0));
+                         }
+                         if (res && !fuse) {
                            AudioView rd = rdel.view();
-                           for (int c = 0; c < R; ++c) {
-                             auto& q = rq[size_t(c)];
-                             q.insert(q.end(), r.ch(c), r.ch(c) + B);
-                             std::copy(q.begin(), q.begin() + B, rd.ch(c));
-                             q.erase(q.begin(), q.begin() + B);
-                           }
+                           for (int c = 0; c < R; ++c) rq[size_t(c)].process(r.ch(c), rd.ch(c), B);
                            AudioView rv{rd.ch(0), R, B, rd.stride};
                            AudioView ov{o.ch(0), 1, B, o.stride};
                            if (pf) {
@@ -489,13 +566,15 @@ void run_pipeline(const Args& a, const std::string& mic_path, const std::string&
   auto obj = [](const Module* m) { return m ? "{" + m->stats_json() + "}" : std::string("null"); };
   info.stats = "\"stages\":{\"aec\":\"" + ta + "\",\"bf\":\"" + tb + "\",\"res\":\"" + tr + "\",\"ns\":\"" + tn +
                "\"},\"latency_aec\":" + std::to_string(La) + ",\"latency_bf\":" + std::to_string(Lb) +
-               ",\"latency_res\":" + std::to_string(Lr) + ",\"latency_ns\":" + std::to_string(Ln) +
+               ",\"latency_res\":" + std::to_string(fuse ? 0 : Lr) + ",\"fused\":" + (fuse ? "true" : "false") + ",\"latency_ns\":" + std::to_string(Ln) +
                ",\"aec_stats\":" + obj(aec.get()) + ",\"bf_stats\":" + obj(bf.get()) + ",\"res_stats\":" + obj(res.get()) +
                ",\"ns_stats\":" + obj(ns.get()) +
                ",\"switch\":\"" + sw + "\",\"switch_w_mean\":" + std::to_string(sw_n ? sw_wsum / sw_n : 1.0) +
                ",\"linear_subtractive\":false";
-  write_item_json(out_dir, st, B, mic.fs(), hop, info,
-                  doa ? "\"steer_doa\":\"" + aux.steer_doa + "\",\"steer_updates\":" + std::to_string(n_steer) : "");
+  std::string extra = doa ? "\"steer_doa\":\"" + aux.steer_doa + "\",\"steer_updates\":" + std::to_string(n_steer) : "";
+  if (align.enabled())
+    extra += (extra.empty() ? "" : ",") + align.stats_json() + ",\"align_resets\":" + std::to_string(align_resets);
+  write_item_json(out_dir, st, B, mic.fs(), hop, info, extra);
 }
 
 }  // namespace

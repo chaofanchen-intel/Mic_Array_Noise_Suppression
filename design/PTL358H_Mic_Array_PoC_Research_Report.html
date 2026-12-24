@@ -1425,7 +1425,7 @@ SER grid: {-10, -5, 0, +5} dB；scenarios: far-end single talk / near-end single
         <ul>
             <li>解包后逐数据集核验：文件头采样率与位深、通道数与顺序、几何文件、参考信号语义（clean target 的定义、是否含混响）、split 划分，再写入 manifest。</li>
             <li>每个文件保存 SHA-256；下载队列清单与逐文件状态保存在 <code>data/downloads/</code>，数据审查记录见
-                <code>docs/W1_Data_Audit_and_Authorization.md</code>。
+                <code>docs/Data_Audit_and_Authorization.md</code>。
             </li>
             <li>评测用的完整语料（VCTK、MUSAN）不是官方 test split，只作评测素材，不用于训练。</li>
         </ul>
@@ -2762,7 +2762,7 @@ output: results/{run_id}/       # config snapshot + git commit + metrics + audio
                     href="https://github.com/ConferencingSpeech/ConferencingSpeech2021">GitHub</a> · LibriSpeech /
                 MUSAN：<a href="https://www.openslr.org/12/">SLR12</a> · <a href="https://www.openslr.org/17/">SLR17</a>
             </li>
-            <li>算法选型调研指引：<code>design/Algorithm_Survey_Prompt.md</code>；数据审查记录：<code>docs/W1_Data_Audit_and_Authorization.md</code>
+            <li>算法选型调研指引：<code>design/Algorithm_Survey_Prompt.md</code>；数据审查记录：<code>docs/Data_Audit_and_Authorization.md</code>
             </li>
         </ul>
         <div class="callout">数据许可、下载状态核对日期 2026-12-08；CHiME-6 HF 数据固定到 commit

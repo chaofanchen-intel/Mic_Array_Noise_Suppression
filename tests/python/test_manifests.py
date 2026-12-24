@@ -1,4 +1,4 @@
-"""Checks on the built protocol manifests (docs/W3_eval_protocol.md §1). Data is not in git: a manifest that has
+"""Checks on the built protocol manifests (docs/Evaluation_Protocol.md §1). Data is not in git: a manifest that has
 not been built on this machine is skipped.
 
 Generic (every protocol manifest): Item.validate, unique keys, mic file channels / fs, geometry shape, every

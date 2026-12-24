@@ -1,6 +1,6 @@
 // Host wrapper: SpeexDSP 1.2.1 preprocessor (speex_preprocess.h), denoise only (AGC / VAD / dereverb off).
 // Third-party code appears only in this file (architecture §11.1). PCM16 API: float [-1,1] <-> int16 with
-// saturation; clipped samples are counted. One state per channel. Latency is measured, see docs/W3.
+// saturation; clipped samples are counted. One state per channel. Latency is measured, see docs/Benchmark_Results.md.
 #include <algorithm>
 #include <cmath>
 #include <memory>

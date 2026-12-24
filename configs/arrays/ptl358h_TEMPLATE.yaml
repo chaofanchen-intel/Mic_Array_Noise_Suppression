@@ -1,0 +1,31 @@
+# TEMPLATE -- fill in from the 358H hardware documentation, then save as configs/arrays/ptl358h.yaml (id: ptl358h).
+# Do not use this file as is: the coordinates below are placeholders (a 4-mic line), not the 358H array.
+#
+# Conventions (same as every array in this folder, python/mapoc/geometry.py):
+#   * channel order = the order of `mic_channels` in the session YAML (capture WAV channels that are microphones)
+#   * project frame: origin = array centroid, +x = device front (azimuth 0 deg), +y = left (azimuth +90 deg), +z = up;
+#     metres. Shift the CAD coordinates so that their mean is (0, 0, 0).
+#   * ambiguity: none (2-D / 3-D array) | cone (all mics on one line, as the ula* arrays: azimuth only 0..180 deg)
+#   * channel_ids: the codec / SOF channel numbers of the mics, for traceability
+# Check after filling: python -m mapoc.cli arrays ptl358h  (aperture, spacing, spatial-alias frequency)
+id: ptl358h_TEMPLATE
+source: 'TEMPLATE (placeholder geometry). Replace with: document name / revision, date, who measured.'
+channel_ids:
+- 0
+- 1
+- 2
+- 3
+mic_xyz_m:
+- - -0.0525
+  - 0.0
+  - 0.0
+- - -0.0175
+  - 0.0
+  - 0.0
+- - 0.0175
+  - 0.0
+  - 0.0
+- - 0.0525
+  - 0.0
+  - 0.0
+ambiguity: cone

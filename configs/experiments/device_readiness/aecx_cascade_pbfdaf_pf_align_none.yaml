@@ -1,0 +1,7 @@
+# real-device readiness: device-effect stress set SYN-AECX (configs/synth/syn_bench_aecx.yaml), 1x1 on mic 0.
+# linear AEC + classical post-filter pf (commercial-clean RES), raw render
+task: aec
+name: aecx_cascade_pbfdaf_pf_align_none
+data: {manifest: syn_bench_aecx_16k_mic0}
+aec: {impl: cpp, type: cascade, params: {res: pf, res_over: 8, res_gmin_db: -40, res_decay_10ms: 0.6, res_dd: 0.9, res_leak_min: 0.005}, align: none}
+eval: {required: [erle_per_mic], optional: [near_si_sdr, erle_dt_linear, convergence_time, convergence_time_proxy, dnsmos, latency, perf]}

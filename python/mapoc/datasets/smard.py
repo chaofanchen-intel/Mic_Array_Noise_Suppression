@@ -87,7 +87,7 @@ def array_frame(setup: dict) -> tuple[np.ndarray, np.ndarray]:
 
 def extract(configs=CONFIGS, signals=SPEECH, verify_zip: bool = True) -> Path:
     root = data_root()
-    hashes = download_hashes("w1-audio-followup.status.jsonl")
+    hashes = download_hashes("audio-followup.status.jsonl")
     out = root / EXTRACTED
     for cfg in configs:
         zpath = root / RAW / f"{cfg}.zip"

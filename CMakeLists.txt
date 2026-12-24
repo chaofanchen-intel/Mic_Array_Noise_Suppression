@@ -14,7 +14,7 @@ add_compile_options(-Wall -Wextra)
 add_subdirectory(cpp/3rdparty/kissfft)
 # ---- portable kernels (C99, no STL; candidates for Audio-DSP / SOF module adapters in Phase 2)
 add_library(mapoc_kernels STATIC cpp/kernels/kfft.c cpp/kernels/kstft.c cpp/kernels/aec_pbfdaf.c cpp/kernels/aec_nlms.c
-  cpp/kernels/ns_imcra.c cpp/kernels/doa_gcc.c cpp/kernels/bf_mvdr.c cpp/kernels/res_pf.c)
+  cpp/kernels/ns_imcra.c cpp/kernels/doa_gcc.c cpp/kernels/bf_mvdr.c cpp/kernels/res_pf.c cpp/kernels/aec_delay.c)
 target_include_directories(mapoc_kernels PUBLIC cpp)
 target_link_libraries(mapoc_kernels PRIVATE kissfft::kissfft m)
 
@@ -92,7 +92,7 @@ message(STATUS "mapoc: SpeexDSP=${MAPOC_WITH_SPEEX} WebRTC-APM=${MAPOC_WITH_WEBR
 
 add_executable(mapoc_run cpp/app/mapoc_run.cpp)
 target_link_libraries(mapoc_run PRIVATE mapoc_core)
-# declared vs measured input->output delay of every NS / BF / AEC wrapper (protocol: docs/W3_eval_protocol.md)
+# declared vs measured input->output delay of every NS / BF / AEC wrapper (protocol: docs/Evaluation_Protocol.md)
 add_executable(mapoc_latency cpp/app/mapoc_latency.cpp)
 target_link_libraries(mapoc_latency PRIVATE mapoc_core)
 
@@ -108,7 +108,8 @@ if(MAPOC_TESTS)
     FetchContent_MakeAvailable(googletest)
   endif()
   enable_testing()
-  add_executable(mapoc_tests tests/cpp/test_runner.cpp tests/cpp/test_pbfdaf.cpp tests/cpp/test_modules.cpp)
+  add_executable(mapoc_tests tests/cpp/test_runner.cpp tests/cpp/test_pbfdaf.cpp tests/cpp/test_modules.cpp tests/cpp/test_aec_delay.cpp
+                             tests/cpp/test_streaming_utils.cpp)
   target_link_libraries(mapoc_tests PRIVATE mapoc_core GTest::gtest_main)
   include(GoogleTest)
   gtest_discover_tests(mapoc_tests)

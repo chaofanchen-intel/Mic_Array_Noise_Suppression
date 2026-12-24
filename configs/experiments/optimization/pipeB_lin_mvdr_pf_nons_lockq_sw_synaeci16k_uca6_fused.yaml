@@ -1,0 +1,25 @@
+# Fused structure B: pipeB_lin_mvdr_pf_nons_lockq_sw_synaeci16k_uca6 with the pf (and switch) in the beamformer's STFT domain (fuse: true),
+# one hop less latency. Compare against results/benchmark/*_pipeB_lin_mvdr_pf_nons_lockq_sw_synaeci16k_uca6.
+task: pipeline
+name: pipeB_lin_mvdr_pf_nons_lockq_sw_synaeci16k_uca6_fused
+data:
+  manifest: syn_bench_aeci_16k
+  where: {array_id: uca6_r4.63cm}
+pipeline:
+  impl: cpp
+  type: pipeline
+  steer: lock_quiet
+  aec:
+    type: pbfdaf_vss
+    params: {filter_ms: 200}
+  bf: {type: mvdr}
+  res:
+    type: pf
+    params: {over: 8, gmin_db: -40, decay_10ms: 0.6, dd: 0.9, leak_min: 0.005}
+  sw:
+    type: gain
+    params: {lo: 0, hi: 7, tau: 8.0}
+  fuse: true
+eval:
+  required: [erle_per_mic]
+  optional: [near_si_sdr, convergence_time_proxy, dnsmos, latency, perf]

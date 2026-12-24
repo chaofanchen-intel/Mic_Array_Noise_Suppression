@@ -5,12 +5,29 @@
 //   * compensate the module's latency (output sample n corresponds to input sample n)
 //   * render underrun -> zeros + ctx.ref_valid=false for affected blocks, counted in stats
 //   * time every block (for perf.csv); no allocation inside the loop when expected length is known
+//   * MAPOC_PACE=realtime (environment): blocks are released at their real-time arrival instants (block k is complete
+//     at t0 + (k + 1) * block / fs), as from a sound card, instead of back to back. Per block the response time
+//     (completion - arrival) is recorded; a block misses its deadline when it is not done before the next block
+//     arrives. Shows what back-to-back runs hide: the CPU / NPU idling and changing clocks between blocks.
+//   * MAPOC_RT_PRIO=<1..99> (with MAPOC_PACE=realtime): the processing thread asks for SCHED_FIFO at that priority and
+//     locks its memory, as a product audio thread would. Needs CAP_SYS_NICE / an rtprio limit (e.g.
+//     /etc/security/limits.d: "<user> - rtprio 95", "<user> - memlock unlimited"); without it the run continues at
+//     normal priority and RunStats records the refusal (rt_prio = 0, rt_error). Worker threads an inference runtime
+//     created earlier keep their own policy, so this covers single-threaded modules (threads=1) completely.
 #pragma once
 #include <algorithm>
 #include <chrono>
+#include <cstdlib>
 #include <cstring>
+#include <string>
+#include <thread>
 #include <functional>
 #include <vector>
+
+#include <cerrno>
+#include <pthread.h>
+#include <sched.h>
+#include <sys/mman.h>
 
 #include "core/audio.h"
 #include "io/sources.h"
@@ -21,7 +38,24 @@ struct RunStats {
   int64_t in_frames = 0, out_frames = 0, blocks = 0;
   int64_t ref_underrun_blocks = 0, ref_short_eof = 0;
   std::vector<float> block_us;  // processing time per block
+  bool paced = false;           // MAPOC_PACE=realtime
+  std::vector<float> resp_us;   // paced: completion - arrival per block
+  int rt_prio = 0;              // SCHED_FIFO priority obtained (MAPOC_RT_PRIO), 0 = normal scheduling
+  std::string rt_error;         // why MAPOC_RT_PRIO was not granted
 };
+
+// Ask for SCHED_FIFO `prio` on the calling thread and lock memory; returns the priority obtained (0 on refusal).
+inline int request_rt_priority(int prio, std::string& err) {
+  if (prio < 1 || prio > 99) { err = "MAPOC_RT_PRIO out of range 1..99"; return 0; }
+  sched_param sp{};
+  sp.sched_priority = prio;
+  if (int rc = pthread_setschedparam(pthread_self(), SCHED_FIFO, &sp)) {
+    err = std::string("SCHED_FIFO refused: ") + std::strerror(rc);
+    return 0;
+  }
+  if (mlockall(MCL_CURRENT | MCL_FUTURE) != 0) err = std::string("mlockall refused: ") + std::strerror(errno);
+  return prio;
+}
 
 // fn(in [C_in x block], ref [R x block] (channels 0 if none), out [C_out x block], ctx)
 using BlockFn = std::function<void(AudioView, AudioView, AudioView, FrameCtx&)>;
@@ -45,6 +79,13 @@ class Runner {
     for (auto& o : out) o.reserve(size_t(expected_frames + latency + 2 * block + hop_));
     RunStats st;
     st.block_us.reserve(size_t(expected_frames / block + 8));
+    const char* pace = std::getenv("MAPOC_PACE");
+    st.paced = pace && std::string(pace) == "realtime";
+    if (st.paced) st.resp_us.reserve(size_t(expected_frames / block + 8));
+    const char* rt = std::getenv("MAPOC_RT_PRIO");
+    if (st.paced && rt && *rt) st.rt_prio = request_rt_priority(std::atoi(rt), st.rt_error);
+    const int fs = cap_.fs();
+    const auto t_start = std::chrono::steady_clock::now();
     FrameCtx ctx;
     ctx.doa.reserve(8);
     bool eof = false;
@@ -90,10 +131,16 @@ class Runner {
         ctx.first_sample = st.blocks * block;
         ctx.index = st.blocks;
         AudioView rv{blk_ref.view().data, R, block, block};
+        std::chrono::steady_clock::time_point arrival{};
+        if (st.paced) {
+          arrival = t_start + std::chrono::nanoseconds(int64_t((st.blocks + 1) * double(block) * 1e9 / fs));
+          std::this_thread::sleep_until(arrival);
+        }
         auto t0 = std::chrono::steady_clock::now();
         fn(blk_in.view(), rv, blk_out.view(), ctx);
         auto t1 = std::chrono::steady_clock::now();
         st.block_us.push_back(std::chrono::duration<float, std::micro>(t1 - t0).count());
+        if (st.paced) st.resp_us.push_back(std::chrono::duration<float, std::micro>(t1 - arrival).count());
         for (int c = 0; c < out_channels; ++c) out[c].insert(out[c].end(), blk_out.ch(c), blk_out.ch(c) + block);
         shift(fin, block, fill, C);
         shift(fref, block, fill, R);

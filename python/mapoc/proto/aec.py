@@ -4,12 +4,12 @@ constrained), M x R filters, M -> M output ("M->M per-mic AEC", report §5.4(0))
 Step normalisation (frequency-domain NLMS), per bin k:
     mu / (P_k + delta * Pavg_k + 1e-4 * mean_k(P_k)),  P_k = sum_{r,p} |X_{r,p}(k)|^2 over the filter span,
     Pavg_k = P_k smoothed with time constant avg_tau_s (~1 s).
-Lessons from the W2 smoke tests (see docs/design_review.md, R-11):
+Lessons from the smoke tests (see docs/design_review.md, R-11):
   * normalising by the current block only diverges on speech (quiet block, loud older partitions);
   * a regulariser relative to the peak bin is too small in bins where speech has little energy
     (white noise there is amplified ~1e4 and the filter never recovers);
   * the delta * Pavg_k term keeps far-end pauses from amplifying noise-driven updates.
-Plain NLMS stays weak at low echo-to-noise ratio; step-size control (MDF VSS / FDKF) is a W3 P0 item.
+Plain NLMS stays weak at low echo-to-noise ratio; step-size control (MDF VSS / FDKF) is a P0 item of the baseline evaluation (done: pbfdaf_vss in cpp/).
 
 Double-talk control: 'none' (baseline), or 'oracle' (freeze adaptation on oracle double-talk samples,
 isolates the effect of the DTD; never used for the headline score).

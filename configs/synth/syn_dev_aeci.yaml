@@ -1,4 +1,4 @@
-# W3 SYN-AEC interfering-talker set: echo + near-end + a competing talker (directional speech, SIR 0 / 5 / 10 dB,
+# SYN-AEC interfering-talker set: echo + near-end + a competing talker (directional speech, SIR 0 / 5 / 10 dB,
 # 45-180 deg from the target) + diffuse background at 20 dB SNR. For the AEC -> BF -> NS chain: the case where a BF's
 # spatial selectivity should count. Interferer speakers are disjoint from near-end and echo speakers
 # (librispeech_test-clean_interf_dev_rel.txt vs _farecho_ / _near_; mapoc.datasets.librispeech).

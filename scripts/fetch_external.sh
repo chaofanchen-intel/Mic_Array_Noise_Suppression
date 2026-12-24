@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Re-create external/ (git-ignored) at the pinned commits used for the W3 baselines.
-# See docs/W3_external_sources.md for licences and what each repo is used for.
+# Re-create external/ (git-ignored) at the pinned commits used for the benchmark.
+# See docs/External_Sources.md for licences and what each repo is used for.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 mkdir -p external

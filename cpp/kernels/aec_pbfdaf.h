@@ -1,7 +1,7 @@
 /* Two modes:
  *  vss = 0 : fixed step mu (SMOKE-ONLY twin of python/mapoc/proto/aec.py; diverges on speech + noise + far-end
  *            pauses, design review R-11 -> not a baseline).
- *  vss = 1 : W3 baseline. MDF-style variable step size (J.-M. Valin, "On adjusting the learning rate in
+ *  vss = 1 : the evaluated baseline. MDF-style variable step size (J.-M. Valin, "On adjusting the learning rate in
  *            frequency domain echo cancellation with double-talk", IEEE TASLP 2007), ported from the float path
  *            of SpeexDSP 1.2.1 libspeexdsp/mdf.c (BSD-3-Clause, external/speexdsp): leakage estimate (regression
  *            of residual vs echo-estimate spectra), residual-to-error ratio, per-bin step r/e, temporary rate
@@ -36,6 +36,10 @@ typedef struct {        /* POD so it can later become SOF configuration data */
   float avg_tau_ms;     /* time constant of the slow per-bin reference power */
   int   vss;            /* 0: fixed mu (smoke), 1: MDF-style variable step size (baseline) */
   int   two_path;       /* 1: foreground / background filters (see above); 0: the adaptive filter is the output */
+  int   aumdf;          /* 0: MDF, every partition's gradient is constrained (2 FFTs per partition and mic per block);
+                         * k >= 1: alternately constrained (AUMDF; k = 1 is SpeexDSP mdf.c): unconstrained gradients,
+                         *    then the weights of partition 0 and of k rotating partitions are projected
+                         *    (2 (k + 1) FFTs per mic per block; k >= P - 1 is the same filter as MDF) */
 } pbfdaf_cfg;
 
 enum { PBFDAF_OK = 0, PBFDAF_REF_UNDERRUN = 1, PBFDAF_REF_OVERFLOW = 2, PBFDAF_EINVAL = -1 };

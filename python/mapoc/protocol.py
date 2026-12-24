@@ -1,4 +1,4 @@
-"""Evaluation protocol freeze (docs/W3_eval_protocol.md).
+"""Evaluation protocol freeze (docs/Evaluation_Protocol.md).
 
 The lock file configs/protocol/lock.json pins
   * the manifests of every protocol dataset (sha256 of the .jsonl: item list, truth paths, conditions),
@@ -25,8 +25,8 @@ REPO = Path(__file__).resolve().parents[2]
 LOCK = REPO / "configs" / "protocol" / "lock.json"
 EVAL_FILES = ["python/mapoc/eval/registry.py", "python/mapoc/eval/metrics.py", "python/mapoc/eval/stats.py",
               "python/mapoc/eval/compare.py", "python/mapoc/eval/dnsmos.py",
-              "python/mapoc/eval/3rdparty/dnsmos/sig_bak_ovr.onnx", "docs/W3_eval_protocol.md"]
-# protocol datasets (docs/W3_eval_protocol.md §1): test (reported) and dev (tuning only)
+              "python/mapoc/eval/3rdparty/dnsmos/sig_bak_ovr.onnx", "docs/Evaluation_Protocol.md"]
+# protocol datasets (docs/Evaluation_Protocol.md §1): test (reported) and dev (tuning only)
 MANIFESTS = {
     "test": ["syn_bench_enh_16k", "syn_bench_enh_48k", "syn_bench_aec_16k", "syn_bench_aec_48k",
              "realman_test_sub6_16k", "realman_test_sub6_48k", "locata_dev_dicit", "locata_dev_benchmark2",
@@ -36,7 +36,8 @@ MANIFESTS = {
              # single-channel (1x1) AEC views of the multi-mic AEC sets (§1.5, mapoc.datasets.channel_view)
              "syn_bench_aec_16k_mic0", "syn_bench_aec_48k_mic0", "smard_uca_sub6_16k_mic0", "smard_uca_sub6_48k_mic0",
              "syn_bench_aecn_16k",   # low-SNR echo set for the full chain (amendment 2026-12-13)
-             "syn_bench_aeci_16k"],  # echo + interfering talker (amendment 2026-12-13 b)
+             "syn_bench_aeci_16k",   # echo + interfering talker (amendment 2026-12-13 b)
+             "syn_bench_aecx_16k", "syn_bench_aecx_16k_mic0"],  # device effects (amendment 2026-12-24)
     "dev": ["syn_dev_enh_16k", "syn_dev_enh_48k", "syn_dev_aec_16k", "syn_dev_aec_48k",
             "syn_dev_aec_16k_mic0", "syn_dev_aec_48k_mic0", "syn_dev_aecn_16k", "syn_dev_aeci_16k",
             "dipco_dev_u03_min2s", "starss23_mic_dev_speech"],

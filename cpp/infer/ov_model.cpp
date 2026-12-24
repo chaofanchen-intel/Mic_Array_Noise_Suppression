@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cstdlib>
 #include <cstring>
 #include <stdexcept>
 #include <utility>
@@ -47,6 +48,15 @@ void OvModel::load(const std::string& path, const std::string& device, const std
   // share that core. The multi-process runner therefore gives each worker a single-CPU mask (python/mapoc/run.py),
   // which OpenVINO respects.
   if (device == "CPU") cfg.emplace(ov::hint::enable_cpu_pinning(false));
+  // NPU turbo on by default: at the real-time cadence (one small infer() every 10 ms) the NPU otherwise drops to a low
+  // power state between calls and each call pays the wake-up (measured on DTLN, PTL 358H: paced latency 3.0 -> 1.6 ms,
+  // back-to-back unchanged). Costs NPU idle power; MAPOC_NPU_TURBO=0 turns it off (power measurements).
+  if (device == "NPU") {
+    const char* e = std::getenv("MAPOC_NPU_TURBO");
+    const bool turbo = !(e && std::string(e) == "0");
+    if (allow_fallback) cfg.emplace(ov::device::properties("NPU", ov::AnyMap{{"NPU_TURBO", turbo}}));
+    else cfg.emplace("NPU_TURBO", turbo);
+  }
   const std::string dev = allow_fallback ? "AUTO:" + device + ",CPU" : device;
   auto model = core().read_model(path);
   if (!shapes.empty()) {

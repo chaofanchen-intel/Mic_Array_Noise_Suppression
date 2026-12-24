@@ -11,6 +11,7 @@ struct pbfdaf {
   pbfdaf_cfg cfg;
   int B, N, K, P, M, R;
   int head;                 /* index of newest partition in the Xh ring */
+  long blocks;              /* capture blocks processed (AUMDF rotation) */
   int fifo_count, fifo_rd;  /* render FIFO (blocks) */
   float avg_alpha;
   int   avg_init;
@@ -127,7 +128,7 @@ void pbfdaf_reset(pbfdaf* s) {
   memset(s->Xh, 0, R * P * K * sizeof(kcpx));
   memset(s->xbuf, 0, R * N * sizeof(float));
   memset(s->fifo, 0, PBFDAF_FIFO_BLOCKS * R * B * sizeof(float));
-  s->head = 0; s->fifo_count = 0; s->fifo_rd = 0;
+  s->head = 0; s->fifo_count = 0; s->fifo_rd = 0; s->blocks = 0;
   memset(s->pavg, 0, K * sizeof(float));
   s->avg_init = 0;
   if (s->cfg.vss) {
@@ -288,15 +289,27 @@ static void bg_update(pbfdaf* s, int m, float* d, int adapt, double See, double 
         s->G[k].r = (s->E[k].r * x[k].r + s->E[k].i * x[k].i) * g;
         s->G[k].i = (s->E[k].i * x[k].r - s->E[k].r * x[k].i) * g;
       }
-      kfft_inverse(s->fft, s->G, s->tbuf);
-      memset(s->tbuf + B, 0, (size_t)B * sizeof(float));      /* gradient constraint */
-      kfft_forward(s->fft, s->tbuf, s->G);
+      if (!s->cfg.aumdf) {
+        kfft_inverse(s->fft, s->G, s->tbuf);
+        memset(s->tbuf + B, 0, (size_t)B * sizeof(float));      /* gradient constraint */
+        kfft_forward(s->fft, s->tbuf, s->G);
+      }
       kcpx* w = WP(s, m, r, p);
       for (int k = 0; k < K; ++k) {
         w[k].r += step_scale * s->G[k].r;
         w[k].i += step_scale * s->G[k].i;
       }
     }
+  if (s->cfg.aumdf) {  /* SpeexDSP (aumdf = 1): constrain partition 0 and partition 1 + (count mod (P-1)) */
+    const int k = P > 1 ? (s->cfg.aumdf < P - 1 ? s->cfg.aumdf : P - 1) : 0;   /* rotating partitions per block */
+    for (int r = 0; r < s->R; ++r)
+      for (int j = 0; j <= k; ++j) {
+        kcpx* w = WP(s, m, r, j == 0 ? 0 : 1 + (int)((s->blocks * k + j - 1) % (P - 1)));
+        kfft_inverse(s->fft, w, s->tbuf);
+        memset(s->tbuf + B, 0, (size_t)B * sizeof(float));
+        kfft_forward(s->fft, s->tbuf, w);
+      }
+  }
 }
 
 /* echo estimate of filter W (slice of mic m) on the current reference partitions -> out[B] */
@@ -321,9 +334,9 @@ static void echo_estimate(pbfdaf* s, const kcpx* Wm, float* out) {
  * higher (energy difference tested against its variance on two time scales). d <- dorig - y_out. */
 static void two_path(pbfdaf* s, int m, float* d) {
   const int B = s->B, N = s->N;
-  const size_t W1 = (size_t)s->R * s->P * s->K;
-  kcpx* Wb = s->W + (size_t)m * W1;
-  kcpx* Wf = s->Wf + (size_t)m * W1;
+  const size_t w_per_mic = (size_t)s->R * s->P * s->K;
+  kcpx* Wb = s->W + (size_t)m * w_per_mic;
+  kcpx* Wf = s->Wf + (size_t)m * w_per_mic;
   echo_estimate(s, Wf, s->yf);
   echo_estimate(s, Wb, s->yb2);                      /* background after this block's update */
   double Sff = 0.0, See = 0.0, Dbf = 10.0 / (32768.0 * 32768.0);   /* mdf.c "+10" in its int16 units */
@@ -339,7 +352,7 @@ static void two_path(pbfdaf* s, int m, float* d) {
   const double a1 = s->Davg1[m], a2 = s->Davg2[m];
   const int upd_fg = D * fabs(D) > Sff * Dbf || a1 * fabs(a1) > 0.5 * s->Dvar1[m] || a2 * fabs(a2) > 0.25 * s->Dvar2[m];
   if (upd_fg) {
-    memcpy(Wf, Wb, W1 * sizeof(kcpx));
+    memcpy(Wf, Wb, w_per_mic * sizeof(kcpx));
     s->Davg1[m] = s->Davg2[m] = s->Dvar1[m] = s->Dvar2[m] = 0.0;
     s->fg_updates++;
     for (int n = 0; n < B; ++n) {                  /* Hann cross-fade foreground -> background over the block */
@@ -349,7 +362,7 @@ static void two_path(pbfdaf* s, int m, float* d) {
     return;
   }
   if (-D * fabs(D) > 4.0 * Sff * Dbf || -a1 * fabs(a1) > 4.0 * s->Dvar1[m] || -a2 * fabs(a2) > 4.0 * s->Dvar2[m]) {
-    memcpy(Wb, Wf, W1 * sizeof(kcpx));              /* background diverged / disturbed: back-track */
+    memcpy(Wb, Wf, w_per_mic * sizeof(kcpx));              /* background diverged / disturbed: back-track */
     s->Davg1[m] = s->Davg2[m] = s->Dvar1[m] = s->Dvar2[m] = 0.0;
     s->bg_resets++;
   }
@@ -431,5 +444,6 @@ int pbfdaf_process_capture(pbfdaf* s, float* const* mic, int dt_hint) {
     bg_update(s, m, d, adapt, See, Syy, Sey, Sdd, Sxx);
     if (s->cfg.two_path) two_path(s, m, d);
   }
+  s->blocks++;
   return rc;
 }

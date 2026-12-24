@@ -17,6 +17,8 @@
 #define MAPOC_RES_PF_H
 #include <stddef.h>
 
+#include "kfft.h"
+
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -34,6 +36,10 @@ res_pf* res_pf_init(void* mem, size_t size, const res_pf_cfg* c);
 void   res_pf_reset(res_pf* s);
 /* e, yhat: hop samples (one channel) -> out: hop samples, delayed by hop. out may alias e. */
 void   res_pf_process(res_pf* s, const float* e, const float* yhat, float* out);
+/* Same suppressor on spectra a host already has in kstft framing with this hop (e.g. the beamformer's own STFT,
+ * so no second analysis / synthesis and no extra hop of latency): E (hop+1 bins) is replaced by the suppressed
+ * spectrum; Y is the echo-estimate spectrum. Do not mix with res_pf_process() on the same instance. */
+void   res_pf_process_spec(res_pf* s, kcpx* E, const kcpx* Y);
 float  res_pf_leak(const res_pf* s);
 float  res_pf_mean_gain_db(const res_pf* s);   /* mean log gain over bins and blocks since reset (diagnostic) */
 

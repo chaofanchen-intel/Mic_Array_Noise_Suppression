@@ -4,7 +4,6 @@
 // always available (same rule as the mask-MVDR NS path, cpp/bf/mvdr_bf.cpp). Total added latency: D.
 #pragma once
 #include <algorithm>
-#include <functional>
 #include <numeric>
 #include <stdexcept>
 #include <vector>
@@ -19,14 +18,17 @@ class MonoBlockAdapter {
     D_ = Bn_ == B_ ? 0 : Bn_ - std::gcd(Bn_, B_);
     reset();
   }
-  void reset() {
+  void reset() {   // capacities reserved here, so process() never allocates
     in_.clear();
+    in_.reserve(size_t(Bn_ + B_));
     out_.assign(size_t(D_), 0.f);
+    out_.reserve(size_t(D_ + Bn_ + B_));
     buf_.assign(size_t(Bn_), 0.f);
   }
   int delay() const { return D_; }
   // x: B samples, replaced in place by B delayed output samples; fn processes Bn samples in place
-  void process(float* x, const std::function<void(float*, int)>& fn) {
+  template <class Fn>   // fn(float* samples, int n); a template, not std::function, so no call can allocate
+  void process(float* x, Fn&& fn) {
     if (Bn_ == B_) { fn(x, B_); return; }
     in_.insert(in_.end(), x, x + B_);
     size_t pos = 0;

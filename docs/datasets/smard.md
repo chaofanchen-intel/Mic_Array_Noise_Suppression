@@ -57,7 +57,7 @@ Stored per item: `est_bulk_delay_ms`, `acoustic_delay_ms`, `excess_delay_ms`. Th
 * Oracle whole-file least-squares lpb→mic fit gives **+9.9 to +26.4 dB** ERLE on all 24 items, all 6 mics consistent.
 * The same PBFDAF with an absolute regulariser added (diagnostic script only, the repo prototype was not changed) gives
   **+4.0 to +11.4 dB** on all 24 items (16k).
-  The reference and alignment are therefore correct. The smoke PBFDAF normalisation is not robust (`python/mapoc/proto/README.md`); the W3 AEC baselines are the C++ modules.
+  The reference and alignment are therefore correct. The smoke PBFDAF normalisation is not robust (`python/mapoc/proto/README.md`); the evaluated AEC baselines are the C++ modules.
 
 ## Rebuild
 ```

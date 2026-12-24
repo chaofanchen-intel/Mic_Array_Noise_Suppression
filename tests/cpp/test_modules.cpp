@@ -1,4 +1,4 @@
-// W3 baseline module tests on synthetic far-field scenes (self-contained, no dataset needed).
+// Baseline module tests on synthetic far-field scenes (self-contained, no dataset needed).
 //   * kstft perfect reconstruction (delay = hop)
 //   * NS: noise reduction on noise-only segments, target preserved; measured latency of library NS
 //   * DoA: SRP-PHAT / GCC-PHAT on a 6-mic UCA, white-noise source, several azimuths
@@ -640,7 +640,7 @@ TEST(AecLatency, Aec3DeclaredLatencyMatchesMeasured) {
 }
 #endif
 
-INSTANTIATE_TEST_SUITE_P(W3, AecTest,
+INSTANTIATE_TEST_SUITE_P(Baseline, AecTest,
                          ::testing::Values("pbfdaf_vss", "nlms"
 #ifdef MAPOC_WITH_SPEEX
                                            , "speex_mdf"
@@ -650,10 +650,10 @@ INSTANTIATE_TEST_SUITE_P(W3, AecTest,
 #endif
                                            ));
 
-// ---------------------------------------------------------------- W8: training-free commercial hybrids
+// ---------------------------------------------------------------- training-free commercial hybrids
 // (classical NS stand in for the neural models, so no model files are needed)
 
-TEST(W8, ResampleWrapperRunsA48kNsInside16k) {
+TEST(CommercialHybrid, ResampleWrapperRunsA48kNsInside16k) {
   // omlsa_rs: OM-LSA at 48 kHz inside a 16 kHz stream; latency (2 G + L_inner) / 3 = (192 + 480) / 3 = 224
   auto ns = make_ns("omlsa_rs");
   ns->prepare(StreamInfo{16000, 160, 1, 0, nullptr}, Params{});
@@ -724,7 +724,7 @@ std::pair<double, double> cascade_echo(const std::string& params) {
 }
 }  // namespace
 
-TEST(W8, ClassicalResPostFilterAddsErleKeepsNearEnd) {
+TEST(CommercialHybrid, ClassicalResPostFilterAddsErleKeepsNearEnd) {
   const auto lin = cascade_echo("res=none");
   const auto pf = cascade_echo("res=pf");
   EXPECT_GT(pf.first, lin.first + 6.0) << "linear " << lin.first << " dB, + pf " << pf.first << " dB";
@@ -739,7 +739,7 @@ TEST(W8, ClassicalResPostFilterAddsErleKeepsNearEnd) {
   EXPECT_THROW(pfa->process_capture(AudioView{b.data(), 1, 160, 160}, ctx), std::logic_error);   // no echo estimate
 }
 
-TEST(W8, CascadePostNsAndNsAsRes) {
+TEST(CommercialHybrid, CascadePostNsAndNsAsRes) {
   // post NS latency adds to the RES latency; nsres_<ns> is the NS with the Aec interface
   auto a = make_aec("cascade");
   a->prepare(StreamInfo{16000, 160, 1, 1, nullptr}, Params::parse("res=pf,post=omlsa"));
@@ -750,7 +750,7 @@ TEST(W8, CascadePostNsAndNsAsRes) {
   EXPECT_FALSE(r->needs_echo_estimate());
 }
 
-TEST(W8, MaskWeightedSrpFindsTheTalkerInDirectionalNoise) {
+TEST(CommercialHybrid, MaskWeightedSrpFindsTheTalkerInDirectionalNoise) {
   // speech-like talker at 50 deg plus a stationary white noise source at -120 deg (-6 dB broadband, but it dominates
   // most bins between and above the harmonics): plain SRP-PHAT locks onto the noise; the NS mask (OM-LSA here; its
   // -18 dB gain floor makes it a weak mask compared with a neural NS) weights the speech-dominated bins

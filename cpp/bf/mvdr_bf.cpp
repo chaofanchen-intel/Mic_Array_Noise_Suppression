@@ -14,6 +14,7 @@
 #include <stdexcept>
 #include <vector>
 
+#include "core/delay_line.h"
 #include "core/module.h"
 #include "kernels/bf_mvdr.h"
 #include "kernels/kstft.h"
@@ -100,7 +101,7 @@ class MvdrBf : public Beamformer {
     Xs_.assign(size_t(s.num_mics) * K, kcpx{0, 0});
     Ys_.assign(size_t(K), kcpx{0, 0});
     // delay lines: index 0 = mics, 1 + i = shadow stream i
-    dl_.assign(size_t(1 + n_sh), std::vector<std::vector<float>>(size_t(s.num_mics)));
+    dl_.assign(size_t(1 + n_sh), std::vector<DelayLine>(size_t(s.num_mics)));
     dly_out_.assign(size_t(s.num_mics) * s.hop, 0.f);
     reset_delays();
   }
@@ -133,12 +134,39 @@ class MvdrBf : public Beamformer {
                                    ",\"mask_ns_stats\":{" + mask_ns_->stats_json() + "}" : std::string());
   }
   void process(const AudioView& mic, AudioView out, FrameCtx& ctx) override {
+    front(mic, ctx);
+    bf_process(st_, ptr_.data(), out.ch(0));
+  }
+  bool supports_spectral() const override { return true; }
+  const float* process_spectral(const AudioView& mic, FrameCtx& ctx) override {
+    front(mic, ctx);
+    bf_analyze(st_, ptr_.data());
+    return reinterpret_cast<const float*>(bf_beam_spectrum(st_));
+  }
+  const float* mic_spectrum(int m) const override { return reinterpret_cast<const float*>(bf_mic_spectrum(st_, m)); }
+  void synthesize(const float* Y, AudioView out) override {
+    bf_synthesize(st_, reinterpret_cast<const kcpx*>(Y), out.ch(0));
+  }
+  const float* shadow_spectral(int idx, const AudioView& in) override {
+    shadow_analyze(idx, in);
+    return reinterpret_cast<const float*>(Ys_.data());
+  }
+  const float* shadow_mic_spectrum(int /*idx*/, int m) const override {
+    return reinterpret_cast<const float*>(Xs_.data() + size_t(m) * (cfg_.hop + 1));
+  }
+  void process_shadow(int idx, const AudioView& in, AudioView out) override {
+    shadow_analyze(idx, in);
+    kstft_synthesize(sh_[size_t(idx) * (cfg_.num_mics + 1) + cfg_.num_mics], Ys_.data(), out.ch(0));
+  }
+
+ private:
+  // steering, and (mask-MVDR) the NS presence for this frame + the delayed mics; leaves the BF input in ptr_
+  void front(const AudioView& mic, FrameCtx& ctx) {
     if (ctx.oracle_doa) bf_set_steer(st_, ctx.oracle_doa->az_deg, ctx.oracle_doa->el_deg);
     else if (!ctx.doa.empty()) bf_set_steer(st_, ctx.doa[0].az_deg, ctx.doa[0].el_deg);
     else ++no_steer_;   // keeps the previous direction
     if (!mask_ns_) {
       for (int m = 0; m < mic.channels; ++m) ptr_[size_t(m)] = mic.ch(m);
-      bf_process(st_, ptr_.data(), out.ch(0));
       return;
     }
     const int hop = cfg_.hop, K = hop + 1;
@@ -167,9 +195,9 @@ class MvdrBf : public Beamformer {
       pm_[size_t(k)] = std::min(1.f, std::sqrt(s2 / (x2 + 1e-20f)));
     }
     bf_push_mask(st_, pm_.data());
-    bf_process(st_, ptr_.data(), out.ch(0));
   }
-  void process_shadow(int idx, const AudioView& in, AudioView out) override {
+  // shadow stream idx: (delayed) per-mic spectra -> Xs_, last frame's weights applied -> Ys_
+  void shadow_analyze(int idx, const AudioView& in) {
     const int M = cfg_.num_mics, K = cfg_.hop + 1;
     const float* src[BF_MAX_MICS];
     if (delay_) {
@@ -180,24 +208,20 @@ class MvdrBf : public Beamformer {
     }
     for (int m = 0; m < M; ++m) kstft_analyze(sh_[size_t(idx) * (M + 1) + m], src[m], Xs_.data() + size_t(m) * K);
     bf_apply_weights(st_, Xs_.data(), Ys_.data());
-    kstft_synthesize(sh_[size_t(idx) * (M + 1) + M], Ys_.data(), out.ch(0));
   }
-
- private:
   void reset_delays() {
     for (auto& set : dl_)
-      for (auto& d : set) d.assign(size_t(delay_), 0.f);
+      for (auto& d : set) d.init(delay_);
     ns_in_.clear();
     ns_out_.assign(size_t(ns_pad_), 0.f);
+    ns_in_.reserve(size_t(ns_block_ + cfg_.hop));   // no allocation in process()
+    ns_out_.reserve(size_t(ns_pad_ + ns_block_ + cfg_.hop));
   }
   // push hop samples of every channel of `in` into delay set `set`, write the hop samples delayed by delay_ to dst
   void delay_block(int set, const AudioView& in, float* dst) {
     const int hop = cfg_.hop;
     for (int m = 0; m < in.channels; ++m) {
-      auto& d = dl_[size_t(set)][size_t(m)];
-      d.insert(d.end(), in.ch(m), in.ch(m) + hop);
-      std::copy(d.begin(), d.begin() + hop, dst + size_t(m) * hop);
-      d.erase(d.begin(), d.begin() + hop);
+      dl_[size_t(set)][size_t(m)].process(in.ch(m), dst + size_t(m) * hop, hop);
     }
   }
   int method_;
@@ -210,7 +234,7 @@ class MvdrBf : public Beamformer {
   std::vector<std::vector<std::byte>> mstft_mem_;
   kstft* mstft_[2] = {nullptr, nullptr};
   std::vector<kcpx> Sm_, Xm_;
-  std::vector<std::vector<std::vector<float>>> dl_;
+  std::vector<std::vector<DelayLine>> dl_;
   std::vector<std::byte> mem_;
   bf_mvdr* st_ = nullptr;
   std::vector<const float*> ptr_, nptr_;

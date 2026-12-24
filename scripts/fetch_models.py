@@ -29,7 +29,7 @@ RNNOISE_HASH = "0a8755f8e2d834eff6a54714ecc7d75f9932e845df35f8b59bc52a7cfe6e8b37
 RNNOISE = "https://raw.githubusercontent.com/xiph/rnnoise/70f1d256acd4b34a572f999a05c87bf00b67730d"
 
 # (local path, url, checksum) -- sha384 from the pinned OMZ model.yml; sha256 (64 hex) recorded at first download for
-# GitHub files that carry no upstream checksum. Licences: docs/W3_external_sources.md (GTCRN, the Microsoft AEC
+# GitHub files that carry no upstream checksum. Licences: docs/External_Sources.md (GTCRN, the Microsoft AEC
 # baseline and DTLN-aec are research / evaluation only until legally reviewed).
 FILES = [
     ("dfn3/DeepFilterNet3.zip", f"{DFN}/models/DeepFilterNet3.zip",

@@ -1,5 +1,5 @@
 """Single-channel NS prototype for the smoke chain: MMSE-LSA with decision-directed a-priori SNR and a
-minimum-statistics-style noise tracker. Frame-causal. The W3 NS baselines are the C++ modules (cpp/ns)."""
+minimum-statistics-style noise tracker. Frame-causal. The evaluated NS baselines are the C++ modules (cpp/ns)."""
 from __future__ import annotations
 
 import numpy as np

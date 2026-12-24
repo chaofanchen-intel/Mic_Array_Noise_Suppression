@@ -3,7 +3,7 @@
 Adapter: `python/mapoc/datasets/realman.py`. Geometry: `configs/arrays/realman_sub6.yaml`.
 License: **CC BY 4.0** → `license_class = commercial_ok`. Attribution is required: Yang et al., "RealMAN: A Real-Recorded and
 Annotated Microphone Array Dataset for Dynamic Speech Enhancement and Localization", NeurIPS 2024.
-Source: the HF mirror of AISHELL/RealMAN, test split only (`data/raw/realman-test-*`, see W1 audit). Reference repo:
+Source: the HF mirror of AISHELL/RealMAN, test split only (`data/raw/realman-test-*`, see docs/Data_Audit_and_Authorization.md). Reference repo:
 `external/RealMAN` = https://github.com/Audio-WestlakeU/RealMAN @ `373b7a23994466ee7bb9f477aa3ccce37e323cdf`. The
 repo has no LICENSE file. Its README states that the dataset is CC BY 4.0. Only geometry and conventions were read from it,
 and no code was copied verbatim.

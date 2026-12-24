@@ -10,7 +10,8 @@ All components are stored separately, so every metric has exact truth:
   clean_target = direct + early (50 ms) near-end at ref mic (1 ch)  -> NS/BF SI-SDR target
   echo_truth   = echo at every mic                          (M ch)
   noise_truth  = noise at every mic                         (M ch; includes the interfering talker, if any)
-  render_ref   = loudspeaker driving signals                (R ch, before loudspeaker nonlinearity)
+  render_ref   = loudspeaker driving signals                (R ch, before loudspeaker nonlinearity, bulk delay
+                                                              and clock drift: what the AEC gets as reference)
   doa_truth    = JSON {az, el, dist} of the near-end talker (static) in the array frame
   activity     = JSON sample masks: far_st, near_st, double_talk, silence (activity thresholds on truth)
 
@@ -73,6 +74,17 @@ class SceneSpec:
     interf_sep_deg: float = 90.0
     interf_dist_m: float = 1.5
     interf_el_deg: float = 0.0
+    # device effects between the render reference and the echo (all off by default = original behaviour):
+    #   speaker_nl_db   loudspeaker distortion: drive = HPF(x + q), q = memoryless odd (saturation) + even (asymmetry)
+    #                   distortion of x, scaled to speaker_nl_db relative to x (active samples). A linear AEC cannot
+    #                   model q, so its ERLE is capped near -speaker_nl_db. Small loudspeakers: about -40 .. -20 dB.
+    #   speaker_hpf_hz  loudspeaker low cut (2nd-order Butterworth high-pass; linear, applied when speaker_nl_db set)
+    #   ref_delay_ms    bulk delay of the echo behind the reference (driver / DSP buffers before the loudspeaker)
+    #   clock_drift_ppm capture clock vs render clock: the echo is time-scaled by (1 + ppm 1e-6) (separate crystals)
+    speaker_nl_db: float | None = None
+    speaker_hpf_hz: float = 150.0
+    ref_delay_ms: float = 0.0
+    clock_drift_ppm: float = 0.0
 
 
 def speechlike(n: int, fs: int, rng: np.random.Generator, f0: float = 140.0) -> np.ndarray:
@@ -85,6 +97,40 @@ def speechlike(n: int, fs: int, rng: np.random.Generator, f0: float = 140.0) -> 
     env *= (np.sin(2 * np.pi * 0.25 * t + rng.uniform(0, 6)) > -0.3)
     x = env * (voiced + 0.3 * rng.standard_normal(n))
     return (x / (np.abs(x).max() + 1e-9) * 0.5).astype(np.float32)
+
+
+def _speaker_distort(x: np.ndarray, fs: int, nl_db: float, hpf_hz: float) -> np.ndarray:
+    """Loudspeaker model: HPF(x + q), q = saturation (odd) + asymmetry (even) distortion of x, shaped on x / rms(x)
+    (level-independent) and scaled to nl_db below x on active samples; HPF = 2nd-order small-driver low cut."""
+    from scipy.signal import butter, sosfilt
+    sos = butter(2, hpf_hz, btype="highpass", fs=fs, output="sos")
+    act = _active(x, fs)
+    sig = np.sqrt(_pow(x, act)) + 1e-12
+    u = x / sig
+    c = 2.0                                                   # saturation knee at 2 rms
+    q = sosfilt(sos, (c * np.tanh(u / c) - u) + 0.3 * u ** 2)  # HPF removes the DC of the even term
+    q *= np.sqrt(10 ** (nl_db / 10) / (_pow(q, act) + 1e-20))
+    return sosfilt(sos, x + sig * q).astype(np.float32)
+
+
+def _delay_drift(x: np.ndarray, fs: int, delay_ms: float, ppm: float) -> np.ndarray:
+    """y[n] = x((n - D) * (1 + ppm 1e-6)): bulk delay D and clock drift (time scaling), windowed-sinc interpolation."""
+    n = x.shape[-1]
+    t = (np.arange(n) - delay_ms * 1e-3 * fs) * (1.0 + ppm * 1e-6)
+    if ppm == 0.0 and float(delay_ms * 1e-3 * fs).is_integer():
+        d = int(delay_ms * 1e-3 * fs)
+        return np.concatenate([np.zeros(d, x.dtype), x[: n - d]]) if d > 0 else x.copy()
+    half = 16
+    i0 = np.floor(t).astype(np.int64)
+    frac = t - i0
+    y = np.zeros(n, np.float64)
+    for k in range(-half + 1, half + 1):
+        idx = i0 + k
+        ok = (idx >= 0) & (idx < n)
+        arg = frac - k
+        w = np.sinc(arg) * (0.5 + 0.5 * np.cos(np.pi * arg / half))
+        y[ok] += w[ok] * x[idx[ok]]
+    return y.astype(np.float32)
 
 
 def _place(spec: SceneSpec, geom: ArrayGeometry):
@@ -205,6 +251,12 @@ def generate_scene(spec: SceneSpec, geom: ArrayGeometry, near_src: np.ndarray,
             for j in range(ref.shape[0]):
                 ref[j] *= np.sqrt(10 ** (spec.ref_dbfs / 10) / _pow(ref[j], _active(ref[j], fs)))
         drive = np.tanh(2.0 * ref) / 2.0 if spec.speaker_nonlinearity == "soft_clip" else ref
+        if spec.speaker_nl_db is not None:
+            drive = np.stack([_speaker_distort(drive[j], fs, spec.speaker_nl_db, spec.speaker_hpf_hz)
+                              for j in range(drive.shape[0])])
+        if spec.ref_delay_ms or spec.clock_drift_ppm:
+            drive = np.stack([_delay_drift(drive[j], fs, spec.ref_delay_ms, spec.clock_drift_ppm)
+                              for j in range(drive.shape[0])])
         for j in range(spec.num_refs):
             echo += _conv(drive[j], h_spk[j], n)
         if spec.path_change_frac is not None:

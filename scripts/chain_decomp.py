@@ -9,9 +9,9 @@ interferer sets noise_truth includes the interfering talker). Printed per run, m
     echo leak, noise leak (power of the fitted component relative to the fitted near-end),
     unexplained (residual not explained by any linear filter of the truths, relative to the fitted near-end)
 
-    python scripts/chain_decomp.py syn_bench_aeci_16k ula6_d3.5cm w3_pipe_res_none_nons_synaeci16k_ula6 ...
+    python scripts/chain_decomp.py syn_bench_aeci_16k ula6_d3.5cm pipe_res_none_nons_synaeci16k_ula6 ...
 
-Run names are matched as results/w3/*_<name> (latest run).
+Run names are matched as results/benchmark/*_<name> (latest run).
 """
 import glob
 import json
@@ -73,7 +73,7 @@ def main() -> None:
     items = [m for m in items if m["array_id"] == array_id and "near_truth" in m["references"]]
     print(f"{'run':52s} SI-SDR  SDR256  echo  noise  unexpl.  (dB, n={len(items)})")
     for r in runs:
-        d = Path(sorted(glob.glob(str(ROOT / "results" / "w3" / f"*_{r}")))[-1])
+        d = Path(sorted(glob.glob(str(ROOT / "results" / "benchmark" / f"*_{r}")))[-1])
         print(f"{r:52s} " + "  ".join(f"{x:5.1f}" for x in decompose(d, items)))
 
 

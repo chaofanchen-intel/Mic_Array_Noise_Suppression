@@ -1,4 +1,4 @@
-# W3 SYN-AEC benchmark set (AEC-C: multi-mic, R=1, M->M). LibriSpeech test-clean (CC BY 4.0) near/far speech
+# SYN-AEC benchmark set (AEC-C: multi-mic, R=1, M->M). LibriSpeech test-clean (CC BY 4.0) near/far speech
 # (disjoint speakers) + MUSAN free-sound background noise (public domain). Linear loudspeaker (no nonlinearity).
 # Scenarios: far_st (ERLE), far_st_then_dt (converge, then DT at 50 %), double_talk,
 #            far_st_path_change (far-end only; device moved/rotated at 50 % -> conditions.path_change_sample).

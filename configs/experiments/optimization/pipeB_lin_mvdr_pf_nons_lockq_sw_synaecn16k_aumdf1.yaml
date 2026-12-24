@@ -1,0 +1,42 @@
+# AUMDF option of pbfdaf_vss (aumdf: 1; 0 = fully constrained MDF, the benchmarked filter) on the items of pipeB_lin_mvdr_pf_nons_lockq_sw_synaecn16k.
+# Paired comparison against the stored MDF run of the same config in results/benchmark or results/device_readiness (aumdf: 0 reproduces it byte for byte; docs/Benchmark_Results.md, "Implementation optimizations").
+task: pipeline
+name: pipeB_lin_mvdr_pf_nons_lockq_sw_synaecn16k_aumdf1
+data:
+  manifest: syn_bench_aecn_16k
+  where:
+    array_id: uca6_r4.63cm
+pipeline:
+  impl: cpp
+  type: pipeline
+  steer: lock_quiet
+  aec:
+    type: pbfdaf_vss
+    params:
+      filter_ms: 200
+      aumdf: 1
+  bf:
+    type: mvdr
+  res:
+    type: pf
+    params:
+      over: 8
+      gmin_db: -40
+      decay_10ms: 0.6
+      dd: 0.9
+      leak_min: 0.005
+  sw:
+    type: gain
+    params:
+      lo: 0
+      hi: 7
+      tau: 8.0
+eval:
+  required:
+  - erle_per_mic
+  optional:
+  - near_si_sdr
+  - convergence_time_proxy
+  - dnsmos
+  - latency
+  - perf

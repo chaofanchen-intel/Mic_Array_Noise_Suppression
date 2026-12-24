@@ -1,8 +1,8 @@
 # PTL 358H Mic Array PoC (NS / DoA / BF / Multi-channel AEC)
 
 Design: `design/` (research report, algorithm guide, algorithm survey and candidates, cross review).
-Results: `docs/W3_baseline_results.md`. Evaluation protocol: `docs/W3_eval_protocol.md`. Third-party code, models and
-licences: `docs/W3_external_sources.md`. Data provenance and licences: `docs/W1_Data_Audit_and_Authorization.md`.
+Results: `docs/Benchmark_Results.md`. Evaluation protocol: `docs/Evaluation_Protocol.md`. Third-party code, models and
+licences: `docs/External_Sources.md`. Data provenance and licences: `docs/Data_Audit_and_Authorization.md`.
 
 Everything below runs from the repo root. `data/`, `results/`, `build/`, `external/` and the model weights in `models/`
 are git-ignored; each step says how to re-create them. Steps 1–4 are one-off; step 5 is the experiment loop.
@@ -50,7 +50,7 @@ This fetches OMZ DenseUNet LL (IR FP32 / FP16), GTCRN, the Microsoft AEC Challen
 512 units), the DeepFilterNet3 checkpoint plus the torchDF streaming script, and the RNNoise model (C source, unpacked
 to `models/rnnoise/rnnoise_data.c`), with their licence files. RNNoise is compiled only when that file exists, so run
 `cmake -B build ...` again after the first fetch.
-Licences: `docs/W3_external_sources.md`; models marked ‡ there are research / evaluation only.
+Licences: `docs/External_Sources.md`; models marked ‡ there are research / evaluation only.
 
 DeepFilterNet3 has no streaming ONNX upstream; export it locally (both graphs; about 2 min each). torch and
 deepfilternet are not project dependencies, so use a throwaway Python 3.11 environment:
@@ -68,9 +68,9 @@ script, i.e. step 3 first, or `--wav <48 kHz noisy speech>`) and writes a report
 ## 3. Data
 
 Raw downloads go to `data/raw/` (`$MAPOC_DATA` overrides the data root). Sources, versions, checksums and licence
-classes per dataset: `docs/W1_Data_Audit_and_Authorization.md`; per-dataset details: `docs/datasets/*.md`.
+classes per dataset: `docs/Data_Audit_and_Authorization.md`; per-dataset details: `docs/datasets/*.md`.
 
-    python scripts/generate_w1_download_queue.py                  # Zenodo records -> data/downloads/*.json queue
+    python scripts/generate_download_queue.py                  # Zenodo records -> data/downloads/*.json queue
     python scripts/download_audio_queue.py data/downloads/<queue>.json   # resumable, SHA-256 / MD5 checked
     # AEC Challenge test audio only (Git LFS pointer clone in data/raw/aec-challenge/source-index first):
     GIT_LFS_SKIP_SMUDGE=1 git clone https://github.com/microsoft/AEC-Challenge data/raw/aec-challenge/source-index
@@ -101,7 +101,7 @@ Manifests (`data/manifests/*.jsonl`) and derived audio (`data/derived/`), one bu
 
 ## 4. Checks
 
-    ./build/mapoc_tests                           # C++ unit tests (ctest also runs the latency check)
+    ./build/mapoc_tests                           # C++ unit tests (ctest -j also runs the latency check; tests are parallel-safe)
     ./build/mapoc_latency                         # declared vs measured latency of every module (exit 1 on mismatch)
     python -m pytest -q tests/python              # Python tests; AI tests skip if the model files are missing
     python -m mapoc.cli protocol check            # data + eval code match configs/protocol/lock.json
@@ -109,19 +109,36 @@ Manifests (`data/manifests/*.jsonl`) and derived audio (`data/derived/`), one bu
 ## 5. Experiments
 
     python scripts/tune_dev.py [study ...]                                 # optional: tune on syn_dev_* only -> configs/tuned/
-    python scripts/gen_w3_configs.py                                       # configs/experiments/w3/*.yaml (+ *_tuned_* if configs/tuned/ exists)
-    python -m mapoc.cli run configs/experiments/w3/<cfg>.yaml --results results/w3
-    python -m mapoc.cli run configs/experiments/w3/<cfg>.yaml --results results/w3_timing_local --workers 1 --limit 16
+    python scripts/gen_benchmark_configs.py                                       # configs/experiments/benchmark/*.yaml (+ *_tuned_* if configs/tuned/ exists)
+    python -m mapoc.cli run configs/experiments/benchmark/<cfg>.yaml --results results/benchmark
+    python -m mapoc.cli run configs/experiments/benchmark/<cfg>.yaml --results results/timing_idle --workers 1 --limit 16
     python -m mapoc.cli eval <run dir>...                                  # re-score kept outputs
-    python scripts/w3_report.py results/w3 [--by g_array]                  # tables (the "Full tables" of the results doc)
+    python scripts/benchmark_report.py results/benchmark [--by g_array]                  # tables (the "Full tables" of the results doc)
     python -m mapoc.cli compare <run A> <run B> --metrics <...>            # paired deltas, bootstrap CI, win rate
 
 Each run directory holds the outputs, `metrics.csv`, `summary.json` (with bootstrap CIs) and `run.json`. Quality runs
 use all cores (one worker pinned per CPU); the `--workers 1` runs are the idle timing numbers.
 
+Real-device readiness and real-time behaviour (details: `docs/Real_Device_Readiness.md`, `docs/358H_Recording_Protocol.md`):
+
+    python -m mapoc.cli run configs/experiments/device_readiness/<cfg>.yaml --results results/device_readiness   # render alignment, device-effect stress set
+    python scripts/eval_device_recordings.py <session.yaml>                # 358H recording session -> manifests -> standard evaluation
+    bash scripts/realtime_soak.sh && python scripts/realtime_soak_summary.py   # paced (sound-card cadence) soak, P / E core, idle / loaded
+
+Runtime switches (environment of `mapoc_run`): `MAPOC_PACE=realtime` releases blocks at their arrival instants and records
+the response time per block; `MAPOC_RT_PRIO=<1..99>` additionally requests SCHED_FIFO + mlockall (needs an rtprio limit,
+refusal is recorded as `rt_error` in `run_item.json`); `MAPOC_NPU_TURBO=0` turns off NPU turbo (on by default for NPU
+models: at the 10 ms cadence it halves the NPU response time, at some idle-power cost).
+
+Implementation options measured in `configs/experiments/optimization/` (results: `results/optimization/`, summary in
+`docs/Benchmark_Results.md` §"Implementation optimizations"): `fuse: true` in a structure-B pipeline with `res: pf` runs
+the post-filter and the BF switch in the beamformer's STFT (10 ms less latency, same quality); `aumdf: k` for
+`pbfdaf_vss` constrains only partition 0 plus k rotating partitions per block (k = 1: 3x cheaper, +0.7 to 1 dB ERLE,
+-0.2 to -0.5 dB near-end SI-SDR; default 0 = fully constrained, the benchmarked filter).
+
 Tuning (`scripts/tune_dev.py`, studies `pbfdaf_vss srp_phat omlsa mvdr mvdr_rtf` about 15 min, plus `chain_mvdr_rtf` (mvdr_rtf inside the full chain on `syn_dev_aecn`) about 25 min and `bf_switch` (BF switch in chain B on `syn_dev_aeci`) about 15 min) does one
 pass of coordinate descent per study on the dev sets, with a guard metric that may not get worse by more than a set
-tolerance. The chosen parameters in `configs/tuned/` are committed; `gen_w3_configs.py` turns them into `*_tuned_*`
+tolerance. The chosen parameters in `configs/tuned/` are committed; `gen_benchmark_configs.py` turns them into `*_tuned_*`
 test configs. Do not rebuild `build/` while runs are going: the runner starts `build/mapoc_run` once per worker.
 
 ## Smoke chain (placeholder algorithms, scores are not results)

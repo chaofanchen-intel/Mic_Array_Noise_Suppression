@@ -1,4 +1,4 @@
-# W3 SYN-NS / SYN-BF benchmark set (not the smoke set). LibriSpeech test-clean (CC BY 4.0) near-end speech +
+# SYN-NS / SYN-BF benchmark set (not the smoke set). LibriSpeech test-clean (CC BY 4.0) near-end speech +
 # MUSAN noise/free-sound "background" recordings (public domain, >= 20 s, data/lists/musan_noise_background_bench.txt).
 # 16 kHz: python -m mapoc.cli derive syn configs/synth/syn_bench_enh.yaml
 # 48 kHz: python -m mapoc.cli derive syn configs/synth/syn_bench_enh.yaml --fs 48000

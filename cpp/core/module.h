@@ -33,6 +33,11 @@ struct Aec : Module {
   // input: the host points this at a C-channel view before every process_capture() call.
   virtual bool needs_echo_estimate() const { return false; }
   virtual void set_echo_estimate(const AudioView* /*yhat*/) {}
+  // Optional STFT-domain form (fused structure B, see Beamformer::process_spectral): channel c's capture spectrum X
+  // is suppressed in place, given the echo-estimate spectrum Yhat. Spectra: kstft framing with the prepared hop,
+  // hop+1 bins as interleaved (re, im) floats. Adds no latency of its own (the host's STFT carries it).
+  virtual bool supports_spectral() const { return false; }
+  virtual void process_spectral(int /*c*/, float* /*X*/, const float* /*Yhat*/) {}
 };
 
 struct DoaEstimator : Module {
@@ -50,6 +55,18 @@ struct Beamformer : Module {  // M -> 1; steering from ctx.oracle_doa or ctx.doa
   // block BEFORE process() when wants_oracle_noise() is true.
   virtual bool wants_oracle_noise() const { return false; }
   virtual void push_noise(const AudioView& /*noise*/) {}
+  // Optional STFT-domain access, so a following spectral stage can work in the BF's own frame instead of running
+  // a second STFT (one hop less latency). process_spectral() = process() without the synthesis and returns the beam
+  // spectrum; mic_spectrum(m) is mic m's analysed spectrum of that frame; shadow_spectral() is process_shadow()
+  // without the synthesis (weights applied), shadow_mic_spectrum(idx, m) its per-mic input spectrum; synthesize()
+  // turns a (modified) beam spectrum into the block's output, once per process_spectral(). Spectra: hop+1 bins as
+  // interleaved (re, im) floats, valid until the next call. Latency of the pair = latency_samples().
+  virtual bool supports_spectral() const { return false; }
+  virtual const float* process_spectral(const AudioView& /*mic*/, FrameCtx& /*ctx*/) { return nullptr; }
+  virtual const float* mic_spectrum(int /*m*/) const { return nullptr; }
+  virtual const float* shadow_spectral(int /*idx*/, const AudioView& /*in*/) { return nullptr; }
+  virtual const float* shadow_mic_spectrum(int /*idx*/, int /*m*/) const { return nullptr; }
+  virtual void synthesize(const float* /*Y*/, AudioView /*out*/) {}
 };
 
 struct NoiseSuppressor : Module {

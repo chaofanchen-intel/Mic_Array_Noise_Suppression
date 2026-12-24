@@ -339,6 +339,15 @@ static void spp_update(bf_mvdr* s) {
 }
 
 void bf_process(bf_mvdr* s, const float* const* mic, float* out) {
+  bf_analyze(s, mic);
+  kstft_synthesize(s->syn, s->Y, out);
+}
+
+const kcpx* bf_beam_spectrum(const bf_mvdr* s) { return s->Y; }
+const kcpx* bf_mic_spectrum(const bf_mvdr* s, int m) { return s->X + (size_t)m * s->K; }
+void bf_synthesize(bf_mvdr* s, const kcpx* Y, float* out) { kstft_synthesize(s->syn, Y, out); }
+
+void bf_analyze(bf_mvdr* s, const float* const* mic) {
   const int M = s->M, K = s->K;
   const bf_cfg* c = &s->cfg;
   for (int m = 0; m < M; ++m) kstft_analyze(s->stft[m], mic[m], s->X + (size_t)m * K);
@@ -453,7 +462,6 @@ void bf_process(bf_mvdr* s, const float* const* mic, float* out) {
   for (int k = s->k_wng; k < K - 1; ++k) { acc += wng_db_bin(s, k); ++nb; }
   if (nb) { s->wng_acc += acc / nb; s->wng_n++; }
   bf_apply_weights(s, s->X, s->Y);
-  kstft_synthesize(s->syn, s->Y, out);
   s->frame++;
 }
 

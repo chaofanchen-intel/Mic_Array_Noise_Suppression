@@ -461,7 +461,7 @@ ol.steps>li:not(:last-child)::after{content:"↓";position:absolute;left:-28px;b
 <p class="small">PTL358H · Mic Array Noise Suppression · 算法导读</p>
 <h1>麦克风阵列算法导读：NS / DoA / BF / AEC 从零到源码</h1>
 <p>面向没有音频 / DSP（Digital Signal Processing，数字信号处理）背景的读者。每个算法按同一套路展开：要解决什么问题 → 核心思想 → 数学公式（每个变量对到代码）→ 完整流程 → 源码位置 → 参数 → 实测效果 → 优缺点与限制。</p>
-<p class="small">更新日期 2026-12-23。实现以 <code>Mic_Array_Noise_Suppression/</code> 当前源码为准；实测数字取自 <code>docs/W3_baseline_results.md</code>（PTL 358H，合成集与公开数据集；358H 实物阵列实录尚未测试）。</p>
+<p class="small">更新日期 2026-12-23。实现以 <code>Mic_Array_Noise_Suppression/</code> 当前源码为准；实测数字取自 <code>docs/Benchmark_Results.md</code>（PTL 358H，合成集与公开数据集；358H 实物阵列实录尚未测试）。</p>
 </header>
 
 <nav class="toc" aria-labelledby="contents"><h2 id="contents">目录</h2>
@@ -543,7 +543,7 @@ ol.steps>li:not(:last-child)::after{content:"↓";position:absolute;left:-28px;b
 <text x="404" y="200" font-size="12" fill="#182230" transform="rotate(-90 404 200)">频点 k →</text>
 <text x="10" y="150" font-size="12" fill="#182230">④ 处理完后逆 FFT，再乘一次窗，</text>
 <text x="10" y="168" font-size="12" fill="#182230">　与上一帧重叠部分相加（overlap-add）还原波形</text>
-<text x="10" y="196" font-size="12" fill="#596579">要等下一帧叠加完才能输出 → 固有延迟 = 1 个 hop（10 ms）</text>
+<text x="10" y="196" font-size="12" fill="#596579">要等下一帧叠加完才能输出 → 附加延迟 = 窗长 − hop = 10 ms</text>
 </svg>
 </figure>
 <div class="eq">分析：X(k, l) = Σ<sub>n=0</sub><sup>N−1</sup> w(n) · x(n + lH − H) · e<sup>−j2πkn/N</sup><br>
@@ -676,16 +676,20 @@ ol.steps>li:not(:last-child)::after{content:"↓";position:absolute;left:-28px;b
 <tr><td>GRU / LSTM</td><td>带“记忆状态”的循环层，适合逐帧处理</td></tr>
 <tr><td>状态（state / cache）</td><td>流式推理时上一帧留下的记忆，每帧要回填给模型</td></tr>
 <tr><td>ERB 频带</td><td>按人耳分辨率划分的频带：低频细、高频粗，用来压缩输入输出规模</td></tr>
-<tr><td>look-ahead（前瞻）</td><td>模型需要看几帧“未来”，直接换成延迟</td></tr>
+<tr><td>look-ahead（前瞻）</td><td>模型需要看几帧“未来”，直接计入附加延迟</td></tr>
 </table></div>
 
 <h3 id="b-latency">1.9 延迟与实时性</h3>
 <div class="table-wrap"><table>
 <tr><th>术语</th><th>含义</th><th>本项目怎么测</th></tr>
-<tr><td>算法延迟</td><td>由分帧 / 前瞻 / 块长决定，与机器快慢无关</td><td>每个模块声明 <code>latency_samples()</code>，<code>mapoc_latency</code> 实测核对</td></tr>
-<tr><td>RTF（Real-Time Factor）</td><td>处理耗时 / 音频时长，&lt; 1 才能实时</td><td>空载单线程 P-core</td></tr>
-<tr><td>p99</td><td>99% 的块耗时不超过该值</td><td><code>run_item.json</code></td></tr>
-<tr><td>deadline miss</td><td>某块处理时间超过块时长（会卡音）</td><td><code>deadline_miss_blocks</code></td></tr>
+<tr><td>块长（hop）</td><td>每次交给模块的样本时长；一块到齐才能开始处理。多数模块 10 ms，DTLN / DenseUNet 8 ms，GTCRN 16 ms</td><td><code>block_samples()</code>；结果字段 <code>buffering_ms</code></td></tr>
+<tr><td>附加延迟</td><td>块到齐之后，输出波形仍相对输入往后挪的量（来自窗口重叠、前瞻、重采样、块长适配）。线性 AEC 为 0</td><td>每个模块声明 <code>latency_samples()</code>，<code>mapoc_latency</code> 实测核对；结果字段 <code>alg_latency_ms</code>（字段名沿用旧称）</td></tr>
+<tr class="best"><td><b>算法延迟</b></td><td><b>= 块长 + 附加延迟</b> = 帧长（窗长）+ 前瞻，业界通用口径，与机器快慢无关，最小也有一个块长。进度报告与本指南写成“20 ms（10 + 10）”。整条链路：块长只算一次 + 各级附加延迟相加，见 <a href="#c-latency">7.4</a></td><td>由上两项相加</td></tr>
+<tr><td>计算耗时、RTF</td><td>处理一个块实际用的时间；RTF = 计算耗时均值 / 块长，&lt; 1 才能实时</td><td>空载单线程 P-core</td></tr>
+<tr><td>p99</td><td>99% 的块计算耗时不超过该值</td><td><code>run_item.json</code></td></tr>
+<tr><td>实时响应时间、deadline miss</td><td>按声卡节拍送块时，块到齐 → 处理完的时间（调度等待 + 计算耗时）；超过块长即超时（会卡音）</td><td><code>MAPOC_PACE=realtime</code>；<code>deadline_miss_blocks</code></td></tr>
+<tr><td>端到端延迟</td><td>算法延迟 + 计算预留 + 声卡 / 驱动缓冲；本项目只估前两项</td><td>结果字段 <code>e2e_est_ms</code>；硬件部分<span class="tag tbv">待验证</span></td></tr>
+<tr><td>（不是处理延迟）</td><td>回声路径延迟（参考 → 麦克风的时间差，设备属性，AEC 需对齐）、AEC 滤波器长度、收敛时间、DoA 方向跟踪滞后</td><td>—</td></tr>
 </table></div>
 
 <h2 id="map">2. 项目全貌</h2>
@@ -792,7 +796,7 @@ ol.steps>li:not(:last-child)::after{content:"↓";position:absolute;left:-28px;b
 <li>攒够模块要求的块长 <code>block_samples()</code> 才调用处理函数（块长与 hop 不整除也能处理）</li>
 <li>参考数据不足（underrun）：补零，置 <code>ctx.ref_valid=false</code> 并计数</li>
 <li>逐块计时（写入 <code>perf</code> 统计）</li>
-<li>文件结束后继续喂零，直到把延迟里的样本全部冲出来</li>
+<li>文件结束后继续喂零，直到把附加延迟里的样本全部冲出来</li>
 <li>按 <code>latency_samples()</code> 截掉开头，使<b>输出第 n 个样本对应输入第 n 个样本</b></li>
 </ol>
 </figure>
@@ -802,9 +806,9 @@ ol.steps>li:not(:last-child)::after{content:"↓";position:absolute;left:-28px;b
 <tr><td><code>prepare(stream, params)</code></td><td>分配全部内存（处理循环里不再分配）</td></tr>
 <tr><td><code>reset()</code></td><td>换文件 / 断流时清状态</td></tr>
 <tr><td><code>process()</code> / <code>push_render()+process_capture()</code></td><td>处理一个块；AEC 的参考与采集分开送（与 WebRTC APM 同风格）</td></tr>
-<tr><td><code>block_samples() / latency_samples() / name() / stats_json()</code></td><td>块长、延迟、名字、运行统计</td></tr>
+<tr><td><code>block_samples() / latency_samples() / name() / stats_json()</code></td><td>块长、附加延迟、名字、运行统计</td></tr>
 </table></div>
-<p>链内某级块长与链的块长不同（例如 10 ms 链里放 16 ms 的 GTCRN）时用 <code>MonoBlockAdapter</code>，额外延迟 D = B<sub>n</sub> − gcd(B<sub>n</sub>, B)，其中 B<sub>n</sub> 是该级原生块长、B 是链块长（<code>cpp/pipeline/block_adapter.h</code>）。</p>
+<p>链内某级块长与链的块长不同（例如 10 ms 链里放 16 ms 的 GTCRN）时用 <code>MonoBlockAdapter</code>，附加延迟 D = B<sub>n</sub> − gcd(B<sub>n</sub>, B)，其中 B<sub>n</sub> 是该级原生块长、B 是链块长（<code>cpp/pipeline/block_adapter.h</code>）。</p>
 
 <h2 id="ns">3. NS：单通道降噪（Noise Suppression）</h2>
 <div class="callout"><p><b>一句话</b>：只有一路信号时，无法把噪声“减掉”，能做的是在每个时频格上乘一个 0–1 的增益——像语音的格子保留，像噪声的格子压低。所有 NS 算法的区别在于<b>这个增益怎么算</b>。</p></div>
@@ -939,7 +943,7 @@ S(k,l) = α<sub>s</sub>·S(k,l−1) + (1−α<sub>s</sub>)·S<sub>f</sub>(k,l)�
 <li><b>整帧语音判断</b> P<sub>frame</sub>、局部平滑 ζ（仅 OM-LSA） <span class="loc">:183–200</span></li>
 <li><b>逐频点增益</b>：G<sub>H1</sub> → 按类型取 Wiener / LSA / OM-LSA；低于 <code>k_lo</code> 的频点直接 G<sub>min</sub>（默认 <code>f_lo_hz=0</code>，即不启用） <span class="loc">:203–229</span></li>
 <li><b>记忆</b> <code>eta2 = G_H1²·γ</code>（注意：三种类型这里都用 G<sub>H1</sub>）；Y ← G·Y <span class="loc">:230–233</span></li>
-<li><b>ISTFT</b> 输出（延迟 1 个 hop） <span class="loc">:235</span></li>
+<li><b>ISTFT</b> 输出（附加延迟 1 个 hop） <span class="loc">:235</span></li>
 <li><b>IMCRA 第一轮</b>：平滑 S，跟踪 S<sub>min</sub>，得语音缺席指示 I（前 V 帧为预热，最小值直接取当前值） <span class="loc">:238–255</span></li>
 <li><b>IMCRA 第二轮</b>：只用缺席格做频率平滑，得 <span class="m">S̃</span>、<span class="m">S̃</span><sub>min</sub> <span class="loc">:257–274</span></li>
 <li><b>更新噪声</b>：<span class="m">q̂</span> → <span class="m">p̂</span> → <span class="m">α̃</span><sub>d</sub> → λ<sub>d</sub>（下一帧使用） <span class="loc">:276–290</span></li>
@@ -973,7 +977,7 @@ S(k,l) = α<sub>s</sub>·S(k,l−1) + (1−α<sub>s</sub>)·S<sub>f</sub>(k,l)�
 <h4>⑦ 优缺点 · 限制 · 优化方向</h4>
 <div class="table-wrap"><table>
 <tr><th>优点</th><th>缺点 / 限制</th><th>可优化方向</th></tr>
-<tr><td>不需要训练数据、完全可解释；算力极小（RTF ≤ 0.007）；延迟 10 ms；经典方法里综合最好；许可干净</td>
+<tr><td>不需要训练数据、完全可解释；算力极小（RTF ≤ 0.007）；算法延迟 20 ms（10 + 10）；经典方法里综合最好；许可干净</td>
 <td>只能处理<b>相对平稳</b>的噪声，对人声嘈杂、敲击等突发噪声无能为力；只改幅度不改相位；低信噪比时语音损伤明显；开头若就是语音，噪声估计偏高</td>
 <td>与神经后滤波级联；按设备调 <code>g_min_db</code>；多通道时共享语音存在概率（当前逐通道独立，<span class="tag no">未实现</span>）</td></tr>
 </table></div>
@@ -997,7 +1001,7 @@ S(k,l) = α<sub>s</sub>·S(k,l−1) + (1−α<sub>s</sub>)·S<sub>f</sub>(k,l)�
 <tr><th>项</th><th>内容</th></tr>
 <tr><td>源码 / 函数</td><td><code>cpp/ns/speex_ns.cpp</code>（<code>prepare()</code> :19、<code>process()</code> :37，逐通道）→ 库函数 <code>speex_preprocess_run()</code></td></tr>
 <tr><td>参数</td><td><code>noise_suppress_db</code> 默认 −15（最大衰减）；帧 10 ms；定点 PCM16 接口</td></tr>
-<tr><td>延迟 / 算力</td><td>一帧 10 ms；RTF ≤ 0.007</td></tr>
+<tr><td>延迟 / 算力</td><td>块长 10 ms + 附加延迟 10 ms = 算法延迟 20 ms；RTF ≤ 0.007</td></tr>
 <tr><td>优缺点</td><td>成熟、极省；本项目实测弱于 OM-LSA（RealMAN SI-SDRi 0.9 对 2.4 dB）；内部可调项少</td></tr>
 </table></div>
 
@@ -1030,7 +1034,7 @@ S(k,l) = α<sub>s</sub>·S(k,l−1) + (1−α<sub>s</sub>)·S<sub>f</sub>(k,l)�
 <tr><td>high</td><td>18 dB</td><td class="n">1.1</td><td class="n">0.125</td></tr>
 <tr><td>very_high</td><td>21 dB</td><td class="n">1.25</td><td class="n">0.09</td></tr>
 </table></div>
-<p>源码：<code>cpp/ns/webrtc_ns.cpp</code>（<code>prepare()</code> :17、<code>process()</code> :40；每通道一个 APM 实例，避免库在多通道时对各通道取最小增益）。延迟实测 6 ms（16 kHz）/ 7 ms（48 kHz）。实测去背景比 OM-LSA 多，但语音损伤更大。</p>
+<p>源码：<code>cpp/ns/webrtc_ns.cpp</code>（<code>prepare()</code> :17、<code>process()</code> :40；每通道一个 APM 实例，避免库在多通道时对各通道取最小增益）。附加延迟实测 6 ms（16 kHz）/ 7 ms（48 kHz），即算法延迟 16 / 17 ms（16 ms 窗）。实测去背景比 OM-LSA 多，但语音损伤更大。</p>
 
 <h3 id="ns-rnnoise">3.5 RNNoise <span class="tag lib">第三方库</span> <span class="tag nn">模型推理</span></h3>
 <p><b>背景</b>：Xiph 的“经典 DSP + 小型 GRU”混合方案：网络只预测 32 个频带增益，细节靠基音滤波补。比纯经典方法能处理非平稳噪声，算力仍很小。</p>
@@ -1054,7 +1058,7 @@ S(k,l) = α<sub>s</sub>·S(k,l−1) + (1−α<sub>s</sub>)·S<sub>f</sub>(k,l)�
 <tr><td>E<sub>x,b</sub>, E<sub>p,b</sub></td><td>两者的频带能量</td><td><code>Ex[i]</code>、<code>Ep[i]</code></td></tr>
 <tr><td>X, P</td><td>当前帧频谱、基音延迟帧频谱</td><td><code>X</code>、<code>P</code></td></tr>
 </table></div>
-<p>项目封装：<code>cpp/ns/rnnoise_ns.cpp</code>（<code>prepare()</code> :18、<code>process()</code> :38）。只接受 48 kHz、480 点帧；浮点样本 ×32768 送入；延迟 960 点（20 ms）。16 kHz 流里用 <code>rnnoise_rs</code>（24 ms）。空载 RTF 0.028。</p>
+<p>项目封装：<code>cpp/ns/rnnoise_ns.cpp</code>（<code>prepare()</code> :18、<code>process()</code> :38）。只接受 48 kHz、480 点帧；浮点样本 ×32768 送入；附加延迟 960 点（20 ms，算法延迟 30 ms）。16 kHz 流里用 <code>rnnoise_rs</code>（附加 24 ms，算法延迟 34 ms）。空载 RTF 0.028。</p>
 
 <h3 id="ns-dfn3">3.6 DeepFilterNet3 <span class="tag nn">模型推理</span></h3>
 <p><b>背景</b>：2023 年的全带（48 kHz）语音增强网络。思路分两级：先在 32 个 ERB 频带上给粗增益（管频谱包络），再对最重要的低频 96 个频点做<b>深度滤波</b>（用前后几帧的复数线性组合，能修相位、补谐波）。许可 MIT / Apache，是本项目<b>可商用的首选 AI NS</b>。</p>
@@ -1076,9 +1080,9 @@ S(k,l) = α<sub>s</sub>·S(k,l−1) + (1−α<sub>s</sub>)·S<sub>f</sub>(k,l)�
 <tr><th>项</th><th>内容</th></tr>
 <tr><td>模型超参（<code>models/dfn3/DeepFilterNet3/config.ini</code>）</td><td>fft 960、hop 480、nb_erb 32、nb_df 96、df_order 5、前瞻 2 帧、归一化 α 0.99</td></tr>
 <tr><td>模型文件</td><td><code>models/dfn3/dfn3_stream.onnx</code>（单图含 STFT 与合成；NPU 用 FP16 版），由 <code>scripts/export_dfn3.py</code> 导出；导出检查：流式与离线模型差异 33.7 dB SNR</td></tr>
-<tr><td>项目封装</td><td><code>cpp/ns/omz_ns.cpp</code> 类 <code>OmzNs</code>（<code>prepare()</code> :49、<code>process()</code> :101）：回填状态张量、读模型 <code>delay</code> 输出作为延迟</td></tr>
+<tr><td>项目封装</td><td><code>cpp/ns/omz_ns.cpp</code> 类 <code>OmzNs</code>（<code>prepare()</code> :49、<code>process()</code> :101）：回填状态张量、读模型 <code>delay</code> 输出作为附加延迟</td></tr>
 <tr><td><b>电平归一化</b>（本项目自加）</td><td>把输入拉到 −26 dBFS 再送模型，输出除以对应增益。g = √(P<sub>target</sub> / P)，P<sub>target</sub> = 10<sup>level_dbfs/10</sup>（代码 <code>target</code>）；P 是输入均方的递归平均（代码 <code>P</code>，系数 <code>lvl_alpha_</code> = exp(−块长/(τ·f<sub>s</sub>))，τ = <code>level_tau_s</code> = 1 s）；g 限幅 0.1–100（代码 <code>g</code>，<code>omz_ns.cpp</code> :115–117）。<br><span class="small">原因：模型对远低于训练电平的输入会把语音删掉（RealMAN 不归一化 SI-SDRi −7.9 dB）</span></td></tr>
-<tr><td>延迟 / 算力</td><td>30 ms（1440 点 = 窗重叠 10 ms + 前瞻 20 ms）；一核 RTF 0.053，NPU 0.039</td></tr>
+<tr><td>延迟 / 算力</td><td>附加延迟 30 ms（1440 点 = 窗重叠 10 ms + 前瞻 20 ms），算法延迟 40 ms（10 + 30）；一核 RTF 0.053，NPU 0.039</td></tr>
 <tr><td>优点</td><td>实录数据上最好；许可干净；能处理非平稳噪声</td></tr>
 <tr><td>缺点 / 限制</td><td>延迟偏高；只有 48 kHz（16 kHz 需重采样）；对输入电平敏感；合成 16 kHz 升采样数据上高频为空，优势不明显</td></tr>
 <tr><td>优化方向</td><td>用设备 AGC 代替软件归一化；低延迟变体需重新训练（<span class="tag no">未实现</span>）</td></tr>
@@ -1093,7 +1097,7 @@ S(k,l) = α<sub>s</sub>·S(k,l−1) + (1−α<sub>s</sub>)·S<sub>f</sub>(k,l)�
 <tr><td>内部逐层结构与训练细节</td><td><span class="tag tbv">待验证</span></td><td>只有 IR 文件，无模型源码</td></tr>
 <tr><td>接口</td><td>16 kHz，每次 128 点（8 ms），39 对状态张量需回填</td><td>IR 输入输出</td></tr>
 <tr><td>封装 / 函数</td><td><code>cpp/ns/omz_ns.cpp</code> 类 <code>OmzNs</code>：<code>prepare()</code> :49、<code>process()</code> :101（与 DFN3 同一类；默认不做电平归一化）</td><td>源码</td></tr>
-<tr><td>延迟 / 算力</td><td>24 ms（384 点）；一核 RTF 0.57，NPU 0.41</td><td>实测</td></tr>
+<tr><td>延迟 / 算力</td><td>附加延迟 24 ms（384 点），块长 8 ms，算法延迟 32 ms；一核 RTF 0.57，NPU 0.41</td><td>实测</td></tr>
 <tr><td>优缺点</td><td>优于 OM-LSA 且许可干净；但算力是同类中最贵，只适合单路后滤波</td><td>实测</td></tr>
 </table></div>
 
@@ -1106,18 +1110,18 @@ S(k,l) = α<sub>s</sub>·S(k,l−1) + (1−α<sub>s</sub>)·S<sub>f</sub>(k,l)�
 <div class="table-wrap"><table>
 <tr><th>项</th><th>内容</th></tr>
 <tr><td>项目封装</td><td><code>cpp/ns/gtcrn_ns.cpp</code>（<code>prepare()</code> :28、<code>process()</code> :75）：用自研 <code>kstft</code>（FFT 512 / hop 256）做变换；模型 <code>models/gtcrn/stream_onnx_models_gtcrn_simple.onnx</code>，输入输出 [1,257,1,2]（实部 / 虚部），回填 conv / tra / inter 三组缓存</td></tr>
-<tr><td>延迟 / 算力</td><td>16 ms；RTF 0.018；NPU 编译不通过</td></tr>
+<tr><td>延迟 / 算力</td><td>块长 16 ms + 附加 16 ms = 算法延迟 32 ms；RTF 0.018；NPU 编译不通过</td></tr>
 <tr><td>限制</td><td>权重仅限研究，不能进产品</td></tr>
 </table></div>
 
 <h3 id="ns-wrap">3.9 重采样封装 <code>*_rs</code> 与 <code>identity</code> <span class="tag ok">自研实现</span></h3>
 <div class="flow"><div>16 kHz 流</div><i>→</i><div>插零升到 48 kHz</div><i>→</i><div>Kaiser 窗 sinc 低通<br><span class="small">193 抽头，β=8，截止 0.47/R</span></div><i>→</i><div class="hl">48 kHz 模型<br><span class="small">dfn3 / rnnoise</span></div><i>→</i><div>低通 + 抽取回 16 kHz</div></div>
-<div class="eq">总延迟（输入采样率下的样本数）= (192 + L<sub>inner</sub>) / R</div>
+<div class="eq">附加延迟（输入采样率下的样本数）= (192 + L<sub>inner</sub>) / R</div>
 <div class="table-wrap"><table>
 <tr><th>符号</th><th>含义</th><th>代码（<code>resample_ns.cpp</code>）</th></tr>
 <tr><td>R</td><td>采样率倍数（16 kHz → 48 kHz 时 R = 3）</td><td><code>R_ = kFs / s.fs</code></td></tr>
 <tr><td>192</td><td>两次 193 抽头线性相位滤波的群延迟之和（48 kHz 样本）</td><td><code>2 * kG</code></td></tr>
-<tr><td>L<sub>inner</sub></td><td>内层模型的延迟（48 kHz 样本）；dfn3 为 1440，故 <code>dfn3_rs</code> = 544 点 = 34 ms</td><td><code>Li = inner_-&gt;latency_samples()</code></td></tr>
+<tr><td>L<sub>inner</sub></td><td>内层模型的附加延迟（48 kHz 样本）；dfn3 为 1440，故 <code>dfn3_rs</code> = 544 点 = 34 ms（算法延迟 44 ms）</td><td><code>Li = inner_-&gt;latency_samples()</code></td></tr>
 </table></div>
 <p>源码 <code>cpp/ns/resample_ns.cpp</code>（<code>prepare()</code> :41、<code>process()</code> :85）；<code>identity</code>（同文件 :127）原样直通。注意：8 kHz 以上频段在 16 kHz 流里本来就不存在。</p>
 
@@ -1125,17 +1129,17 @@ S(k,l) = α<sub>s</sub>·S(k,l−1) + (1−α<sub>s</sub>)·S<sub>f</sub>(k,l)�
 <p><b>SI-SDRi</b>（比输入提升多少 dB，越高越好；RealMAN 实录集，分别在 16 kHz / 48 kHz 版本上测）：</p>
 <figure><svg class="viz" viewBox="0 0 720 298" role="img" aria-label="RealMAN 上各降噪方法的 SI-SDRi"><rect x="190" y="10" width="12" height="12" rx="3" fill="#257de0"/><text x="208" y="21" font-size="12" fill="#182230">经典方法</text><rect x="264" y="10" width="12" height="12" rx="3" fill="#00b894"/><text x="282" y="21" font-size="12" fill="#182230">可商用 AI / AI 混合</text><rect x="448" y="10" width="12" height="12" rx="3" fill="#f47230"/><text x="466" y="21" font-size="12" fill="#182230">仅研究 ‡</text><line x1="190.0" y1="34" x2="190.0" y2="274" stroke="#e3e8ef"/><text x="190.0" y="290" font-size="11" fill="#596579" text-anchor="middle">-1</text><line x1="269.0" y1="34" x2="269.0" y2="274" stroke="#e3e8ef"/><text x="269.0" y="290" font-size="11" fill="#596579" text-anchor="middle">0</text><line x1="348.0" y1="34" x2="348.0" y2="274" stroke="#e3e8ef"/><text x="348.0" y="290" font-size="11" fill="#596579" text-anchor="middle">1</text><line x1="427.0" y1="34" x2="427.0" y2="274" stroke="#e3e8ef"/><text x="427.0" y="290" font-size="11" fill="#596579" text-anchor="middle">2</text><line x1="506.0" y1="34" x2="506.0" y2="274" stroke="#e3e8ef"/><text x="506.0" y="290" font-size="11" fill="#596579" text-anchor="middle">3</text><line x1="585.0" y1="34" x2="585.0" y2="274" stroke="#e3e8ef"/><text x="585.0" y="290" font-size="11" fill="#596579" text-anchor="middle">4</text><line x1="664.0" y1="34" x2="664.0" y2="274" stroke="#e3e8ef"/><text x="664.0" y="290" font-size="11" fill="#596579" text-anchor="middle">5</text><path class="mark" d="M269.0 40H639.5Q643.5 40 643.5 44V50Q643.5 54 639.5 54H269.0Z" fill="#00b894"><title>dfn3_rs (16k)：4.74 dB</title></path><text x="182" y="51" font-size="12" fill="#182230" text-anchor="end">dfn3_rs (16k)</text><text x="649.5" y="51" font-size="12" fill="#182230" text-anchor="start">4.74</text><path class="mark" d="M269.0 66H620.5Q624.5 66 624.5 70V76Q624.5 80 620.5 80H269.0Z" fill="#00b894"><title>dfn3 (48k)：4.5 dB</title></path><text x="182" y="77" font-size="12" fill="#182230" text-anchor="end">dfn3 (48k)</text><text x="630.5" y="77" font-size="12" fill="#182230" text-anchor="start">4.5</text><path class="mark" d="M269.0 92H517.8Q521.8 92 521.8 96V102Q521.8 106 517.8 106H269.0Z" fill="#00b894"><title>denseunet_ll：3.2 dB</title></path><text x="182" y="103" font-size="12" fill="#182230" text-anchor="end">denseunet_ll</text><text x="527.8" y="103" font-size="12" fill="#182230" text-anchor="start">3.2</text><path class="mark" d="M269.0 118H462.5Q466.5 118 466.5 122V128Q466.5 132 462.5 132H269.0Z" fill="#f47230"><title>gtcrn ‡：2.5 dB</title></path><text x="182" y="129" font-size="12" fill="#182230" text-anchor="end">gtcrn ‡</text><text x="472.5" y="129" font-size="12" fill="#182230" text-anchor="start">2.5</text><path class="mark" d="M269.0 144H454.6Q458.6 144 458.6 148V154Q458.6 158 454.6 158H269.0Z" fill="#257de0"><title>omlsa：2.4 dB</title></path><text x="182" y="155" font-size="12" fill="#182230" text-anchor="end">omlsa</text><text x="464.6" y="155" font-size="12" fill="#182230" text-anchor="start">2.4</text><path class="mark" d="M269.0 170H454.6Q458.6 170 458.6 174V180Q458.6 184 454.6 184H269.0Z" fill="#257de0"><title>wiener：2.4 dB</title></path><text x="182" y="181" font-size="12" fill="#182230" text-anchor="end">wiener</text><text x="464.6" y="181" font-size="12" fill="#182230" text-anchor="start">2.4</text><path class="mark" d="M269.0 196H438.8Q442.8 196 442.8 200V206Q442.8 210 438.8 210H269.0Z" fill="#257de0"><title>lsa：2.2 dB</title></path><text x="182" y="207" font-size="12" fill="#182230" text-anchor="end">lsa</text><text x="448.8" y="207" font-size="12" fill="#182230" text-anchor="start">2.2</text><path class="mark" d="M269.0 222H336.1Q340.1 222 340.1 226V232Q340.1 236 336.1 236H269.0Z" fill="#257de0"><title>speex_ns：0.9 dB</title></path><text x="182" y="233" font-size="12" fill="#182230" text-anchor="end">speex_ns</text><text x="346.1" y="233" font-size="12" fill="#182230" text-anchor="start">0.9</text><path class="mark" d="M269.0 248H265.1Q261.1 248 261.1 252V258Q261.1 262 265.1 262H269.0Z" fill="#257de0"><title>webrtc_ns：-0.1 dB</title></path><text x="138" y="259" font-size="12" fill="#182230" text-anchor="end">webrtc_ns</text><text x="255.1" y="259" font-size="12" fill="#182230" text-anchor="end">-0.1</text><line x1="269.0" y1="34" x2="269.0" y2="274" stroke="#596579"/></svg></figure>
 <div class="table-wrap"><table>
-<tr><th>方法</th><th class="n">SYN SI-SDRi</th><th class="n">SYN PESQ</th><th class="n">SYN ESTOI</th><th class="n">RealMAN SI-SDRi</th><th class="n">RealMAN ESTOI</th><th class="n">DNSMOS Δ（AMI）</th><th class="n">延迟</th><th class="n">RTF</th></tr>
+<tr><th>方法</th><th class="n">SYN SI-SDRi</th><th class="n">SYN PESQ</th><th class="n">SYN ESTOI</th><th class="n">RealMAN SI-SDRi</th><th class="n">RealMAN ESTOI</th><th class="n">DNSMOS Δ（AMI）</th><th class="n">算法延迟</th><th class="n">RTF</th></tr>
 <tr><td>输入（绝对值）</td><td class="n">2.7 dB</td><td class="n">1.2</td><td class="n">–</td><td class="n">−6.8 dB</td><td class="n">–</td><td class="n">–</td><td class="n">–</td><td class="n">–</td></tr>
-<tr><td>omlsa</td><td class="n">3.9</td><td class="n">1.5</td><td class="n">0.656</td><td class="n">2.4</td><td class="n">0.551</td><td class="n">0.58</td><td class="n">10 ms</td><td class="n">≤0.007</td></tr>
-<tr><td>wiener</td><td class="n">3.9</td><td class="n">1.4</td><td class="n">0.656</td><td class="n">2.4</td><td class="n">0.554</td><td class="n">0.54</td><td class="n">10 ms</td><td class="n">≤0.007</td></tr>
-<tr><td>lsa</td><td class="n">3.8</td><td class="n">1.4</td><td class="n">0.656</td><td class="n">2.2</td><td class="n">0.552</td><td class="n">0.44</td><td class="n">10 ms</td><td class="n">≤0.007</td></tr>
-<tr><td>speex_ns</td><td class="n">3.2</td><td class="n">1.4</td><td class="n">0.648</td><td class="n">0.9</td><td class="n">0.523</td><td class="n">0.46</td><td class="n">10 ms</td><td class="n">≤0.007</td></tr>
-<tr><td>webrtc_ns</td><td class="n">1.0</td><td class="n">1.5</td><td class="n">0.631</td><td class="n">−0.1</td><td class="n">0.526</td><td class="n">0.47</td><td class="n">6–7 ms</td><td class="n">≤0.007</td></tr>
-<tr><td>denseunet_ll</td><td class="n">4.7</td><td class="n">1.5</td><td class="n">0.684</td><td class="n">3.2</td><td class="n">0.577</td><td class="n">0.72</td><td class="n">24 ms</td><td class="n">0.57</td></tr>
-<tr><td>gtcrn ‡</td><td class="n">6.1</td><td class="n">1.7</td><td class="n">0.713</td><td class="n">2.5</td><td class="n">0.580</td><td class="n">0.82</td><td class="n">16 ms</td><td class="n">0.018</td></tr>
-<tr class="best"><td>dfn3（48 kHz 数据）</td><td class="n">3.8</td><td class="n">1.7</td><td class="n">0.670</td><td class="n">4.5</td><td class="n">0.623</td><td class="n">–</td><td class="n">30 ms</td><td class="n">0.053</td></tr>
-<tr><td>dfn3_rs（16 kHz 数据）</td><td class="n">3.8</td><td class="n">–</td><td class="n">–</td><td class="n">4.74</td><td class="n">–</td><td class="n">–</td><td class="n">34 ms</td><td class="n">0.059</td></tr>
+<tr><td>omlsa</td><td class="n">3.9</td><td class="n">1.5</td><td class="n">0.656</td><td class="n">2.4</td><td class="n">0.551</td><td class="n">0.58</td><td class="n">20 ms</td><td class="n">≤0.007</td></tr>
+<tr><td>wiener</td><td class="n">3.9</td><td class="n">1.4</td><td class="n">0.656</td><td class="n">2.4</td><td class="n">0.554</td><td class="n">0.54</td><td class="n">20 ms</td><td class="n">≤0.007</td></tr>
+<tr><td>lsa</td><td class="n">3.8</td><td class="n">1.4</td><td class="n">0.656</td><td class="n">2.2</td><td class="n">0.552</td><td class="n">0.44</td><td class="n">20 ms</td><td class="n">≤0.007</td></tr>
+<tr><td>speex_ns</td><td class="n">3.2</td><td class="n">1.4</td><td class="n">0.648</td><td class="n">0.9</td><td class="n">0.523</td><td class="n">0.46</td><td class="n">20 ms</td><td class="n">≤0.007</td></tr>
+<tr><td>webrtc_ns</td><td class="n">1.0</td><td class="n">1.5</td><td class="n">0.631</td><td class="n">−0.1</td><td class="n">0.526</td><td class="n">0.47</td><td class="n">16–17 ms</td><td class="n">≤0.007</td></tr>
+<tr><td>denseunet_ll</td><td class="n">4.7</td><td class="n">1.5</td><td class="n">0.684</td><td class="n">3.2</td><td class="n">0.577</td><td class="n">0.72</td><td class="n">32 ms</td><td class="n">0.57</td></tr>
+<tr><td>gtcrn ‡</td><td class="n">6.1</td><td class="n">1.7</td><td class="n">0.713</td><td class="n">2.5</td><td class="n">0.580</td><td class="n">0.82</td><td class="n">32 ms</td><td class="n">0.018</td></tr>
+<tr class="best"><td>dfn3（48 kHz 数据）</td><td class="n">3.8</td><td class="n">1.7</td><td class="n">0.670</td><td class="n">4.5</td><td class="n">0.623</td><td class="n">–</td><td class="n">40 ms</td><td class="n">0.053</td></tr>
+<tr><td>dfn3_rs（16 kHz 数据）</td><td class="n">3.8</td><td class="n">–</td><td class="n">–</td><td class="n">4.74</td><td class="n">–</td><td class="n">–</td><td class="n">44 ms</td><td class="n">0.059</td></tr>
 </table></div>
 <p class="small">RNNoise：RealMAN SI-SDRi 3.3–3.4 dB，SYN 上 1.9–2.3 dB，RTF 0.028。SYN 48k 上 dfn3 与 omlsa（4.1 dB）持平。‡ 与 48 kHz / 16 kHz 跨采样率比较仅作参考。</p>
 <div class="good"><p><b>选型</b>：可商用首选 <code>dfn3</code> / <code>dfn3_rs</code>；算力或延迟紧张时用 <code>omlsa</code>（经典）或 <code>rnnoise</code>；GTCRN ‡ 只作上限参考。</p></div>
@@ -1241,12 +1245,12 @@ r<sub>ij</sub>(τ) = IFFT<sub>L</sub>{ C<sub>ij</sub>(k) / |C<sub>ij</sub>(k)| }
 <div class="eq">C<sub>ij</sub> = α·C<sub>ij</sub> + (1−α)·v<sub>k</sub>·PHAT(X<sub>i</sub>X<sub>j</sub><sup>*</sup>)，　v<sub>k</sub> = w<sub>k</sub>²（<code>mask_mode=1</code>，默认）或 w<sub>k</sub>（2）</div>
 <div class="table-wrap"><table>
 <tr><th>符号</th><th>含义</th><th>代码</th></tr>
-<tr><td><span class="m">Ŝ</span></td><td>NS 输出频谱</td><td><code>S_</code>（<code>gcc_doa.cpp</code> <code>masked_frame()</code> :120）</td></tr>
+<tr><td><span class="m">Ŝ</span></td><td>NS 输出频谱</td><td><code>S_</code>（<code>gcc_doa.cpp</code> <code>masked_frame()</code> :124）</td></tr>
 <tr><td>X<sub>ref</sub></td><td>同一时刻（延迟后）的参考麦频谱</td><td><code>X_</code></td></tr>
 <tr><td>w<sub>k</sub></td><td>语音占比掩蔽</td><td><code>w_</code> → <code>doa_gcc_set_weights()</code> :404</td></tr>
 <tr><td>v<sub>k</sub></td><td>频点权重</td><td><code>s-&gt;wbar[k]</code>（:305）</td></tr>
 </table></div>
-<p class="small">麦克风信号在内部延迟 L<sub>ns</sub> + B<sub>ns</sub> − gcd(B<sub>ns</sub>, hop) 个样本以对齐 NS（L<sub>ns</sub> = NS 延迟，B<sub>ns</sub> = NS 块长）；模块声明延迟为 0（不输出音频），因此给出的方向对应的是“这么久以前”的声音。</p>
+<p class="small">麦克风信号在内部延迟 L<sub>ns</sub> + B<sub>ns</sub> − gcd(B<sub>ns</sub>, hop) 个样本以对齐 NS（L<sub>ns</sub> = NS 延迟，B<sub>ns</sub> = NS 块长）；模块声明附加延迟为 0（不输出音频，算法延迟不适用），因此给出的方向对应的是“这么久以前”的声音。</p>
 
 <h3 id="doa-code">4.6 完整流程、源码与参数</h3>
 <figure>
@@ -1259,13 +1263,13 @@ r<sub>ij</sub>(τ) = IFFT<sub>L</sub>{ C<sub>ij</sub>(k) / |C<sub>ij</sub>(k)| }
 <li>每对：(非掩蔽模式)再次白化 → 补零 IFFT <span class="loc">:349, gcc_of_pair() :272</span></li>
 <li>SRP 查表累加取最大，或 GCC 逐对取峰后网格最小二乘 <span class="loc">:352–384</span></li>
 <li>关闭跟踪（<code>track=0</code>）直接输出网格角度；否则取候选峰进跟踪器 <span class="loc">:385–400</span></li>
-<li>封装层把有效结果写入 <code>ctx.doa</code>，供 BF 使用 <span class="loc">gcc_doa.cpp:108–118</span></li>
+<li>封装层把有效结果写入 <code>ctx.doa</code>，供 BF 使用 <span class="loc">gcc_doa.cpp:112–120</span></li>
 </ol>
 </figure>
 <div class="table-wrap"><table>
 <tr><th>文件</th><th>函数</th></tr>
 <tr><td><code>cpp/kernels/doa_gcc.c</code></td><td><code>doa_gcc_default_cfg()</code> :40、<code>doa_gcc_init()</code> :75、<code>doa_gcc_reset()</code> :154、<code>doa_gcc_process()</code> :288、<code>gcc_of_pair()</code> :272、<code>srp_candidates()</code> :183、<code>track_step()</code> :224、<code>doa_gcc_set_weights()</code> :404</td></tr>
-<tr><td><code>cpp/doa/gcc_doa.cpp</code></td><td>类 <code>GccDoa</code>：<code>prepare()</code> :27、<code>process()</code> :108、<code>masked_frame()</code> :120；<code>make_gcc_doa()</code></td></tr>
+<tr><td><code>cpp/doa/gcc_doa.cpp</code></td><td>类 <code>GccDoa</code>：<code>prepare()</code> :27、<code>process()</code> :112、<code>masked_frame()</code> :124；<code>make_gcc_doa()</code></td></tr>
 <tr><td><code>tests/cpp/test_modules.cpp</code></td><td><code>Doa.SrpAndGccOnUca6</code>、<code>TrackerRejectsShortInterfererBurst</code>、<code>TrackerSwitchesToAPersistentNewDirection</code></td></tr>
 </table></div>
 <div class="table-wrap"><table>
@@ -1312,7 +1316,7 @@ r<sub>ij</sub>(τ) = IFFT<sub>L</sub>{ C<sub>ij</sub>(k) / |C<sub>ij</sub>(k)| }
 <tr><th>符号</th><th>含义</th><th>代码（<code>bf_mvdr.c</code>）</th></tr>
 <tr><td>x(k,l)</td><td>M 个麦克风在第 k 频点第 l 帧的值</td><td><code>s-&gt;X[m*K+k]</code></td></tr>
 <tr><td>w(k)</td><td>该频点的 M 个复权重（<b>所有 BF 算法的区别就在这里</b>）</td><td><code>s-&gt;W[k*M+m]</code></td></tr>
-<tr><td>Y</td><td>单路输出频谱</td><td><code>s-&gt;Y</code>（<code>bf_apply_weights()</code> :460）</td></tr>
+<tr><td>Y</td><td>单路输出频谱</td><td><code>s-&gt;Y</code>（<code>bf_apply_weights()</code> :468）</td></tr>
 <tr><td>d(k)</td><td>目标方向导向向量（§1.6）</td><td><code>s-&gt;d</code></td></tr>
 </table></div>
 <figure>
@@ -1406,7 +1410,7 @@ MPDR：R = R<sub>y</sub>（混合信号）　　MVDR：R = R<sub>n</sub>（仅�
 <div class="table-wrap"><table>
 <tr><th>方式</th><th>p(k) 来源</th><th>能否部署</th><th>函数</th></tr>
 <tr><td><code>spp</code>（默认）</td><td>MCRA 式最小值统计（见下）</td><td>能</td><td><code>spp_update()</code> :318</td></tr>
-<tr><td><code>mask</code></td><td>神经 NS 掩蔽 min(1, |<span class="m">Ŝ</span>|/|X<sub>ref</sub>|)</td><td>能（多一份模型开销和延迟）</td><td><code>bf_push_mask()</code> :306；<code>mvdr_bf.cpp</code> <code>process()</code> :135</td></tr>
+<tr><td><code>mask</code></td><td>神经 NS 掩蔽 min(1, |<span class="m">Ŝ</span>|/|X<sub>ref</sub>|)</td><td>能（多一份模型开销和附加延迟）</td><td><code>bf_push_mask()</code> :306；<code>mvdr_bf.cpp</code> <code>process()</code> :136</td></tr>
 <tr><td><code>oracle</code></td><td>评测时直接给真实噪声</td><td><b>不能</b>，只是性能上限</td><td><code>bf_push_noise()</code> :300</td></tr>
 </table></div>
 <div class="eq">P = (1/M)Σ|X<sub>m</sub>|²　　S = 0.8·S + 0.2·P　　S<sub>min</sub> = 最近 min_win_s 内 S 的最小值<br>
@@ -1418,9 +1422,9 @@ I = [ S &gt; spp_delta · S<sub>min</sub> ]（前 init_s 秒强制 0）　　p =
 <tr><td>spp_delta</td><td>高出噪声底多少倍算语音（默认 5）</td><td><code>s-&gt;cfg.spp_delta</code></td></tr>
 <tr><td>I, p</td><td>硬判决与平滑概率</td><td><code>I</code>、<code>s-&gt;p[k]</code></td></tr>
 </table></div>
-<figure><figcaption><b>掩蔽 MVDR 的数据流</b>（<code>mvdr_bf.cpp:135–170</code>）</figcaption>
+<figure><figcaption><b>掩蔽 MVDR 的数据流</b>（<code>mvdr_bf.cpp:164–198</code>）</figcaption>
 <div class="flow"><div>参考麦（不延迟）</div><i>→</i><div class="hl">神经 NS</div><i>→</i><div>p = min(1, |<span class="m">Ŝ</span>|/|X<sub>ref</sub>|)</div><i>→</i><div>bf_push_mask</div><i>→</i><div>用延迟 D 的麦信号做 BF</div></div>
-<p class="small">D = L<sub>ns</sub> + B<sub>ns</sub> − gcd(B<sub>ns</sub>, hop)；总延迟 D + hop。默认掩蔽模型 <code>mask_ns: gtcrn</code> ‡，可商用配置用 <code>dfn3_rs</code> 或 <code>denseunet_ll</code>。</p></figure>
+<p class="small">D = L<sub>ns</sub> + B<sub>ns</sub> − gcd(B<sub>ns</sub>, hop)；附加延迟 D + hop（算法延迟再加块长）。默认掩蔽模型 <code>mask_ns: gtcrn</code> ‡，可商用配置用 <code>dfn3_rs</code> 或 <code>denseunet_ll</code>。</p></figure>
 
 <h3 id="bf-rtf">5.6 MVDR-RTF 与 GEV：不依赖方向估计 <span class="tag ok">自研实现</span></h3>
 <p><b>问题</b>：上面的 d 来自“平面波 + 几何”假设，房间反射、麦克风差异都会让它不准。<br><b>思想</b>：直接从数据里学目标声源到各麦的真实传递关系（RTF，相对传递函数）——它是“相对噪声，哪个空间方向上信号最强”的那个向量（广义特征向量）。</p>
@@ -1458,8 +1462,8 @@ GEV + BAN：w = z · g，　g = √( h<sup>H</sup>h / M ) / (h<sup>H</sup>z)</di
 <h3 id="bf-code">5.8 源码与参数</h3>
 <div class="table-wrap"><table>
 <tr><th>文件</th><th>函数</th></tr>
-<tr><td><code>cpp/kernels/bf_mvdr.c</code></td><td><code>bf_default_cfg()</code> :35、<code>bf_init()</code> :59、<code>bf_reset()</code> :116、<code>bf_set_steer()</code> :258、<code>bf_process()</code> :341、<code>das_weights()</code> :105、<code>sd_weights()</code> :238、<code>mvdr_from()</code> :207、<code>chol_factor()</code> :139、<code>chol_subst()</code> :163、<code>cov_update()</code> :289、<code>spp_update()</code> :318、<code>bf_apply_weights()</code> :460</td></tr>
-<tr><td><code>cpp/bf/mvdr_bf.cpp</code></td><td>类 <code>MvdrBf</code>：<code>prepare()</code> :37、<code>process()</code> :135（指向来源：oracle &gt; DoA 结果 &gt; 保持上一方向，初始 0°）、<code>process_shadow()</code> :172（评测时把同一权重作用到纯语音 / 纯噪声分量上）</td></tr>
+<tr><td><code>cpp/kernels/bf_mvdr.c</code></td><td><code>bf_default_cfg()</code> :35、<code>bf_init()</code> :59、<code>bf_reset()</code> :116、<code>bf_set_steer()</code> :258、<code>bf_process()</code> :341、<code>das_weights()</code> :105、<code>sd_weights()</code> :238、<code>mvdr_from()</code> :207、<code>chol_factor()</code> :139、<code>chol_subst()</code> :163、<code>cov_update()</code> :289、<code>spp_update()</code> :318、<code>bf_apply_weights()</code> :468</td></tr>
+<tr><td><code>cpp/bf/mvdr_bf.cpp</code></td><td>类 <code>MvdrBf</code>：<code>prepare()</code> :38、<code>process()</code> :136（指向来源：oracle &gt; DoA 结果 &gt; 保持上一方向，初始 0°）、<code>process_shadow()</code> :157（评测时把同一权重作用到纯语音 / 纯噪声分量上）</td></tr>
 <tr><td><code>tests/cpp/test_modules.cpp</code></td><td><code>Bf.DistortionlessAndSuppression</code>、<code>MvdrFamilyPointInterferer</code>、<code>SuperdirectiveDiffuse</code></td></tr>
 </table></div>
 <div class="table-wrap"><table>
@@ -1498,7 +1502,7 @@ GEV + BAN：w = z · g，　g = √( h<sup>H</sup>h / M ) / (h<sup>H</sup>z)</di
 </table></div>
 <div class="table-wrap"><table>
 <tr><th>整体优点</th><th>整体限制</th><th>优化方向</th></tr>
-<tr><td>能区分方向（NS 做不到）；延迟 10 ms；算力小（M=6 RTF 约 0.014–0.04）</td><td>小阵列低频几乎无指向性；远场平面波假设；不做混响消除；噪声协方差估计是瓶颈（换成真实噪声还能 +0.7～+2.7 dB）；阵元增益 / 相位不一致的影响在实物上<span class="tag tbv">待验证</span></td><td>实物阵列标定；更好的语音存在概率；多帧 / WPE 去混响（<span class="tag no">未实现</span>）；GSC 结构（<span class="tag no">未实现</span>）</td></tr>
+<tr><td>能区分方向（NS 做不到）；算法延迟 20 ms（10 + 10）；算力小（M=6 RTF 约 0.014–0.04）</td><td>小阵列低频几乎无指向性；远场平面波假设；不做混响消除；噪声协方差估计是瓶颈（换成真实噪声还能 +0.7～+2.7 dB）；阵元增益 / 相位不一致的影响在实物上<span class="tag tbv">待验证</span></td><td>实物阵列标定；更好的语音存在概率；多帧 / WPE 去混响（<span class="tag no">未实现</span>）；GSC 结构（<span class="tag no">未实现</span>）</td></tr>
 </table></div>
 
 <h2 id="aec">6. AEC：声学回声消除（Acoustic Echo Cancellation）</h2>
@@ -1560,7 +1564,7 @@ reg = δ · L · P<sub>x</sub> + 10<sup>−9</sup></div>
 <li>发散保护：输出能量（0.25 s 平滑）&gt; 4×输入 → 清零该麦滤波器 <span class="loc">:158–164</span></li>
 </ol>
 </figure>
-<p>源码：<code>cpp/kernels/aec_nlms.c</code> <code>nlms_process_capture()</code> :87（<code>nlms_push_render()</code> :80）；封装 <code>cpp/aec/nlms_aec.cpp</code>（<code>prepare()</code> :16、<code>process_capture()</code> :45）。延迟 0。</p>
+<p>源码：<code>cpp/kernels/aec_nlms.c</code> <code>nlms_process_capture()</code> :87（<code>nlms_push_render()</code> :80）；封装 <code>cpp/aec/nlms_aec.cpp</code>（<code>prepare()</code> :16、<code>process_capture()</code> :45）。附加延迟 0，算法延迟 = 块长 10 ms。</p>
 <div class="warn"><p>单讲回声消除与 PBFDAF 相当（ERLE 14.8 对 15.6 dB），但<b>没有可靠的双讲控制，近端语音会被毁掉</b>（双讲近端 SI-SDR −3.2 对 13.5 dB）。Geigel 固定门限在实录上大部分时间停止学习（AECC ERLE 0.5 dB）。只用于诊断。改进型（比例、仿射投影）<span class="tag no">未实现</span>。</p></div>
 
 <h3 id="aec-pbfdaf">6.3 PBFDAF（分块频域自适应滤波）<span class="tag ok">自研实现</span></h3>
@@ -1626,13 +1630,13 @@ G<sub>r,p</sub>(k) = E(k) · X<sub>r</sub><sup>*</sup>(k, l−p) · μ(k)，　E
 <div class="eq">D<sub>avg1</sub> = 0.6D<sub>avg1</sub>+0.4D，D<sub>avg2</sub> = 0.85D<sub>avg2</sub>+0.15D，D<sub>var1</sub> = 0.36D<sub>var1</sub>+0.16·S<sub>ff</sub>·D<sub>bf</sub>，D<sub>var2</sub> = 0.7225D<sub>var2</sub>+0.0225·S<sub>ff</sub>·D<sub>bf</sub><br>
 更新前台：D|D| &gt; S<sub>ff</sub>D<sub>bf</sub> 或 D<sub>avg1</sub>|D<sub>avg1</sub>| &gt; 0.5D<sub>var1</sub> 或 D<sub>avg2</sub>|D<sub>avg2</sub>| &gt; 0.25D<sub>var2</sub></div>
 <div class="table-wrap"><table>
-<tr><th>符号</th><th>含义</th><th>代码（<code>two_path()</code> :322）</th></tr>
+<tr><th>符号</th><th>含义</th><th>代码（<code>two_path()</code> :335）</th></tr>
 <tr><td>S<sub>ff</sub>, S<sub>ee</sub></td><td>前台 / 后台误差能量</td><td><code>Sff</code>、<code>See</code></td></tr>
 <tr><td>D<sub>bf</sub></td><td>两个回声估计之差的能量（+ 底数）</td><td><code>Dbf</code></td></tr>
 <tr><td>D<sub>avg</sub>, D<sub>var</sub></td><td>两个时间尺度上的均值与方差，用于“是否显著”</td><td><code>s-&gt;Davg1/2</code>、<code>Dvar1/2</code></td></tr>
 </table></div>
 
-<figure><figcaption><b>PBFDAF 每块完整流程</b>（<code>pbfdaf_process_capture()</code> :359）</figcaption>
+<figure><figcaption><b>PBFDAF 每块完整流程</b>（<code>pbfdaf_process_capture()</code> :372）</figcaption>
 <ol class="steps">
 <li>从 FIFO（4 块）取一块参考，拼上一块做 FFT → 最新分段频谱；缺参考补零且不学 <span class="loc">:363–379</span></li>
 <li>计算归一化功率与其慢平均 <span class="loc">:381–395</span></li>
@@ -1646,8 +1650,8 @@ G<sub>r,p</sub>(k) = E(k) · X<sub>r</sub><sup>*</sup>(k, l−p) · μ(k)，　E
 </figure>
 <div class="table-wrap"><table>
 <tr><th>文件</th><th>函数</th></tr>
-<tr><td><code>cpp/kernels/aec_pbfdaf.c</code></td><td><code>pbfdaf_init()</code> :69、<code>pbfdaf_reset()</code> :124、<code>pbfdaf_push_render()</code> :169、<code>pbfdaf_process_capture()</code> :359、<code>bg_update()</code> :192、<code>echo_estimate()</code> :303、<code>two_path()</code> :322</td></tr>
-<tr><td><code>cpp/aec/pbfdaf_aec.cpp</code></td><td><code>prepare()</code> :17、<code>process_capture()</code> :44（暴露回声估计给后级 RES；延迟 0；<code>linear_subtractive=true</code>）</td></tr>
+<tr><td><code>cpp/kernels/aec_pbfdaf.c</code></td><td><code>pbfdaf_init()</code> :70、<code>pbfdaf_reset()</code> :125、<code>pbfdaf_push_render()</code> :170、<code>pbfdaf_process_capture()</code> :372、<code>bg_update()</code> :193、<code>echo_estimate()</code> :316、<code>two_path()</code> :335</td></tr>
+<tr><td><code>cpp/aec/pbfdaf_aec.cpp</code></td><td><code>prepare()</code> :17、<code>process_capture()</code> :45（暴露回声估计给后级 RES；附加延迟 0；<code>linear_subtractive=true</code>）</td></tr>
 <tr><td><code>tests/cpp/test_pbfdaf.cpp</code></td><td><code>ConvergesPerMicOnWhiteReference</code>、<code>TwoPath*</code>、欠载 / 溢出返回码</td></tr>
 </table></div>
 <div class="table-wrap"><table>
@@ -1658,7 +1662,7 @@ G<sub>r,p</sub>(k) = E(k) · X<sub>r</sub><sup>*</sup>(k, l−p) · μ(k)，　E
 </table></div>
 <div class="table-wrap"><table>
 <tr><th>优点</th><th>限制</th><th>优化方向</th></tr>
-<tr><td>算法延迟 0；近端保留最好（6 麦双讲 14.2 dB）；每麦独立；M=6@48k 只占 RTF 0.094</td><td>ERLE 约 15 dB，消不掉非线性残留；实录上比 speex_mdf 低约 1 dB；内核<b>不做</b>参考-麦克风延迟估计（依赖前端给出的 <code>ref_delay</code>）</td><td>补 SpeexDSP 的直流陷波 / 预加重 / 比例分段加权（<span class="tag no">未实现</span>）；FDKF 频域卡尔曼（<span class="tag no">未实现</span>）；延迟估计器（<span class="tag no">未实现</span>）</td></tr>
+<tr><td>附加延迟 0（算法延迟 = 块长 10 ms）；近端保留最好（6 麦双讲 14.2 dB）；每麦独立；M=6@48k 只占 RTF 0.094</td><td>ERLE 约 15 dB，消不掉非线性残留；实录上比 speex_mdf 低约 1 dB；内核<b>不做</b>回声路径延迟（参考 → 麦克风）估计（依赖前端给出的 <code>ref_delay</code>）</td><td>补 SpeexDSP 的直流陷波 / 预加重 / 比例分段加权（<span class="tag no">未实现</span>）；FDKF 频域卡尔曼（<span class="tag no">未实现</span>）；延迟估计器（<span class="tag no">未实现</span>）</td></tr>
 </table></div>
 
 <h3 id="aec-speex">6.5 SpeexDSP MDF（±残余回声抑制）<span class="tag lib">第三方库</span></h3>
@@ -1670,21 +1674,21 @@ G<sub>r,p</sub>(k) = E(k) · X<sub>r</sub><sup>*</sup>(k, l−p) · μ(k)，　E
 <tr><td>库函数</td><td><code>speex_echo_state_init_mc()</code>、<code>speex_echo_cancellation()</code></td><td>单麦 MDF + <code>speex_preprocess_run()</code>（接 <code>ECHO_STATE</code>）</td></tr>
 <tr><td>默认参数</td><td>filter_ms 200</td><td>帧 10 ms；noise −15 dB、echo −40 dB、echo_active −15 dB</td></tr>
 <tr><td>调参值</td><td>—</td><td>echo −60、active −5、noise −20（<code>configs/tuned/speex_res.yaml</code>）</td></tr>
-<tr><td>延迟</td><td class="n">0</td><td class="n">一帧 10 ms</td></tr>
+<tr><td>附加延迟（算法延迟）</td><td class="n">0（10 ms）</td><td class="n">10 ms（20 ms）</td></tr>
 <tr><td>特点</td><td>多麦共享自适应控制；因含预加重 / 陷波，输出不是纯线性相减；库判定发散时自行复位</td><td>比 speex_mdf 多 +3.6 dB ERLE，近端不变；分数中含一定降噪效果</td></tr>
 </table></div>
 
 <h3 id="aec-aec3">6.6 WebRTC AEC3 <span class="tag lib">第三方库</span></h3>
-<p><b>背景</b>：Chrome 通话使用的完整回声控制方案：自带延迟估计、双滤波器、强力抑制器。项目用默认配置，只开回声消除（加高通），NS / AGC 关闭。</p>
+<p><b>背景</b>：Chrome 通话使用的完整回声控制方案：自带回声路径延迟估计、双滤波器、强力抑制器。项目用默认配置，只开回声消除（加高通），NS / AGC 关闭。</p>
 <figure><figcaption><b>库内主要环节</b>（模块名已对照 <code>…/audio_processing/aec3/</code>；各环节内部公式 <span class="tag tbv">待验证</span>）</figcaption>
-<div class="flow"><div>参考缓冲</div><i>→</i><div class="hl">延迟控制器<br><span class="small">匹配滤波估参考-麦延迟并对齐</span></div><i>→</i><div class="hl">Subtractor<br><span class="small">精细滤波器 + 粗滤波器</span></div><i>→</i><div>AecState<br><span class="small">状态判断</span></div></div>
+<div class="flow"><div>参考缓冲</div><i>→</i><div class="hl">延迟控制器<br><span class="small">匹配滤波估回声路径延迟（参考 → 麦）并对齐</span></div><i>→</i><div class="hl">Subtractor<br><span class="small">精细滤波器 + 粗滤波器</span></div><i>→</i><div>AecState<br><span class="small">状态判断</span></div></div>
 <div class="flow"><div>残余回声估计</div><i>→</i><div class="hl">抑制增益<br><span class="small">含近端主导检测</span></div><i>→</i><div>舒适噪声 + 抑制滤波</div><i>→</i><div>输出</div></div>
 </figure>
 <div class="table-wrap"><table>
 <tr><th>项</th><th>内容</th></tr>
 <tr><td>源码 / 函数</td><td><code>cpp/aec/webrtc_aec3.cpp</code>（<code>process_capture()</code> :51、<code>build()</code> :59）；<code>multi_channel_capture</code> 开启，<code>stream_delay_ms=0</code></td></tr>
-<tr><td>延迟 / 算力</td><td>实测 8 ms（16 kHz）/ 9 ms（48 kHz）；RTF 约 0.01</td></tr>
-<tr><td>优点</td><td>ERLE 高（SYN 28.8 dB、SMARD 32 dB）；自带延迟估计</td></tr>
+<tr><td>延迟 / 算力</td><td>附加延迟实测 8 ms（16 kHz）/ 9 ms（48 kHz），算法延迟 18 / 19 ms；RTF 约 0.01</td></tr>
+<tr><td>优点</td><td>ERLE 高（SYN 28.8 dB、SMARD 32 dB）；自带回声路径延迟估计</td></tr>
 <tr><td>缺点</td><td><b>双讲时近端损伤大</b>（近端 SI-SDR 2.0–2.5 dB，对比 PBFDAF 13.5 dB）；多通道时对所有麦施加同一抑制增益；输出不是“麦克风减回声估计”的线性结果；放在 BF 之前对阵列信号的影响未实测 <span class="tag tbv">待验证</span></td></tr>
 </table></div>
 
@@ -1699,14 +1703,14 @@ G<sub>r,p</sub>(k) = E(k) · X<sub>r</sub><sup>*</sup>(k, l−p) · μ(k)，　E
 <tr><td>mask(k)</td><td>网络输出 0–1 掩蔽</td><td><code>g[k]</code></td></tr>
 <tr><td>h01 / h02</td><td>两层 GRU 的状态，逐帧回填</td><td>模型输入 <code>h01</code> / <code>h02</code></td></tr>
 </table></div>
-<p>源码 <code>cpp/aec/ms_aec_onnx.cpp</code>（<code>prepare()</code> :33、<code>process_capture()</code> :89）；层结构依据模型文件（2 个 GRU、1 个全连接、1 个 sigmoid）。延迟 10 ms，RTF 0.013/麦。实测 ERLE 很高（36 dB，SMARD 69 dB ≈ 静音），近端中等。</p>
+<p>源码 <code>cpp/aec/ms_aec_onnx.cpp</code>（<code>prepare()</code> :33、<code>process_capture()</code> :89）；层结构依据模型文件（2 个 GRU、1 个全连接、1 个 sigmoid）。附加延迟 10 ms（算法延迟 20 ms），RTF 0.013/麦。实测 ERLE 很高（36 dB，SMARD 69 dB ≈ 静音），近端中等。</p>
 <h4>6.7.2 DTLN-aec（<code>dtln_aec</code>，128 / 256 / 512 单元）</h4>
 <div class="flow"><div>麦、参考<br><span class="small">帧 512 / 移 128，矩形窗</span></div><i>→</i><div class="hl">第一级<br><span class="small">|麦|、|参考| → 2×LSTM → 掩蔽</span></div><i>→</i><div>用麦相位逆 FFT</div><i>→</i><div class="hl">第二级<br><span class="small">学习到的 1-D 卷积变换域 + 2×LSTM → 掩蔽 → 卷积还原</span></div><i>→</i><div>重叠相加</div></div>
 <div class="table-wrap"><table>
 <tr><th>项</th><th>内容</th></tr>
 <tr><td>源码</td><td><code>cpp/aec/dtln_aec.cpp</code>（<code>prepare()</code> :36、<code>process_capture()</code> :103）；两个 TFLite 模型经 OpenVINO 运行，各带 LSTM 状态</td></tr>
 <tr><td>规模（README）</td><td>128 / 256 / 512 单元 = 180 万 / 390 万 / 1040 万参数</td></tr>
-<tr><td>延迟 / 算力</td><td>24 ms；512 单元 RTF 0.152/麦，128 单元 0.026</td></tr>
+<tr><td>延迟 / 算力</td><td>块长 8 ms + 附加 24 ms = 算法延迟 32 ms；512 单元 RTF 0.152/麦，128 单元 0.026</td></tr>
 <tr><td>实测</td><td>512：SYN ERLE 22.5 dB、近端 9.2 dB；放在线性 AEC 之后效果最好（见 6.9）</td></tr>
 <tr><td>限制</td><td>仅研究许可；NPU 上掉 ERLE（−2 ～ −10 dB）；6 麦各一个约占满一个 P 核；256 单元未测</td></tr>
 </table></div>
@@ -1743,24 +1747,24 @@ G = max( ξ/(1+ξ), G<sub>min</sub> )　（λ≈0 时 G=1），　输出 = G·E<
 <tr><th>项</th><th>内容</th></tr>
 <tr><td>源码</td><td><code>cpp/aec/cascade_aec.cpp</code>（<code>prepare()</code> :26、<code>process_capture()</code> :106）；<code>nsres_&lt;ns&gt;</code> 在 <code>res_pf_aec.cpp</code> :70：把一个单通道 NS 当作不看参考的 RES</td></tr>
 <tr><td>参数前缀</td><td><code>lin_*</code>、<code>res_*</code>、<code>post_*</code></td></tr>
-<tr><td>规则</td><td>链按 res / post 的原生块长运行；总延迟 = res + post；res=pf 时回声估计 = 麦 − 线性输出</td></tr>
+<tr><td>规则</td><td>链按 res / post 的原生块长运行；附加延迟 = res + post（算法延迟再加一个链块长）；res=pf 时回声估计 = 麦 − 线性输出</td></tr>
 </table></div>
 
 <h3 id="aec-result">6.10 实测、优缺点与限制</h3>
 <p>必须<b>同时</b>看两个数：回声压掉多少（ERLE），近端语音保住多少（双讲近端 SI-SDR）。合成集单麦 1×1：</p>
 <figure><figcaption><b>回声压掉多少：ERLE（dB，越高越好）</b></figcaption><svg class="viz" viewBox="0 0 720 298" role="img" aria-label="回声衰减 ERLE"><rect x="190" y="10" width="12" height="12" rx="3" fill="#257de0"/><text x="208" y="21" font-size="12" fill="#182230">经典方法</text><rect x="264" y="10" width="12" height="12" rx="3" fill="#00b894"/><text x="282" y="21" font-size="12" fill="#182230">可商用 AI / AI 混合</text><rect x="448" y="10" width="12" height="12" rx="3" fill="#f47230"/><text x="466" y="21" font-size="12" fill="#182230">仅研究 ‡</text><line x1="190.0" y1="34" x2="190.0" y2="274" stroke="#e3e8ef"/><text x="190.0" y="290" font-size="11" fill="#596579" text-anchor="middle">0</text><line x1="284.8" y1="34" x2="284.8" y2="274" stroke="#e3e8ef"/><text x="284.8" y="290" font-size="11" fill="#596579" text-anchor="middle">10</text><line x1="379.6" y1="34" x2="379.6" y2="274" stroke="#e3e8ef"/><text x="379.6" y="290" font-size="11" fill="#596579" text-anchor="middle">20</text><line x1="474.4" y1="34" x2="474.4" y2="274" stroke="#e3e8ef"/><text x="474.4" y="290" font-size="11" fill="#596579" text-anchor="middle">30</text><line x1="569.2" y1="34" x2="569.2" y2="274" stroke="#e3e8ef"/><text x="569.2" y="290" font-size="11" fill="#596579" text-anchor="middle">40</text><line x1="664.0" y1="34" x2="664.0" y2="274" stroke="#e3e8ef"/><text x="664.0" y="290" font-size="11" fill="#596579" text-anchor="middle">50</text><path class="mark" d="M190.0 40H333.9Q337.9 40 337.9 44V50Q337.9 54 333.9 54H190.0Z" fill="#257de0"><title>pbfdaf_vss：15.6 dB</title></path><text x="182" y="51" font-size="12" fill="#182230" text-anchor="end">pbfdaf_vss</text><text x="343.9" y="51" font-size="12" fill="#182230" text-anchor="start">15.6</text><path class="mark" d="M190.0 66H342.4Q346.4 66 346.4 70V76Q346.4 80 342.4 80H190.0Z" fill="#257de0"><title>speex_mdf：16.5 dB</title></path><text x="182" y="77" font-size="12" fill="#182230" text-anchor="end">speex_mdf</text><text x="352.4" y="77" font-size="12" fill="#182230" text-anchor="start">16.5</text><path class="mark" d="M190.0 92H465.7Q469.7 92 469.7 96V102Q469.7 106 465.7 106H190.0Z" fill="#257de0"><title>webrtc_aec3：29.5 dB</title></path><text x="182" y="103" font-size="12" fill="#182230" text-anchor="end">webrtc_aec3</text><text x="475.7" y="103" font-size="12" fill="#182230" text-anchor="start">29.5</text><path class="mark" d="M190.0 118H396.5Q400.5 118 400.5 122V128Q400.5 132 396.5 132H190.0Z" fill="#257de0"><title>pbfdaf → pf：22.2 dB</title></path><text x="182" y="129" font-size="12" fill="#182230" text-anchor="end">pbfdaf → pf</text><text x="406.5" y="129" font-size="12" fill="#182230" text-anchor="start">22.2</text><path class="mark" d="M190.0 144H408.8Q412.8 144 412.8 148V154Q412.8 158 408.8 158H190.0Z" fill="#00b894"><title>pbfdaf → dfn3_rs：23.5 dB</title></path><text x="182" y="155" font-size="12" fill="#182230" text-anchor="end">pbfdaf → dfn3_rs</text><text x="418.8" y="155" font-size="12" fill="#182230" text-anchor="start">23.5</text><path class="mark" d="M190.0 170H637.2Q641.2 170 641.2 174V180Q641.2 184 637.2 184H190.0Z" fill="#00b894"><title>pbfdaf → pf → dfn3_rs：47.6 dB</title></path><text x="182" y="181" font-size="12" fill="#182230" text-anchor="end">pbfdaf → pf → dfn3_rs</text><text x="647.2" y="181" font-size="12" fill="#182230" text-anchor="start">47.6</text><path class="mark" d="M190.0 196H529.2Q533.2 196 533.2 200V206Q533.2 210 529.2 210H190.0Z" fill="#f47230"><title>ms_aec ‡：36.2 dB</title></path><text x="182" y="207" font-size="12" fill="#182230" text-anchor="end">ms_aec ‡</text><text x="539.2" y="207" font-size="12" fill="#182230" text-anchor="start">36.2</text><path class="mark" d="M190.0 222H399.3Q403.3 222 403.3 226V232Q403.3 236 399.3 236H190.0Z" fill="#f47230"><title>dtln 512 ‡：22.5 dB</title></path><text x="182" y="233" font-size="12" fill="#182230" text-anchor="end">dtln 512 ‡</text><text x="409.3" y="233" font-size="12" fill="#182230" text-anchor="start">22.5</text><path class="mark" d="M190.0 248H481.8Q485.8 248 485.8 252V258Q485.8 262 481.8 262H190.0Z" fill="#f47230"><title>pbfdaf → dtln 512 ‡：31.2 dB</title></path><text x="182" y="259" font-size="12" fill="#182230" text-anchor="end">pbfdaf → dtln 512 ‡</text><text x="491.8" y="259" font-size="12" fill="#182230" text-anchor="start">31.2</text><line x1="190.0" y1="34" x2="190.0" y2="274" stroke="#596579"/></svg><figcaption><b>近端语音保住多少：双讲近端 SI-SDR（dB，越高越好）</b></figcaption><svg class="viz" viewBox="0 0 720 298" role="img" aria-label="双讲近端 SI-SDR"><rect x="190" y="10" width="12" height="12" rx="3" fill="#257de0"/><text x="208" y="21" font-size="12" fill="#182230">经典方法</text><rect x="264" y="10" width="12" height="12" rx="3" fill="#00b894"/><text x="282" y="21" font-size="12" fill="#182230">可商用 AI / AI 混合</text><rect x="448" y="10" width="12" height="12" rx="3" fill="#f47230"/><text x="466" y="21" font-size="12" fill="#182230">仅研究 ‡</text><line x1="190.0" y1="34" x2="190.0" y2="274" stroke="#e3e8ef"/><text x="190.0" y="290" font-size="11" fill="#596579" text-anchor="middle">0</text><line x1="348.0" y1="34" x2="348.0" y2="274" stroke="#e3e8ef"/><text x="348.0" y="290" font-size="11" fill="#596579" text-anchor="middle">5</text><line x1="506.0" y1="34" x2="506.0" y2="274" stroke="#e3e8ef"/><text x="506.0" y="290" font-size="11" fill="#596579" text-anchor="middle">10</text><line x1="664.0" y1="34" x2="664.0" y2="274" stroke="#e3e8ef"/><text x="664.0" y="290" font-size="11" fill="#596579" text-anchor="middle">15</text><path class="mark" d="M190.0 40H612.6Q616.6 40 616.6 44V50Q616.6 54 612.6 54H190.0Z" fill="#257de0"><title>pbfdaf_vss：13.5 dB</title></path><text x="182" y="51" font-size="12" fill="#182230" text-anchor="end">pbfdaf_vss</text><text x="622.6" y="51" font-size="12" fill="#182230" text-anchor="start">13.5</text><path class="mark" d="M190.0 66H467.2Q471.2 66 471.2 70V76Q471.2 80 467.2 80H190.0Z" fill="#257de0"><title>speex_mdf：8.9 dB</title></path><text x="182" y="77" font-size="12" fill="#182230" text-anchor="end">speex_mdf</text><text x="477.2" y="77" font-size="12" fill="#182230" text-anchor="start">8.9</text><path class="mark" d="M190.0 92H249.2Q253.2 92 253.2 96V102Q253.2 106 249.2 106H190.0Z" fill="#257de0"><title>webrtc_aec3：2.0 dB</title></path><text x="182" y="103" font-size="12" fill="#182230" text-anchor="end">webrtc_aec3</text><text x="259.2" y="103" font-size="12" fill="#182230" text-anchor="start">2.0</text><path class="mark" d="M190.0 118H571.5Q575.5 118 575.5 122V128Q575.5 132 571.5 132H190.0Z" fill="#257de0"><title>pbfdaf → pf：12.2 dB</title></path><text x="182" y="129" font-size="12" fill="#182230" text-anchor="end">pbfdaf → pf</text><text x="581.5" y="129" font-size="12" fill="#182230" text-anchor="start">12.2</text><path class="mark" d="M190.0 144H457.8Q461.8 144 461.8 148V154Q461.8 158 457.8 158H190.0Z" fill="#00b894"><title>pbfdaf → dfn3_rs：8.6 dB</title></path><text x="182" y="155" font-size="12" fill="#182230" text-anchor="end">pbfdaf → dfn3_rs</text><text x="467.8" y="155" font-size="12" fill="#182230" text-anchor="start">8.6</text><path class="mark" d="M190.0 170H353.5Q357.5 170 357.5 174V180Q357.5 184 353.5 184H190.0Z" fill="#00b894"><title>pbfdaf → pf → dfn3_rs：5.3 dB</title></path><text x="182" y="181" font-size="12" fill="#182230" text-anchor="end">pbfdaf → pf → dfn3_rs</text><text x="363.5" y="181" font-size="12" fill="#182230" text-anchor="start">5.3</text><path class="mark" d="M190.0 196H413.5Q417.5 196 417.5 200V206Q417.5 210 413.5 210H190.0Z" fill="#f47230"><title>ms_aec ‡：7.2 dB</title></path><text x="182" y="207" font-size="12" fill="#182230" text-anchor="end">ms_aec ‡</text><text x="423.5" y="207" font-size="12" fill="#182230" text-anchor="start">7.2</text><path class="mark" d="M190.0 222H457.8Q461.8 222 461.8 226V232Q461.8 236 457.8 236H190.0Z" fill="#f47230"><title>dtln 512 ‡：8.6 dB</title></path><text x="182" y="233" font-size="12" fill="#182230" text-anchor="end">dtln 512 ‡</text><text x="467.8" y="233" font-size="12" fill="#182230" text-anchor="start">8.6</text><path class="mark" d="M190.0 248H596.8Q600.8 248 600.8 252V258Q600.8 262 596.8 262H190.0Z" fill="#f47230"><title>pbfdaf → dtln 512 ‡：13.0 dB</title></path><text x="182" y="259" font-size="12" fill="#182230" text-anchor="end">pbfdaf → dtln 512 ‡</text><text x="606.8" y="259" font-size="12" fill="#182230" text-anchor="start">13.0</text><line x1="190.0" y1="34" x2="190.0" y2="274" stroke="#596579"/></svg></figure>
 <div class="table-wrap"><table>
-<tr><th>方案（1×1）</th><th class="n">ERLE dB</th><th class="n">近端 SI-SDR dB：全部（双讲）</th><th class="n">SMARD ERLE</th><th class="n">AECC ERLE</th><th class="n">延迟</th><th>许可</th></tr>
-<tr><td>pbfdaf_vss</td><td class="n">15.6</td><td class="n">13.9（13.5）</td><td class="n">10.0</td><td class="n">4.7</td><td class="n">0</td><td>自研</td></tr>
-<tr><td>speex_mdf</td><td class="n">16.5</td><td class="n">9.0（8.9）</td><td class="n">11.0</td><td class="n">5.8</td><td class="n">0</td><td>BSD</td></tr>
-<tr><td>webrtc_aec3</td><td class="n">29.5</td><td class="n">2.5（2.0）</td><td class="n">31.7</td><td class="n">17.9</td><td class="n">8 ms</td><td>BSD</td></tr>
-<tr><td>ms_aec ‡</td><td class="n">36.2</td><td class="n">7.7（7.2）</td><td class="n">68.8</td><td class="n">32.0</td><td class="n">10 ms</td><td>‡</td></tr>
-<tr><td>dtln_aec 512 ‡</td><td class="n">22.5</td><td class="n">9.2（8.6）</td><td class="n">30.2</td><td class="n">28.2</td><td class="n">24 ms</td><td>‡</td></tr>
-<tr class="best"><td>pbfdaf → pf</td><td class="n">22.2</td><td class="n">12.7（12.2）</td><td class="n">15.8</td><td class="n">8.0</td><td class="n">10 ms</td><td>自研</td></tr>
-<tr><td>pbfdaf → dfn3_rs</td><td class="n">23.5</td><td class="n">8.8（8.6）</td><td class="n">17.6</td><td class="n">19.3</td><td class="n">34 ms</td><td>可商用</td></tr>
-<tr><td>pbfdaf → pf → dfn3_rs</td><td class="n">47.6</td><td class="n">5.7（5.3）</td><td class="n">30.6</td><td class="n">29.6</td><td class="n">44 ms</td><td>可商用</td></tr>
-<tr><td>pbfdaf → dtln 512 ‡</td><td class="n">31.2</td><td class="n">13.3（13.0）</td><td class="n">27.6</td><td class="n">29.0</td><td class="n">24 ms</td><td>‡</td></tr>
-<tr><td>pbfdaf → ms_aec ‡</td><td class="n">38.7</td><td class="n">11.6（11.3）</td><td class="n">58.6</td><td class="n">31.2</td><td class="n">10 ms</td><td>‡</td></tr>
+<tr><th>方案（1×1）</th><th class="n">ERLE dB</th><th class="n">近端 SI-SDR dB：全部（双讲）</th><th class="n">SMARD ERLE</th><th class="n">AECC ERLE</th><th class="n">算法延迟</th><th>许可</th></tr>
+<tr><td>pbfdaf_vss</td><td class="n">15.6</td><td class="n">13.9（13.5）</td><td class="n">10.0</td><td class="n">4.7</td><td class="n">10 ms</td><td>自研</td></tr>
+<tr><td>speex_mdf</td><td class="n">16.5</td><td class="n">9.0（8.9）</td><td class="n">11.0</td><td class="n">5.8</td><td class="n">10 ms</td><td>BSD</td></tr>
+<tr><td>webrtc_aec3</td><td class="n">29.5</td><td class="n">2.5（2.0）</td><td class="n">31.7</td><td class="n">17.9</td><td class="n">18 ms</td><td>BSD</td></tr>
+<tr><td>ms_aec ‡</td><td class="n">36.2</td><td class="n">7.7（7.2）</td><td class="n">68.8</td><td class="n">32.0</td><td class="n">20 ms</td><td>‡</td></tr>
+<tr><td>dtln_aec 512 ‡</td><td class="n">22.5</td><td class="n">9.2（8.6）</td><td class="n">30.2</td><td class="n">28.2</td><td class="n">32 ms</td><td>‡</td></tr>
+<tr class="best"><td>pbfdaf → pf</td><td class="n">22.2</td><td class="n">12.7（12.2）</td><td class="n">15.8</td><td class="n">8.0</td><td class="n">20 ms</td><td>自研</td></tr>
+<tr><td>pbfdaf → dfn3_rs</td><td class="n">23.5</td><td class="n">8.8（8.6）</td><td class="n">17.6</td><td class="n">19.3</td><td class="n">44 ms</td><td>可商用</td></tr>
+<tr><td>pbfdaf → pf → dfn3_rs</td><td class="n">47.6</td><td class="n">5.7（5.3）</td><td class="n">30.6</td><td class="n">29.6</td><td class="n">54 ms</td><td>可商用</td></tr>
+<tr><td>pbfdaf → dtln 512 ‡</td><td class="n">31.2</td><td class="n">13.3（13.0）</td><td class="n">27.6</td><td class="n">29.0</td><td class="n">32 ms</td><td>‡</td></tr>
+<tr><td>pbfdaf → ms_aec ‡</td><td class="n">38.7</td><td class="n">11.6（11.3）</td><td class="n">58.6</td><td class="n">31.2</td><td class="n">20 ms</td><td>‡</td></tr>
 </table></div>
 <p class="small">级联行里的线性级以 8 ms 块运行（与单独 10 ms 相差 ≤0.1 dB）。多麦 6×1（M→M）：pbfdaf_vss ERLE 14.7 / 近端 14.6（14.2）/ 收敛 2.5 s / 重收敛 1.3 s；speex_mdf 15.5 / 9.5；aec3 28.8 / 2.3。抑制类方法的 ERLE 不能与线性方法直接比较。DNSMOS 不能用来评 AEC（它把回声当成语音打分）。</p>
 <div class="good"><p><b>结论</b>：线性 PBFDAF 保近端最好；“线性 + 神经 RES”是实测最优结构，但强的神经 RES 目前只有研究许可。可商用路线：<code>pbfdaf → pf</code>（保近端）或再接 <code>dfn3_rs</code>（回声压得更干净、近端损失大）。要同时达到 DTLN 的两项水平，仍需训练一个许可干净的 RES（<span class="tag no">未实现</span>）。</p></div>
@@ -1771,9 +1775,9 @@ G = max( ξ/(1+ξ), G<sub>min</sub> )　（λ≈0 时 G=1），　输出 = G·E<
 <figure><figcaption><b><code>run_pipeline()</code> 的每块处理顺序</b>（<code>cpp/app/mapoc_run.cpp</code> :297）</figcaption>
 <ol class="steps">
 <li>每麦 AEC（输出 M 路）</li>
-<li>方向：tracker 模式下在 <b>AEC 输出</b>上跑 DoA；oracle 模式则把真实轨迹按 AEC 延迟平移</li>
+<li>方向：tracker 模式下在 <b>AEC 输出</b>上跑 DoA；oracle 模式则把真实轨迹按 AEC 附加延迟平移</li>
 <li>BF 得单路波束（<code>bf=none</code> 时直接用参考麦）</li>
-<li>（结构 B）波束上做 RES，参考信号按前面总延迟 L<sub>aec</sub>+L<sub>bf</sub> 延后；<code>res=pf</code> 时回声估计也经过同一波束权重（<code>process_shadow</code>）</li>
+<li>（结构 B）波束上做 RES，参考信号按前面累计附加延迟 L<sub>aec</sub>+L<sub>bf</sub> 延后；<code>res=pf</code> 时回声估计也经过同一波束权重（<code>process_shadow</code>）</li>
 <li>（可选）波束开关：与参考麦支路混合</li>
 <li>单通道 NS（经 <code>MonoBlockAdapter</code> 适配块长）</li>
 </ol>
@@ -1812,24 +1816,41 @@ G = max( ξ/(1+ξ), G<sub>min</sub> )　（λ≈0 时 G=1），　输出 = G·E<
 <p class="small">G 必须在 RES 之后测：波束也会削掉残余回声，RES 之前的 G 在纯回声段恒有 7–8 dB。实测它更像软混合（平均权重 0.3–0.7），固定 50/50 混合得分接近但 ERLE 少约 2 dB。<code>sw=log</code> 模式只记录 G、权重恒为 1。</p>
 
 <h3 id="c-latency">7.4 延迟账与算力</h3>
-<div class="eq">总延迟 = L<sub>aec</sub> + L<sub>bf</sub> + L<sub>res</sub> + L<sub>ns</sub>（含适配器附加延迟）</div>
+<div class="good"><p><b>统一口径（与进度报告 8.1 节一致）</b>：<b>算法延迟 = 块长 + 附加延迟</b>。块长是“凑够一块才能开始算”的等待；附加延迟是块到齐后输出波形还要再往后挪的量（代码里的 <code>latency_samples()</code>）。所以算法延迟最小也有一个块长；表里“附加延迟 0”的模块（线性 AEC）算法延迟是 10 ms，不是 0。</p></div>
+<div class="table-wrap"><table>
+<tr><th>声音进麦到处理结果出来，经过的时间</th><th>大小</th><th>归在哪一项</th></tr>
+<tr><td>① 块长：凑够一块才能开始算</td><td>10 ms（DTLN / DenseUNet 链 8 ms）</td><td rowspan="2">算法延迟（与机器无关）</td></tr>
+<tr><td>② 附加延迟：块到齐后输出波形相对输入的偏移</td><td>下表</td></tr>
+<tr><td>③ 计算耗时</td><td>≈ RTF × 块长，须小于一块</td><td rowspan="2">端到端延迟里另外的部分</td></tr>
+<tr><td>④ 声卡 / 驱动 / 硬件缓冲</td><td><span class="tag tbv">待验证</span></td></tr>
+</table></div>
+<p>为什么有的模块附加延迟为 0、有的不为 0（以 10 ms 一块为例）：</p>
+<div class="table-wrap"><table>
+<tr><th>做法</th><th>过程</th><th>附加延迟</th><th>算法延迟</th></tr>
+<tr><td>线性 AEC<br>（pbfdaf / speex_mdf / nlms）</td><td>拿参考信号估出<b>这一块</b>的回声，直接从<b>这一块</b>麦克风信号里减掉（<code>d[n] -= y</code>，aec_pbfdaf.c 的 <code>pbfdaf_process_capture()</code>），当场输出同一块。只用过去和当前数据，不做重叠相加</td><td>0</td><td>10 ms</td></tr>
+<tr><td>STFT 类<br>（经典 NS、BF、pf）</td><td>20 ms 分析窗跨两块；第 t 块的后半部分要等第 t+1 块处理完叠加上才完整，所以本次只能交出上一块（窗长 − hop = 10 ms）</td><td>10 ms</td><td>20 ms</td></tr>
+<tr><td>神经网络类</td><td>更长的窗口 + 部分模型要看未来几帧 + 模型块长与链块长不一致时的排队</td><td>更大</td><td>32–44 ms</td></tr>
+<tr><td>DoA</td><td>只输出方向，不输出音频，没有“波形偏移”可言，结果里记 0 只是约定。方向本身有跟踪滞后（递归平均、跟踪器确认，约 0.3–0.6 s），那不是音频延迟</td><td>记 0</td><td>不适用</td></tr>
+</table></div>
+<p>整条链只攒一次块，所以 <b>链路算法延迟 = 链块长 + 各级附加延迟之和</b>。例：链 B（MVDR + pf + 开关，10 ms 块）= 10 +（0（AEC）+ 10（BF）+ 10（pf））= 30 ms，再加计算和硬件缓冲才是端到端。若把 pf 和开关直接放进 BF 自己的 STFT 里做（<code>fuse: true</code>：pf 拿 BF 已算好的波束频谱和回声估计频谱算增益，最后只合成一次），pf 那一跳的 10 ms 附加延迟就省掉了，链 B 的算法延迟变成 20 ms，质量不变（实测 ERLE 差 &lt; 0.1 dB）。原理：每做一次“分析 → 改频谱 → 合成”就要付一跳附加延迟；两个模块共用同一套分帧，就只付一次。</p>
+<div class="eq">链路附加延迟 = L<sub>aec</sub> + L<sub>bf</sub> + L<sub>res</sub> + L<sub>ns</sub>（含适配器附加延迟）；链路算法延迟 = 链块长 + 链路附加延迟</div>
 <div class="table-wrap"><table>
 <tr><th>符号</th><th>代码</th></tr>
 <tr><td>L<sub>aec</sub>, L<sub>bf</sub>, L<sub>res</sub></td><td><code>La</code>、<code>Lb</code>、<code>Lr</code>（各模块 <code>latency_samples()</code>）</td></tr>
 <tr><td>L<sub>ns</sub></td><td><code>Ln = nsa.delay() + ns-&gt;latency_samples()</code>（:370–372）</td></tr>
 </table></div>
 <div class="table-wrap"><table>
-<tr><th>模块</th><th class="n">算法延迟</th><th class="n">空载 RTF（1 个 P 核线程）</th></tr>
-<tr><td>pbfdaf_vss / speex_mdf / nlms</td><td class="n">0</td><td class="n">M=6@48k 0.094（pbfdaf）</td></tr>
-<tr><td>webrtc_aec3</td><td class="n">8–9 ms</td><td class="n">0.010</td></tr>
-<tr><td>DoA（srp_phat / mask）</td><td class="n">0</td><td class="n">mask 版 0.060</td></tr>
-<tr><td>BF（das…gev）</td><td class="n">10 ms</td><td class="n">mvdr_rtf 与 gev 约 0.01–0.04</td></tr>
-<tr><td>mask-MVDR</td><td class="n">40 ms（dfn3_rs 掩蔽 44）</td><td class="n">0.066（DF3）/ 0.577（DenseUNet）</td></tr>
-<tr><td>pf / speex_mdf_res</td><td class="n">10 ms</td><td class="n">0.006 / 0.002</td></tr>
-<tr><td>ms_aec ‡ / dtln ‡</td><td class="n">10 / 24 ms</td><td class="n">0.013 / 0.152（512）、0.026（128）</td></tr>
-<tr><td>经典 NS</td><td class="n">10 ms（webrtc 6–7）</td><td class="n">≤0.007</td></tr>
-<tr><td>gtcrn ‡ / rnnoise / denseunet / dfn3</td><td class="n">16 / 20 / 24 / 30 ms</td><td class="n">0.018 / 0.028 / 0.57 / 0.053</td></tr>
-<tr><td>链 B：MVDR + pf + 开关 / 再加 dfn3_rs</td><td class="n">20 / 54 ms</td><td class="n">0.035 / 0.094</td></tr>
+<tr><th>模块</th><th class="n">块长</th><th class="n">附加延迟</th><th class="n">算法延迟</th><th class="n">空载 RTF（1 个 P 核线程）</th></tr>
+<tr><td>pbfdaf_vss / speex_mdf / nlms</td><td class="n">10 ms</td><td class="n">0</td><td class="n">10 ms</td><td class="n">M=6@48k 0.094（pbfdaf）</td></tr>
+<tr><td>webrtc_aec3</td><td class="n">10 ms</td><td class="n">8–9 ms</td><td class="n">18–19 ms</td><td class="n">0.010</td></tr>
+<tr><td>DoA（srp_phat / mask）</td><td class="n">10 ms</td><td class="n">记 0</td><td class="n">不适用</td><td class="n">mask 版 0.060</td></tr>
+<tr><td>BF（das…gev）</td><td class="n">10 ms</td><td class="n">10 ms</td><td class="n">20 ms</td><td class="n">mvdr_rtf 与 gev 约 0.01–0.04</td></tr>
+<tr><td>mask-MVDR</td><td class="n">10 ms</td><td class="n">40 ms（dfn3_rs 掩蔽 44）</td><td class="n">50 / 54 ms</td><td class="n">0.066（DF3）/ 0.577（DenseUNet）</td></tr>
+<tr><td>pf / speex_mdf_res</td><td class="n">10 ms</td><td class="n">10 ms</td><td class="n">20 ms</td><td class="n">0.006 / 0.002</td></tr>
+<tr><td>ms_aec ‡ / dtln ‡</td><td class="n">10 / 8 ms</td><td class="n">10 / 24 ms</td><td class="n">20 / 32 ms</td><td class="n">0.013 / 0.152（512）、0.026（128）</td></tr>
+<tr><td>经典 NS</td><td class="n">10 ms</td><td class="n">10 ms（webrtc 6–7）</td><td class="n">20 ms（webrtc 16–17）</td><td class="n">≤0.007</td></tr>
+<tr><td>gtcrn ‡ / rnnoise / denseunet / dfn3</td><td class="n">16 / 10 / 8 / 10 ms</td><td class="n">16 / 20 / 24 / 30 ms</td><td class="n">32 / 30 / 32 / 40 ms</td><td class="n">0.018 / 0.028 / 0.57 / 0.053</td></tr>
+<tr><td>链 B：MVDR + pf + 开关 / 再加 dfn3_rs</td><td class="n">10 ms</td><td class="n">20 / 54 ms（融合 10 / 44）</td><td class="n">30 / 64 ms（融合 20 / 54）</td><td class="n">0.035 / 0.094</td></tr>
 </table></div>
 
 <h3 id="c-result">7.5 整链实测与推荐</h3>
@@ -1845,7 +1866,7 @@ G = max( ξ/(1+ξ), G<sub>min</sub> )　（λ≈0 时 G=1），　输出 = G·E<
 <tr><td>B：MVDR（跟踪器指向）</td><td class="n">–</td><td class="n">0.4</td><td>跟踪器会跟错人</td></tr>
 <tr class="best"><td>B：MVDR（唤醒锁定）+ 波束开关</td><td class="n">14.4*</td><td class="n">4.2</td><td>全部 SIR 上 +1.1 dB [+0.7,+1.7]</td></tr>
 </table></div>
-<p class="small">* 含干扰人声的削减量，不只是回声。ula6 上结论一致。“纯经典链 lin → MVDR → pf + 开关”在干扰集上与 DTLN‡ 链相当：ERLE 13.5 对 14.4 dB、近端 4.6 对 4.1 dB，3.5% 一个核、20 ms。但在 0–10 dB 噪声下落后约 5 dB 近端。</p>
+<p class="small">* 含干扰人声的削减量，不只是回声。ula6 上结论一致。“纯经典链 lin → MVDR → pf + 开关”在干扰集上与 DTLN‡ 链相当：ERLE 13.5 对 14.4 dB、近端 4.6 对 4.1 dB，3.5% 一个核、20 ms（融合形式 10 ms）。但在 0–10 dB 噪声下落后约 5 dB 近端。</p>
 <div class="good"><p><b>推荐结构</b>：每麦线性 AEC → MVDR（唤醒词锁定方向）→ 波束与参考麦两路 RES → 按 G 混合 → 可选 NS。<br><b>无干扰说话人时</b>：AEC → NS，不上 BF 或让开关退回参考麦。</p></div>
 <div class="warn"><p>以上全部是合成场景、静止说话人（每阵型 16 条近端样本）。358H 实物阵列上的表现 <span class="tag tbv">待验证</span>。</p></div>
 
@@ -1873,7 +1894,7 @@ G = max( ξ/(1+ξ), G<sub>min</sub> )　（λ≈0 时 G=1），　输出 = G·E<
 <caption>未实现（理论 / 设计里有，代码里没有）</caption>
 <tr><th>领域</th><th>项目</th><th>影响</th></tr>
 <tr><td>AEC</td><td>FDKF 频域卡尔曼（设计 P1）</td><td>缺一个双讲 / 重收敛对照</td></tr>
-<tr><td>AEC</td><td>内核内的参考延迟估计（仅前端给 <code>ref_delay</code>；AEC3 自带）</td><td>实物上需解决对齐</td></tr>
+<tr><td>AEC</td><td>内核内的回声路径延迟估计（仅前端给 <code>ref_delay</code>；AEC3 自带）</td><td>实物上需解决对齐</td></tr>
 <tr><td>AEC</td><td>PBFDAF 的直流陷波 / 预加重 / 比例分段加权</td><td>实录 ERLE 略低于 speex_mdf</td></tr>
 <tr><td>AEC</td><td>NLMS 的比例型 / 仿射投影等改进；舒适噪声（自研模块）</td><td></td></tr>
 <tr><td>AEC</td><td>训练一个许可干净的神经 RES；R=2 立体声参考实测</td><td>产品路线的主要缺口</td></tr>
@@ -1939,8 +1960,8 @@ G = max( ξ/(1+ξ), G<sub>min</sub> )　（λ≈0 时 G=1），　输出 = G·E<
 <tr><td>AEC</td><td><code>cpp/kernels/{aec_pbfdaf,aec_nlms,res_pf}.c</code>，<code>cpp/aec/*.cpp</code></td></tr>
 <tr><td>神经网络推理</td><td><code>cpp/infer/ov_model.cpp</code>，<code>models/</code></td></tr>
 <tr><td>数据集、运行、指标</td><td><code>python/mapoc/{datasets,run.py,eval}</code></td></tr>
-<tr><td>实验与调参配置</td><td><code>configs/experiments/w3</code>，<code>configs/tuned</code></td></tr>
-<tr><td>完整结果表</td><td><code>docs/W3_baseline_results.md</code></td></tr>
+<tr><td>实验与调参配置</td><td><code>configs/experiments/benchmark</code>，<code>configs/tuned</code></td></tr>
+<tr><td>完整结果表</td><td><code>docs/Benchmark_Results.md</code></td></tr>
 </table></div>
 <footer><p class="small">配套文档：<a href="PTL358H_Mic_Array_PoC_Progress_Report.html">PTL358H Mic Array PoC 进度报告</a>（项目进度、数据、结论与建议）。本文侧重算法原理与源码对应。</p></footer>
 
